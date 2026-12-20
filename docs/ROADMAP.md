@@ -115,7 +115,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Quick select: select visible URLs, hashes and paths from the keyboard.
 - [ ] Sandboxed WASM plugins.
 - [ ] Optional AI, off by default: explain an error, suggest a command. With the
-      user's own API key or a local model; nothing leaves the machine without consent.
+      user's own Claude or OpenAI key, or a small local model downloaded on demand
+      and run in the app; nothing leaves the machine without consent.
 - [ ] Accessibility: screen readers through AccessKit.
 
 ## M6: release
@@ -127,4 +128,5 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Auto-update: check the GitHub releases, download and replace in place,
   offer to restart.
 - [ ] Performance: profile and optimize based on the M2 measurements.
-- [ ] Website and user documentation.
+- [x] Website on GitHub Pages (`site/`).
+- [ ] User documentation on the website.
