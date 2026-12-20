@@ -104,7 +104,9 @@ RUST_LOG=hideterm::latency=debug cargo run --release -p hideterm-ui
 1. Set the new version in `Cargo.toml` (`[workspace.package] version`) and
    commit it.
 2. Tag the commit with the same version and push the tag:
-   `git tag v0.1.0 && git push origin v0.1.0`.
+   `git tag v0.1.0 && git push origin v0.1.0`. Or, without pushing a tag,
+   run the release workflow by hand on `main` with **publish** checked: it
+   tags the commit itself.
 
 The [release workflow](.github/workflows/release.yml) then builds and
 publishes a GitHub release with:
@@ -116,7 +118,7 @@ publishes a GitHub release with:
 | Linux | `hideterm_<version>_amd64.deb`, and a `.tar.gz` to unpack into `~/.local` or `/usr/local` |
 
 and a `SHA256SUMS` file. A tag with a hyphen (`v0.2.0-beta.1`) makes a
-pre-release. Running the workflow by hand from the Actions tab builds the
+pre-release. Running the workflow by hand without **publish** builds the
 packages as artifacts without publishing anything; `scripts/package-linux.sh`
 and `scripts/package-macos.sh` do the packaging and run locally too.
 
