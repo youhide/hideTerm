@@ -123,3 +123,22 @@ impl Charset {
         }
     }
 }
+
+bitflags! {
+    /// How a program asked for keys to be reported, with the kitty
+    /// keyboard protocol. Empty means the legacy encoding.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct KeyboardFlags: u8 {
+        /// Keys that legacy encodings make ambiguous (Esc, Alt and Ctrl
+        /// combinations) as escape codes.
+        const DISAMBIGUATE = 1;
+        /// Report repeats and releases as well as presses.
+        const EVENT_TYPES = 1 << 1;
+        /// Report the shifted key alongside the key.
+        const ALTERNATE_KEYS = 1 << 2;
+        /// Every key as an escape code, text included.
+        const ALL_KEYS = 1 << 3;
+        /// The text a key types, alongside its escape code.
+        const ASSOCIATED_TEXT = 1 << 4;
+    }
+}

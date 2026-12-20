@@ -19,7 +19,6 @@ pub struct KeyOptions {
 ///
 /// `key` is GPUI's key name ("a", "enter", "up"...); `key_char` is the
 /// character the key would type, with the current layout and modifiers.
-// TODO(M5): the kitty keyboard protocol.
 pub fn key_to_bytes(
     key: &str,
     key_char: Option<&str>,

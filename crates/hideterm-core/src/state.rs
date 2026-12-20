@@ -36,10 +36,22 @@ struct SavedCursor {
     active_charset: usize,
 }
 
+/// How many kitty keyboard flag sets a screen keeps; pushing more forgets
+/// the oldest.
+const KEYBOARD_STACK_DEPTH: usize = 16;
+
+/// The kitty keyboard flags hideTerm knows: disambiguate (1), event types
+/// (2), alternate keys (4), all keys as escape codes (8), associated text
+/// (16).
+const KEYBOARD_FLAGS_KNOWN: u8 = crate::KeyboardFlags::all().bits();
+
 pub(crate) struct State {
     pub(crate) primary: Grid,
     alternate: Grid,
     pub(crate) alt_active: bool,
+    /// The kitty keyboard protocol's flags pushed by programs: one stack
+    /// for each screen, the top in use.
+    keyboard_flags: [Vec<u8>; 2],
 
     pub(crate) cursor: Cursor,
     /// The style printed characters get.
@@ -114,6 +126,7 @@ impl State {
             primary: self.primary.screen_copy(),
             alternate: self.alternate.screen_copy(),
             alt_active: self.alt_active,
+            keyboard_flags: self.keyboard_flags.clone(),
             cursor: self.cursor,
             pen: self.pen,
             wrap_pending: self.wrap_pending,
@@ -157,6 +170,7 @@ impl State {
             alternate: Grid::new(cols, rows, 0),
             primary,
             alt_active: false,
+            keyboard_flags: Default::default(),
             cursor: Cursor::default(),
             pen: Style::default(),
             wrap_pending: false,
@@ -638,6 +652,14 @@ impl State {
         self.active_charset = saved.active_charset;
         self.move_to(saved.cursor.x, saved.cursor.y);
         self.wrap_pending = saved.wrap_pending;
+    }
+
+    /// The kitty keyboard protocol's flags in use on the active screen.
+    pub(crate) fn keyboard_flags(&self) -> u8 {
+        self.keyboard_flags[usize::from(self.alt_active)]
+            .last()
+            .copied()
+            .unwrap_or(0)
     }
 
     fn enter_alternate_screen(&mut self, save_cursor: bool, clear: bool) {
@@ -1366,6 +1388,38 @@ impl Perform for State {
             // SCOSC, SCORC: save and restore the cursor.
             ('s', []) => self.save_cursor(),
             ('u', []) => self.restore_cursor(),
+            // The kitty keyboard protocol: query, push, pop and set the
+            // flags of how keys are reported.
+            ('u', [b'?']) => {
+                let flags = self.keyboard_flags();
+                self.respond(&format!("\x1b[?{flags}u"));
+            }
+            ('u', [b'>']) => {
+                let stack = &mut self.keyboard_flags[usize::from(self.alt_active)];
+                if stack.len() == KEYBOARD_STACK_DEPTH {
+                    stack.remove(0);
+                }
+                stack.push(first.unwrap_or(0) as u8 & KEYBOARD_FLAGS_KNOWN);
+            }
+            ('u', [b'<']) => {
+                let stack = &mut self.keyboard_flags[usize::from(self.alt_active)];
+                let count = usize::from(first.unwrap_or(1).max(1)).min(stack.len());
+                stack.truncate(stack.len() - count);
+            }
+            ('u', [b'=']) => {
+                let flags = first.unwrap_or(0) as u8 & KEYBOARD_FLAGS_KNOWN;
+                let stack = &mut self.keyboard_flags[usize::from(self.alt_active)];
+                if stack.is_empty() {
+                    stack.push(0);
+                }
+                let top = stack.last_mut().expect("the stack was just filled");
+                match second.unwrap_or(1) {
+                    1 => *top = flags,
+                    2 => *top |= flags,
+                    3 => *top &= !flags,
+                    _ => {}
+                }
+            }
             // SGR: colors and attributes.
             ('m', []) => self.select_graphic_rendition(params),
             // SM/RM and DECSET/DECRST.

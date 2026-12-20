@@ -109,7 +109,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [ ] Persistent sessions: the mux runs in its own process and shells survive
       closing the window; reopening reconnects (like tmux, without tmux).
 - [ ] Remote tabs over SSH using the same mux.
-- [ ] Kitty keyboard protocol.
+- [x] Kitty keyboard protocol: every flag, with presses, repeats and releases.
+      Modifier keys alone and the keypad's own codes are not reported yet.
 - [x] Quick select: select visible URLs, hashes and paths from the keyboard.
 - [ ] Sandboxed WASM plugins.
 - [ ] Optional AI, off by default: explain an error, suggest a command. With the

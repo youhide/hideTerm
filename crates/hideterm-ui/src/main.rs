@@ -8,6 +8,7 @@ mod icon;
 mod images;
 mod input;
 mod keys;
+mod kitty_keys;
 mod notification;
 mod open_file;
 mod settings_window;

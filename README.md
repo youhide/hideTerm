@@ -161,6 +161,7 @@ output), WASM plugins and optional AI.
 | ✅ | Instant replay: see the screen as it was seconds or minutes ago | M4 |
 | ✅ | `tmux -CC` integration: tmux windows and panes as native tabs and splits | M4 |
 | ✅ | Quick select: label every URL, path and hash on screen and copy one with a keystroke | M5 |
+| ✅ | Kitty keyboard protocol: programs like Neovim and Helix tell every key apart, releases included | M5 |
 | 🗓️ | Command blocks and persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |
 

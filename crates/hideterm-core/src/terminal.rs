@@ -321,6 +321,12 @@ impl Terminal {
         self.state.modes
     }
 
+    /// How the program wants keys reported, with the kitty keyboard
+    /// protocol.
+    pub fn keyboard_flags(&self) -> crate::KeyboardFlags {
+        crate::KeyboardFlags::from_bits_truncate(self.state.keyboard_flags())
+    }
+
     pub fn mouse_mode(&self) -> MouseMode {
         self.state.mouse_mode
     }
@@ -627,6 +633,7 @@ impl Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::KeyboardFlags;
     use crate::cell::{Color, Flags, Width};
     use crate::palette::Rgb;
 
@@ -638,6 +645,54 @@ mod tests {
 
     fn style_at(term: &Terminal, x: usize, y: usize) -> crate::Style {
         term.grid().row(y)[x].style
+    }
+
+    // ----- Kitty keyboard protocol -----
+
+    #[test]
+    fn kitty_keyboard_flags_push_pop_set_and_query() {
+        let mut term = run(10, 2, "\x1b[?u");
+        assert_eq!(term.take_responses(), b"\x1b[?0u");
+        term.advance(b"\x1b[>1u\x1b[>11u");
+        assert_eq!(term.keyboard_flags().bits(), 11);
+        // Set: replace, or in, or out.
+        term.advance(b"\x1b[=4;2u");
+        assert_eq!(term.keyboard_flags().bits(), 15);
+        term.advance(b"\x1b[=8;3u");
+        assert_eq!(term.keyboard_flags().bits(), 7);
+        term.advance(b"\x1b[=16u\x1b[?u");
+        assert_eq!(term.take_responses(), b"\x1b[?16u");
+        term.advance(b"\x1b[<u");
+        assert_eq!(term.keyboard_flags(), KeyboardFlags::DISAMBIGUATE);
+        // Popping more than there is empties the stack.
+        term.advance(b"\x1b[<5u");
+        assert!(term.keyboard_flags().is_empty());
+        // Plain CSI u still restores the cursor.
+        term.advance(b"ab\x1b[s\x1b[1;1H\x1b[u");
+        assert_eq!(term.cursor(), Cursor { x: 2, y: 0 });
+    }
+
+    #[test]
+    fn each_screen_keeps_its_own_keyboard_flags() {
+        let mut term = run(10, 2, "\x1b[>1u\x1b[?1049h");
+        assert!(term.keyboard_flags().is_empty());
+        term.advance(b"\x1b[>31u");
+        assert_eq!(term.keyboard_flags(), KeyboardFlags::all());
+        term.advance(b"\x1b[?1049l");
+        assert_eq!(term.keyboard_flags(), KeyboardFlags::DISAMBIGUATE);
+        // A full reset forgets them.
+        term.advance(b"\x1bc");
+        assert!(term.keyboard_flags().is_empty());
+    }
+
+    #[test]
+    fn the_keyboard_flag_stack_is_bounded() {
+        let mut term = Terminal::new(10, 2);
+        for _ in 0..100 {
+            term.advance(b"\x1b[>1u");
+        }
+        term.advance(b"\x1b[<16u");
+        assert!(term.keyboard_flags().is_empty());
     }
 
     // ----- Text and control characters -----

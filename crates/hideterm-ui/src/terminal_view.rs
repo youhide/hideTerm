@@ -10,17 +10,17 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     App, BorderStyle, Bounds, ClickEvent, ClipboardItem, ContentMask, Context, Corners,
     DispatchPhase, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
-    FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, ModifiersChangedEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, RenderImage, Rgba,
-    ScrollDelta, ScrollEvent, StrikethroughStyle, Subscription, Task, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored, canvas, deferred, div, fill,
-    outline, point, prelude::*, px, relative, size,
+    FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, Modifiers,
+    ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Render, RenderImage, Rgba, ScrollDelta, ScrollEvent, StrikethroughStyle, Subscription, Task,
+    TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored, canvas,
+    deferred, div, fill, outline, point, prelude::*, px, relative, size,
 };
 use hideterm_config::TriggerAction;
 use hideterm_core::{
-    Candidate, CandidateKind, Cell, Color, CommandState, CursorShape, Flags, Link, LinkKind, Mark,
-    Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind,
-    Side, Style, Terminal, Triggered, Width,
+    Candidate, CandidateKind, Cell, Color, CommandState, CursorShape, Flags, KeyboardFlags, Link,
+    LinkKind, Mark, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch,
+    SelectionKind, Side, Style, Terminal, Triggered, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize, Replay, Tmux, TmuxEvent};
 
@@ -33,6 +33,7 @@ use crate::keys::{
     OpenSettings, Paste, PreviousPrompt, QuickSelect, SelectAll, SelectLastOutput, SplitDown,
     SplitRight,
 };
+use crate::kitty_keys::{KeyEventKind, kitty_key_bytes};
 use crate::notification;
 use crate::open_file;
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
@@ -716,21 +717,76 @@ impl TerminalView {
             }
             return;
         }
-        let options = KeyOptions {
-            app_cursor: self.pane.terminal().modes().contains(Modes::APP_CURSOR),
-            option_as_meta: self.settings.option_as_meta,
+        let (options, flags) = self.key_options();
+        let bytes = if flags.is_empty() {
+            key_to_bytes(
+                &keystroke.key,
+                keystroke.key_char.as_deref(),
+                keystroke.modifiers,
+                options,
+            )
+        } else {
+            let kind = if event.is_held {
+                KeyEventKind::Repeat
+            } else {
+                KeyEventKind::Press
+            };
+            kitty_key_bytes(
+                &keystroke.key,
+                keystroke.key_char.as_deref(),
+                keystroke.modifiers,
+                kind,
+                flags,
+                options,
+            )
         };
-        let Some(bytes) = key_to_bytes(
-            &keystroke.key,
-            keystroke.key_char.as_deref(),
-            keystroke.modifiers,
-            options,
-        ) else {
+        let Some(bytes) = bytes else {
             // Plain text arrives through `replace_text_in_range`.
             return;
         };
         cx.stop_propagation();
         self.send_input(&bytes, cx);
+    }
+
+    /// How keys are encoded now: the terminal's modes, the user's choices
+    /// and the program's kitty keyboard flags.
+    fn key_options(&self) -> (KeyOptions, KeyboardFlags) {
+        let terminal = self.pane.terminal();
+        let options = KeyOptions {
+            app_cursor: terminal.modes().contains(Modes::APP_CURSOR),
+            option_as_meta: self.settings.option_as_meta,
+        };
+        (options, terminal.keyboard_flags())
+    }
+
+    /// Releases, for programs that asked for them with the kitty keyboard
+    /// protocol.
+    fn on_key_up(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked_text.is_some()
+            || !self.focus_handle.is_focused(window)
+            || self.quick_select.is_some()
+            || self.replay.is_some()
+            || self.live_tmux().is_some()
+        {
+            return;
+        }
+        let (options, flags) = self.key_options();
+        if !flags.contains(KeyboardFlags::EVENT_TYPES) {
+            return;
+        }
+        let keystroke = &event.keystroke;
+        if let Some(bytes) = kitty_key_bytes(
+            &keystroke.key,
+            keystroke.key_char.as_deref(),
+            keystroke.modifiers,
+            KeyEventKind::Release,
+            flags,
+            options,
+        ) && !bytes.is_empty()
+        {
+            cx.stop_propagation();
+            self.write(&bytes);
+        }
     }
 
     /// Sends what the user typed, bringing the view back to the live screen.
@@ -2175,6 +2231,7 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::instant_replay))
             .on_action(cx.listener(Self::quick_select))
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_key_up(cx.listener(Self::on_key_up))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))

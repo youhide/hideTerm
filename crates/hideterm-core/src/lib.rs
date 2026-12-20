@@ -27,7 +27,7 @@ pub use cell::{Cell, Color, Flags, Style, Width};
 pub use grid::{CommandState, Grid, Mark, Row};
 pub use image::{Image, ImageSlice};
 pub use links::{Link, LinkKind};
-pub use modes::{CursorShape, Modes, MouseEncoding, MouseMode};
+pub use modes::{CursorShape, KeyboardFlags, Modes, MouseEncoding, MouseMode};
 pub use mouse::{MouseAction, MouseButton, MouseReport};
 pub use palette::{Palette, Rgb};
 pub use quick_select::{Candidate, CandidateKind};
