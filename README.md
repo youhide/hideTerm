@@ -181,7 +181,29 @@ output), WASM plugins and optional AI.
 
 ## Getting started
 
-hideTerm is not packaged yet; build it from source.
+### Install
+
+Download the file for your system from the
+[latest release](https://github.com/youhide/hideTerm/releases/latest):
+
+| System | File | How |
+|---|---|---|
+| macOS (Apple silicon and Intel) | `hideTerm-…-macos-universal.dmg` | Open it and drag hideTerm to Applications. |
+| Windows 10 and 11 (x64) | `hideterm-…-windows-x86_64.zip` | Unzip it anywhere and run `hideterm.exe`. |
+| Debian, Ubuntu (x64) | `hideterm_…_amd64.deb` | `sudo apt install ./hideterm_…_amd64.deb` |
+| Other Linux (x64) | `hideterm-…-linux-x86_64.tar.gz` | Unpack it and run `bin/hideterm`. |
+
+hideTerm is not signed by Apple or Microsoft yet, so the first launch needs one
+extra step:
+
+- **macOS:** open it once, then allow it under **System Settings → Privacy &
+  Security → Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/hideTerm.app`.
+- **Windows:** on the SmartScreen notice, choose **More info → Run anyway**.
+
+After that, hideTerm updates itself: when a new version is out, a notice
+offers to install it.
+
+### Build from source
 
 **Prerequisites**
 
@@ -191,7 +213,7 @@ hideTerm is not packaged yet; build it from source.
 - **macOS:** Xcode Command Line Tools (`xcode-select --install`).
 - **Windows:** Visual Studio Build Tools with "Desktop development with C++".
 
-**Run it**
+**Build and run**
 
 ```bash
 git clone https://github.com/youhide/hideTerm.git
