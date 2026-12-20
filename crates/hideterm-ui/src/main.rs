@@ -18,15 +18,15 @@ mod workspace;
 
 use futures::StreamExt;
 use gpui::{
-    App, Bounds, Global, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, prelude::*,
-    px, size,
+    App, Bounds, Global, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, point,
+    prelude::*, px, size,
 };
 use gpui_platform::application;
 use hideterm_config::ConfigWatcher;
 
 use crate::app_state::AppState;
 use crate::keys::*;
-use crate::workspace::{Workspace, background_appearance};
+use crate::workspace::{TITLEBAR_HEIGHT, TRAFFIC_LIGHTS, Workspace, background_appearance};
 
 /// How much the zoom commands change the font size, in points.
 const ZOOM_STEP: f32 = 1.;
@@ -202,6 +202,7 @@ fn open_window(cx: &mut App) {
     let settings = state.view_settings(&profile, gpui::WindowAppearance::Dark);
     let (columns, rows) = state.window_cells();
     let (opacity, blur) = state.window_background();
+    let titlebar_tabs = state.tabs_in_titlebar();
 
     let text_system = cx.text_system();
     let font_id = text_system.resolve_font(&settings.font);
@@ -212,7 +213,13 @@ fn open_window(cx: &mut App) {
     let cell_height = (settings.font_size * settings.line_height).round();
     let window_size = size(
         cell_width * f32::from(columns) + settings.padding * 2. + px(1.),
-        cell_height * f32::from(rows) + settings.padding * 2.,
+        cell_height * f32::from(rows)
+            + settings.padding * 2.
+            + if titlebar_tabs {
+                px(TITLEBAR_HEIGHT)
+            } else {
+                px(0.)
+            },
     );
 
     let bounds = Bounds::centered(None, window_size, cx);
@@ -221,7 +228,9 @@ fn open_window(cx: &mut App) {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
                 title: Some("hideTerm".into()),
-                ..Default::default()
+                appears_transparent: titlebar_tabs,
+                traffic_light_position: titlebar_tabs
+                    .then(|| point(px(TRAFFIC_LIGHTS.0), px(TRAFFIC_LIGHTS.1))),
             }),
             window_background: background_appearance(opacity, blur),
             window_min_size: Some(size(px(200.), px(120.))),
@@ -229,7 +238,9 @@ fn open_window(cx: &mut App) {
             icon: crate::icon::window_icon(),
             ..Default::default()
         },
-        move |window, cx| cx.new(|cx| Workspace::new(&profile, window, cx)),
+        move |window, cx| {
+            cx.new(|cx| Workspace::new(&profile, window, cx).with_titlebar_tabs(titlebar_tabs))
+        },
     )
     .detach_and_log_err(cx);
 }

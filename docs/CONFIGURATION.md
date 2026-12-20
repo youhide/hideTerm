@@ -47,6 +47,7 @@ rows = 30
 background_image = "~/Pictures/wallpaper.jpg"   # a picture behind the text
 background_image_opacity = 0.3   # how strongly it shows, 0 to 1
 background_image_fit = "cover"   # "cover", "contain", "stretch" or "center"
+tabs_in_titlebar = true    # macOS and Windows: tabs take the title bar's place
 
 [cursor]
 shape = "block"            # "block", "bar" or "underline"

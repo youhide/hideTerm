@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use gpui::{
     App, ClickEvent, Context, DispatchPhase, Entity, FocusHandle, Hsla, IntoElement, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString, Subscription, WeakEntity,
-    Window, WindowBackgroundAppearance, canvas, div, prelude::*, px,
+    Window, WindowBackgroundAppearance, WindowControlArea, canvas, div, prelude::*, px,
 };
 use hideterm_core::Rgb;
 use hideterm_mux::{
@@ -29,6 +29,18 @@ const INITIAL_SIZE: PtySize = PtySize {
     cell_height: 0,
 };
 const TAB_BAR_HEIGHT: f32 = 34.;
+/// The tab bar's height when it is the title bar.
+pub const TITLEBAR_HEIGHT: f32 = if cfg!(target_os = "windows") {
+    36.
+} else {
+    38.
+};
+/// Where macOS's window buttons go in a window whose tabs are in the title
+/// bar, and the room they take.
+pub const TRAFFIC_LIGHTS: (f32, f32) = (13., 12.);
+const TRAFFIC_LIGHTS_WIDTH: f32 = 78.;
+/// The width of Windows's caption buttons.
+const CAPTION_BUTTON_WIDTH: f32 = 46.;
 /// The space between split panes, where the divider line is drawn.
 const DIVIDER: f32 = 1.;
 /// How far on each side of a divider the mouse can grab it.
@@ -130,6 +142,8 @@ pub struct Workspace {
     dismissed_notice: Option<String>,
     /// Why the last pane could not be started, if it failed.
     spawn_error: Option<String>,
+    /// The tab bar is the window's title bar.
+    titlebar_tabs: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -183,6 +197,24 @@ impl Workspace {
         workspace
     }
 
+    /// Draws the tab bar as the window's title bar: the window was opened
+    /// with a transparent one.
+    pub fn with_titlebar_tabs(mut self, on: bool) -> Self {
+        self.titlebar_tabs = on;
+        self
+    }
+
+    /// Whether the tab bar shows, and how tall it is.
+    fn tab_bar_height(&self) -> f32 {
+        if self.titlebar_tabs {
+            TITLEBAR_HEIGHT
+        } else if self.tabs.len() > 1 {
+            TAB_BAR_HEIGHT
+        } else {
+            0.
+        }
+    }
+
     /// Keeps `subscription` for as long as the window is open.
     pub fn keep(&mut self, subscription: Subscription) {
         self._subscriptions.push(subscription);
@@ -227,6 +259,7 @@ impl Workspace {
             palette: None,
             dismissed_notice: None,
             spawn_error: None,
+            titlebar_tabs: false,
             _subscriptions: subscriptions,
         }
     }
@@ -680,11 +713,7 @@ impl Workspace {
     /// The area panes share, in the pane area's own coordinates.
     fn pane_area(&self, window: &Window) -> Rect {
         let size = window.viewport_size();
-        let top = if self.tabs.len() > 1 {
-            TAB_BAR_HEIGHT
-        } else {
-            0.
-        };
+        let top = self.tab_bar_height();
         Rect::new(0., 0., f32::from(size.width), f32::from(size.height) - top)
     }
 
@@ -853,11 +882,7 @@ impl Workspace {
             self.dragging = None;
             return;
         }
-        let top = if self.tabs.len() > 1 {
-            TAB_BAR_HEIGHT
-        } else {
-            0.
-        };
+        let top = self.tab_bar_height();
         let position = match divider.axis {
             Axis::Horizontal => f32::from(event.position.x),
             Axis::Vertical => f32::from(event.position.y) - top,
@@ -871,104 +896,143 @@ impl Workspace {
 
     // ----- Drawing -----
 
-    fn render_tab_bar(&self, chrome: Chrome, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let tabs = self.tabs.iter().enumerate().map(|(i, tab)| {
-            let active = i == self.active;
-            let title: SharedString = tab_title(tab, cx).into();
-            div()
-                .id(("tab", i))
-                .group("tab")
-                .flex_1()
-                .min_w(px(60.))
-                .h_full()
-                .px_3()
-                .flex()
-                .items_center()
-                .gap_1()
-                .border_r_1()
-                .border_color(chrome.divider.opacity(0.5))
-                .text_color(if active {
-                    chrome.text
-                } else {
-                    chrome.muted_text
-                })
-                .relative()
-                .when(active, |tab| {
-                    tab.bg(chrome.background).child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .right_0()
-                            .h(px(2.))
-                            .bg(chrome.accent),
-                    )
-                })
-                .when(!active, |tab| tab.hover(|tab| tab.bg(chrome.hover)))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.select_tab(i, window, cx);
-                }))
-                .on_mouse_down(
-                    MouseButton::Middle,
-                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                        this.close_tab(i, window, cx);
-                    }),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .text_center()
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .id(("close-tab", i))
-                        .w(px(18.))
-                        .h(px(18.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_sm()
-                        .text_color(chrome.muted_text)
-                        .invisible()
-                        .group_hover("tab", |close| close.visible())
-                        .hover(|close| close.bg(chrome.hover).text_color(chrome.text))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            cx.stop_propagation();
-                            this.close_tab(i, window, cx);
-                        }))
-                        .child("×"),
-                )
-        });
-        div()
-            .flex()
-            .flex_none()
-            .h(px(TAB_BAR_HEIGHT))
-            .w_full()
-            .bg(chrome.bar)
-            .text_sm()
-            .border_b_1()
-            .border_color(chrome.divider.opacity(0.5))
-            .children(tabs)
-            .child(
+    fn render_tab_bar(
+        &self,
+        chrome: Chrome,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let titlebar = self.titlebar_tabs;
+        // In the title bar, one tab is just the window's title.
+        let lone_title: Option<SharedString> =
+            (titlebar && self.tabs.len() == 1).then(|| tab_title(&self.tabs[0], cx).into());
+        let tabs = self
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|_| lone_title.is_none())
+            .map(|(i, tab)| {
+                let active = i == self.active;
+                let title: SharedString = tab_title(tab, cx).into();
                 div()
-                    .id("new-tab")
-                    .w(px(TAB_BAR_HEIGHT))
+                    .id(("tab", i))
+                    .group("tab")
+                    .flex_1()
+                    .min_w(px(60.))
+                    .when(titlebar, |tab| tab.max_w(px(260.)))
+                    .h_full()
+                    .px_3()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .border_r_1()
+                    .border_color(chrome.divider.opacity(0.5))
+                    .text_color(if active {
+                        chrome.text
+                    } else {
+                        chrome.muted_text
+                    })
+                    .relative()
+                    .when(active, |tab| {
+                        tab.bg(chrome.background).child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .right_0()
+                                .h(px(2.))
+                                .bg(chrome.accent),
+                        )
+                    })
+                    .when(!active, |tab| tab.hover(|tab| tab.bg(chrome.hover)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.select_tab(i, window, cx);
+                    }))
+                    .on_mouse_down(
+                        MouseButton::Middle,
+                        cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                            this.close_tab(i, window, cx);
+                        }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .text_center()
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .id(("close-tab", i))
+                            .w(px(18.))
+                            .h(px(18.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_sm()
+                            .text_color(chrome.muted_text)
+                            .invisible()
+                            .group_hover("tab", |close| close.visible())
+                            .hover(|close| close.bg(chrome.hover).text_color(chrome.text))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.close_tab(i, window, cx);
+                            }))
+                            .child("×"),
+                    )
+            });
+        let height = self.tab_bar_height();
+        let leading =
+            (titlebar && cfg!(target_os = "macos") && !window.is_fullscreen()).then(|| {
+                title_drag_area(
+                    "title-lights",
+                    div().flex_none().w(px(TRAFFIC_LIGHTS_WIDTH)).h_full(),
+                )
+            });
+        // The free part of a title bar moves the window.
+        let filler = titlebar.then(|| {
+            title_drag_area(
+                "title-free",
+                div()
+                    .flex_1()
                     .h_full()
                     .flex()
                     .items_center()
                     .justify_center()
                     .text_color(chrome.muted_text)
-                    .hover(|button| button.bg(chrome.hover).text_color(chrome.text))
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        let profile = cx.global::<AppState>().default_profile();
-                        this.open_tab(&profile, window, cx);
-                    }))
-                    .child("+"),
+                    .children(lone_title.clone().map(|title| {
+                        div()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .child(title)
+                    })),
             )
+        });
+        let captions = (titlebar && cfg!(target_os = "windows"))
+            .then(|| caption_buttons(chrome, window.is_maximized()));
+        div()
+            .flex()
+            .flex_none()
+            .h(px(height))
+            .w_full()
+            .bg(chrome.bar)
+            .text_sm()
+            .border_b_1()
+            .border_color(chrome.divider.opacity(0.5))
+            .children(leading)
+            .children(tabs)
+            .when(lone_title.is_none(), |bar| {
+                bar.child(new_tab_button(chrome, cx))
+            })
+            .children(filler)
+            // Alone with the title, the button keeps to the side.
+            .when(lone_title.is_some(), |bar| {
+                bar.child(new_tab_button(chrome, cx))
+            })
+            .children(captions)
     }
 
     fn render_panes(
@@ -1082,7 +1146,7 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let chrome = self.chrome(cx);
-        let tab_bar = (self.tabs.len() > 1).then(|| self.render_tab_bar(chrome, cx));
+        let tab_bar = (self.tab_bar_height() > 0.).then(|| self.render_tab_bar(chrome, window, cx));
         let panes = self.render_panes(chrome, window, cx);
         let notice = self.render_notice(chrome, cx);
         let palette = self.palette.as_ref().map(|(palette, _)| palette.clone());
@@ -1200,6 +1264,87 @@ fn place<E: Styled>(element: E, rect: Rect) -> E {
         .top(px(rect.y))
         .w(px(rect.width))
         .h(px(rect.height))
+}
+
+/// The tab bar's `+`.
+fn new_tab_button(chrome: Chrome, cx: &mut Context<Workspace>) -> impl IntoElement {
+    div()
+        .id("new-tab")
+        .flex_none()
+        .w(px(TAB_BAR_HEIGHT))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(chrome.muted_text)
+        .hover(|button| button.bg(chrome.hover).text_color(chrome.text))
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            let profile = cx.global::<AppState>().default_profile();
+            this.open_tab(&profile, window, cx);
+        }))
+        .child("+")
+}
+
+/// Makes `area` move the window when dragged, and zoom it on a double
+/// click, as a title bar does.
+fn title_drag_area(id: &'static str, area: gpui::Div) -> gpui::Stateful<gpui::Div> {
+    area.id(id)
+        .window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(MouseButton::Left, |event, window, _| {
+            // Windows handles the drag area itself.
+            if cfg!(target_os = "windows") {
+                return;
+            }
+            if event.click_count >= 2 {
+                window.titlebar_double_click();
+            } else {
+                window.start_window_move();
+            }
+        })
+}
+
+/// Windows's minimize, maximize and close buttons, drawn by the window but
+/// handled by the system.
+fn caption_buttons(chrome: Chrome, maximized: bool) -> impl IntoElement {
+    // Segoe's icon glyphs, as Windows's own title bars use.
+    let button = |id: &'static str, glyph: &'static str, area: WindowControlArea, close: bool| {
+        div()
+            .id(id)
+            .flex_none()
+            .w(px(CAPTION_BUTTON_WIDTH))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_family("Segoe Fluent Icons")
+            .text_size(px(10.))
+            .text_color(chrome.text)
+            .window_control_area(area)
+            .when(close, |button| {
+                button.hover(|button| button.bg(gpui::rgb(0xc42b1c)).text_color(gpui::white()))
+            })
+            .when(!close, |button| {
+                button.hover(|button| button.bg(chrome.hover))
+            })
+            .child(glyph)
+    };
+    div()
+        .flex()
+        .flex_none()
+        .h_full()
+        .child(button(
+            "minimize",
+            "\u{e921}",
+            WindowControlArea::Min,
+            false,
+        ))
+        .child(button(
+            "maximize",
+            if maximized { "\u{e923}" } else { "\u{e922}" },
+            WindowControlArea::Max,
+            false,
+        ))
+        .child(button("close", "\u{e8bb}", WindowControlArea::Close, true))
 }
 
 /// A tab's title: the focused pane's title, or its profile's name; for a

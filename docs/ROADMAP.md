@@ -76,7 +76,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Adjustable padding and line spacing; light/dark themes that follow the system;
       blinking cursor; dimmed panes without focus.
 - [x] Background picture, with how strongly it shows and how it fits.
-- [ ] Tabs integrated in the title bar, animated cursor.
+- [x] Tabs in the title bar, as in iTerm2 (macOS and Windows).
+- [ ] Animated cursor.
 - [x] Built-in theme gallery (Catppuccin, Dracula, Solarized, Tokyo Night...).
 
 ## M4: the iTerm touch

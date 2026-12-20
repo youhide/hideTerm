@@ -1698,7 +1698,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let colors = self.colors;
-        vec![
+        let mut out = vec![
             row(
                 "Padding",
                 Some("Room between the text and the window's edges."),
@@ -1772,7 +1772,31 @@ impl SettingsWindow {
                     .then(|| self.reset_listener(&["window", "rows"], cx)),
                 colors,
             ),
-        ]
+        ];
+        if cfg!(any(target_os = "macos", target_os = "windows")) {
+            out.push(row(
+                "Tabs in the title bar",
+                Some("Tabs take the title bar's place, as in iTerm2. For new windows."),
+                toggle(
+                    "tabs-in-titlebar",
+                    s.window.tabs_in_titlebar,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set(
+                            &["window", "tabs_in_titlebar"],
+                            Setting::Bool(*on),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (s.window.tabs_in_titlebar != base.window.tabs_in_titlebar)
+                    .then(|| self.reset_listener(&["window", "tabs_in_titlebar"], cx)),
+                colors,
+            ));
+        }
+        out
     }
 
     fn render_cursor(

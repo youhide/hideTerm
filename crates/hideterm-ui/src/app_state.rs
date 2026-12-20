@@ -188,6 +188,13 @@ impl AppState {
         (window.columns.max(10), window.rows.max(3))
     }
 
+    /// Whether new windows draw the tabs in the title bar: where the system
+    /// lets a window draw its own (macOS and Windows).
+    pub fn tabs_in_titlebar(&self) -> bool {
+        (cfg!(target_os = "macos") || cfg!(target_os = "windows"))
+            && self.config.settings().window.tabs_in_titlebar
+    }
+
     /// The opacity and blur of new windows.
     pub fn window_background(&self) -> (f32, bool) {
         let window = &self.config.settings().window;

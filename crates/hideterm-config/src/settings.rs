@@ -224,6 +224,8 @@ pub struct WindowSettings {
     /// 0 (not at all) to 1 (fully).
     pub background_image_opacity: f32,
     pub background_image_fit: ImageFit,
+    /// The tabs go in the title bar, as in iTerm2 (macOS and Windows).
+    pub tabs_in_titlebar: bool,
 }
 
 impl Default for WindowSettings {
@@ -237,6 +239,7 @@ impl Default for WindowSettings {
             background_image: None,
             background_image_opacity: 0.3,
             background_image_fit: ImageFit::Cover,
+            tabs_in_titlebar: true,
         }
     }
 }

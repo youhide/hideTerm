@@ -38,6 +38,8 @@
 # background_image_opacity = 0.3
 ## "cover", "contain", "stretch" or "center".
 # background_image_fit = "cover"
+## The tabs go in the title bar (macOS and Windows; new windows).
+# tabs_in_titlebar = true
 
 [cursor]
 ## "block", "bar" or "underline".
