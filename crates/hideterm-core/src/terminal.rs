@@ -1,6 +1,6 @@
 use vte::Parser;
 
-use crate::grid::{CommandState, Grid, Mark, Row};
+use crate::grid::{CommandInfo, CommandState, Grid, Mark, Row};
 use crate::links::{self, Link};
 use crate::modes::{CursorShape, Modes, MouseEncoding, MouseMode};
 use crate::mouse::{self, MouseReport};
@@ -15,6 +15,21 @@ use crate::triggers::{Trigger, Triggered};
 pub struct Cursor {
     pub x: usize,
     pub y: usize,
+}
+
+/// A command and its output, as shell integration marks them: lines of
+/// the grid, as [`Terminal::line_of_view_row`] numbers them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandBlock {
+    /// Where its prompt starts.
+    pub prompt: usize,
+    /// Where its output starts, if it printed anything.
+    pub output: Option<usize>,
+    /// Its last line.
+    pub end: usize,
+    pub state: CommandState,
+    /// The command, once it ran.
+    pub command: Option<CommandInfo>,
 }
 
 /// Something the program asked for that the front end must act on.
@@ -496,6 +511,70 @@ impl Terminal {
             None => {}
         }
         self.state.display_offset != before
+    }
+
+    /// The command block line `line` is in: from a prompt to the line
+    /// before the next one, or for the latest, to the cursor. None without
+    /// shell integration, on the alternate screen, or above the first
+    /// prompt kept.
+    pub fn command_block_at(&self, line: usize) -> Option<CommandBlock> {
+        if self.state.alt_active {
+            return None;
+        }
+        let grid = self.grid();
+        if line > grid.last_line() {
+            return None;
+        }
+        let mut prompt = line;
+        let (state, command) = loop {
+            let row = grid.line(prompt)?;
+            if let Some(Mark::Prompt(state)) = row.mark() {
+                break (state, row.command().cloned());
+            }
+            if prompt == grid.first_line() {
+                return None;
+            }
+            prompt -= 1;
+        };
+        let mut output = None;
+        let mut next = prompt + 1;
+        let end = loop {
+            if next > grid.last_line() {
+                // The latest block: the shell's cursor is at its end.
+                break grid.line_of_row(self.state.cursor.y).max(prompt);
+            }
+            match grid.line(next).and_then(Row::mark) {
+                Some(Mark::Prompt(_)) => break next - 1,
+                Some(Mark::Output) if output.is_none() => output = Some(next),
+                _ => {}
+            }
+            next += 1;
+        };
+        (line <= end).then_some(CommandBlock {
+            prompt,
+            output: output.filter(|&output| output <= end),
+            end,
+            state,
+            command,
+        })
+    }
+
+    /// What a block's command printed, without the blank lines it ends in.
+    pub fn block_output(&self, block: &CommandBlock) -> Option<String> {
+        let range = SelectionRange {
+            start: Point::new(block.output?, 0),
+            end: Point::new(block.end, self.cols()),
+        };
+        let text = range.text(self.grid());
+        let text = text.trim_end_matches(['\n', ' ']);
+        (!text.is_empty()).then(|| text.to_owned())
+    }
+
+    /// Selects whole lines from `start` to `end`.
+    pub fn select_lines(&mut self, start: usize, end: usize) {
+        let mut selection = Selection::new(SelectionKind::Line, Point::new(start, 0), Side::Left);
+        selection.update(Point::new(end, 0), Side::Right);
+        self.state.selection = Some(selection);
     }
 
     /// Selects the output of the last command that finished and printed
@@ -1077,6 +1156,45 @@ mod tests {
         );
         let lines: Vec<_> = term.prompts().into_iter().map(|(line, _)| line).collect();
         assert_eq!(lines, [0, 1, 4, 5]);
+    }
+
+    #[test]
+    fn command_blocks_span_a_prompt_to_the_next() {
+        let mut term = Terminal::new(30, 12);
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n");
+        term.advance(b"\x1b]133;C;cmdline_url=ls\x07a\r\nb\r\n\x1b]133;D;0\x07");
+        run_command(&mut term, "false", "", 1);
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+
+        let ls = term.command_block_at(2).unwrap();
+        assert_eq!((ls.prompt, ls.output, ls.end), (0, Some(1), 2));
+        assert_eq!(ls.state, CommandState::Succeeded);
+        let info = ls.command.as_ref().unwrap();
+        assert_eq!(info.text.as_deref(), Some("ls"));
+        assert!(info.duration.is_some());
+        assert_eq!(term.block_output(&ls).as_deref(), Some("a\nb"));
+        assert_eq!(term.command_block_at(0), Some(ls));
+
+        let failed = term.command_block_at(3).unwrap();
+        assert_eq!((failed.prompt, failed.output, failed.end), (3, None, 3));
+        assert_eq!(failed.state, CommandState::Failed(1));
+        assert_eq!(term.block_output(&failed), None);
+
+        // The latest ends at the cursor; below it is no block.
+        let latest = term.command_block_at(4).unwrap();
+        assert_eq!((latest.prompt, latest.end), (4, 4));
+        assert_eq!(latest.command, None);
+        assert_eq!(term.command_block_at(5), None);
+    }
+
+    #[test]
+    fn no_command_blocks_without_prompts_or_on_the_alternate_screen() {
+        let mut term = run(20, 5, "hello\r\n");
+        assert_eq!(term.command_block_at(0), None);
+        run_command(&mut term, "vim", "", 0);
+        assert!(term.command_block_at(1).is_some());
+        term.advance(b"\x1b[?1049h");
+        assert_eq!(term.command_block_at(1), None);
     }
 
     #[test]

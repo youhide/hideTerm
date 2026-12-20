@@ -57,6 +57,9 @@
 # copy_on_select = true
 ## The scrollback glides with the trackpad and the wheel.
 # smooth_scroll = true
+## With shell integration: a line between commands, and each one's status,
+## time and actions under the mouse.
+# command_blocks = true
 ## On macOS, Option sends Meta (ESC + key) instead of typing special characters.
 # option_as_meta = false
 ## The program to run, with its arguments. Defaults to your shell.

@@ -59,6 +59,7 @@ smooth = true              # the cursor glides to where it goes
 scrollback = 10000         # lines kept above the screen
 copy_on_select = true
 smooth_scroll = true       # the scrollback glides instead of jumping lines
+command_blocks = true      # shell integration: commands as blocks, with a toolbar
 option_as_meta = false     # macOS: Option sends ESC + key
 command = ["/bin/zsh", "--login"]   # defaults to your shell
 working_directory = "~/code"        # defaults to your home folder
@@ -102,6 +103,14 @@ directory it is in (OSC 7). With that:
   printed (passing over commands that printed nothing).
 - New tabs and splits know which directory to open in, on every system.
 - hideTerm can [notify you](#notifications) when a long command ends.
+- Each command and its output form a block: a thin line separates one
+  command from the next, and with the mouse over one, it lights up and a
+  toolbar shows how the command ended and how long it took, with **Copy
+  Output**, **Copy Command**, **Rerun** (while the shell waits at a prompt)
+  and **Select**. `command_blocks = false` under `[terminal]` turns blocks
+  off.
+
+![A failed command's block under the mouse: a red bar beside it, its exit status and time, and buttons to copy its output or command, rerun it or select it](assets/command-blocks.png)
 
 The scripts are in [`shell-integration/`](../shell-integration). To use them
 where hideTerm cannot load them itself, such as on a server you reach over

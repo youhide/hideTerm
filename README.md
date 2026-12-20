@@ -126,6 +126,14 @@ output), WASM plugins and optional AI.
 <td><sub><code>tmux -CC</code>: a tmux session's windows as tabs and its panes as splits, here or over ssh.</sub></td>
 <td><sub>Quick select: a label on everything worth copying; type it to copy, with Shift to open.</sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/assets/command-blocks.png" alt="A failed command's block under the mouse: a red bar beside it, its exit status and time, and buttons to copy its output or command, rerun it or select it"></td>
+<td width="50%"></td>
+</tr>
+<tr>
+<td><sub>Command blocks: each command with its output, status and time; copy either or run it again.</sub></td>
+<td></td>
+</tr>
 </table>
 
 | | Feature | Milestone |
@@ -162,7 +170,8 @@ output), WASM plugins and optional AI.
 | ✅ | `tmux -CC` integration: tmux windows and panes as native tabs and splits | M4 |
 | ✅ | Quick select: label every URL, path and hash on screen and copy one with a keystroke | M5 |
 | ✅ | Kitty keyboard protocol: programs like Neovim and Helix tell every key apart, releases included | M5 |
-| 🗓️ | Command blocks and persistent sessions | M5 |
+| ✅ | Command blocks: each command and its output as a unit, with its status, time, copy and rerun | M5 |
+| 🗓️ | Persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |
 
 ✅ done · 🚧 in progress · 🗓️ planned. The full list is in the [roadmap](docs/ROADMAP.md).

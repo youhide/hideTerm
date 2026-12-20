@@ -24,7 +24,7 @@ mod terminal;
 mod triggers;
 
 pub use cell::{Cell, Color, Flags, Style, Width};
-pub use grid::{CommandState, Grid, Mark, Row};
+pub use grid::{CommandInfo, CommandState, Grid, Mark, Row};
 pub use image::{Image, ImageSlice};
 pub use links::{Link, LinkKind};
 pub use modes::{CursorShape, KeyboardFlags, Modes, MouseEncoding, MouseMode};
@@ -34,5 +34,5 @@ pub use quick_select::{Candidate, CandidateKind};
 pub use search::{MAX_MATCHES, SearchMatch};
 pub use selection::{Point, Selection, SelectionKind, SelectionRange, Side};
 pub use state::DEFAULT_SCROLLBACK;
-pub use terminal::{Cursor, Terminal, TerminalEvent};
+pub use terminal::{CommandBlock, Cursor, Terminal, TerminalEvent};
 pub use triggers::{Trigger, Triggered};

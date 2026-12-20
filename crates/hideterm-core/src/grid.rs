@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::ops::{Index, IndexMut};
+use std::time::{Duration, Instant};
 
 use crate::cell::{Cell, Color, Width};
 use crate::image::ImageSlice;
@@ -20,6 +21,8 @@ pub struct Row {
     occupied: usize,
     /// What shell integration (OSC 133) said about this line.
     pub(crate) mark: Option<Mark>,
+    /// On a prompt's line: the command run at it, once it runs.
+    pub(crate) command: Option<Box<CommandInfo>>,
     /// The parts of images shown on this line, drawn over the cells'
     /// backgrounds and under their text. Boxed, and None when there are
     /// none, as on almost every line: scrolling moves rows around, so they
@@ -36,6 +39,16 @@ pub enum Mark {
     Prompt(CommandState),
     /// A command's output starts on this line.
     Output,
+}
+
+/// A command shell integration saw run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandInfo {
+    /// The command line, when the shell told.
+    pub text: Option<String>,
+    pub started: Instant,
+    /// How long it ran, once it ended.
+    pub duration: Option<Duration>,
 }
 
 /// How the command typed at a prompt went.
@@ -64,6 +77,7 @@ impl Row {
             wrapped: false,
             occupied: if bg == Color::Default { 0 } else { cols },
             mark: None,
+            command: None,
             images: None,
         }
     }
@@ -83,6 +97,11 @@ impl Row {
     /// What shell integration said about this line, if anything.
     pub fn mark(&self) -> Option<Mark> {
         self.mark
+    }
+
+    /// On a prompt's line, the command that ran at it.
+    pub fn command(&self) -> Option<&CommandInfo> {
+        self.command.as_deref()
     }
 
     /// The parts of images on this line.
@@ -138,6 +157,7 @@ impl Row {
         }
         self.wrapped = false;
         self.mark = None;
+        self.command = None;
         self.images = None;
     }
 
@@ -367,10 +387,11 @@ impl Grid {
         // Join wrapped rows into logical lines, noting where the cursor and
         // the top of the screen fall in them.
         let mut logical: Vec<Vec<Cell>> = Vec::new();
-        let mut marks: Vec<Option<Mark>> = Vec::new();
+        type Marks = (Option<Mark>, Option<Box<CommandInfo>>);
+        let mut marks: Vec<Marks> = Vec::new();
         let mut images: Vec<Vec<ImageSlice>> = Vec::new();
         let mut current: Vec<Cell> = Vec::new();
-        let mut current_mark = None;
+        let mut current_mark: Marks = (None, None);
         let mut current_images: Vec<ImageSlice> = Vec::new();
         let mut cursor_at = (0, 0);
         let mut top_at = (0, 0);
@@ -397,10 +418,11 @@ impl Grid {
                 top_at = (logical.len(), current.len());
             }
             current.extend(cells);
-            current_mark = current_mark.or(row.mark);
+            current_mark.0 = current_mark.0.or(row.mark);
+            current_mark.1 = current_mark.1.take().or(row.command);
             if !row.wrapped {
                 logical.push(std::mem::take(&mut current));
-                marks.push(current_mark.take());
+                marks.push(std::mem::take(&mut current_mark));
                 images.push(std::mem::take(&mut current_images));
             }
         }
@@ -463,7 +485,7 @@ impl Grid {
                 new_top = beyond(top_at.1, &splitter, &out).0;
             }
             splitter.finish(&mut out);
-            out[first_row].mark = mark;
+            (out[first_row].mark, out[first_row].command) = mark;
             // Images stay where their line starts; most stand on lines of
             // their own, which do not rewrap.
             if !line_images.is_empty() {
@@ -578,6 +600,7 @@ impl Splitter {
             cells,
             wrapped,
             mark: None,
+            command: None,
             images: None,
         });
         self.x = 0;

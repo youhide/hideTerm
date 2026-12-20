@@ -314,6 +314,10 @@ pub struct TerminalSettings {
     /// The scrollback glides with the trackpad and the wheel instead of
     /// jumping a line at a time.
     pub smooth_scroll: bool,
+    /// With shell integration, each command and its output show as a
+    /// block: a line between commands, and the command's status, time and
+    /// actions when the mouse is over it.
+    pub command_blocks: bool,
     /// On macOS, Option sends Meta (ESC + key) instead of typing special
     /// characters.
     pub option_as_meta: bool,
@@ -343,6 +347,7 @@ impl Default for TerminalSettings {
             scrollback: 10_000,
             copy_on_select: true,
             smooth_scroll: true,
+            command_blocks: true,
             option_as_meta: false,
             command: None,
             working_directory: None,

@@ -2231,6 +2231,29 @@ impl SettingsWindow {
                     .then(|| self.reset_listener(&["terminal", "smooth_scroll"], cx)),
                 colors,
             ),
+            row(
+                "Command blocks",
+                Some(
+                    "With shell integration: a line between commands, and each one's status, time and actions under the mouse.",
+                ),
+                toggle(
+                    "command-blocks",
+                    s.terminal.command_blocks,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set(
+                            &["terminal", "command_blocks"],
+                            Setting::Bool(*on),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (s.terminal.command_blocks != base.terminal.command_blocks)
+                    .then(|| self.reset_listener(&["terminal", "command_blocks"], cx)),
+                colors,
+            ),
         ];
         if cfg!(target_os = "macos") {
             out.push(row(

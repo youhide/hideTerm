@@ -104,8 +104,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 
 ## M5: modern
 
-- [ ] Blocks: each command and its output become one unit (copy only the output,
-      collapse, rerun, see status and duration). Built on M4's OSC 133.
+- [x] Blocks: each command and its output become one unit (copy only the output,
+      rerun, see status and duration). Built on M4's OSC 133.
+- [ ] Collapse a block's output to its command line.
 - [ ] Persistent sessions: the mux runs in its own process and shells survive
       closing the window; reopening reconnects (like tmux, without tmux).
 - [ ] Remote tabs over SSH using the same mux.

@@ -18,9 +18,9 @@ use gpui::{
 };
 use hideterm_config::TriggerAction;
 use hideterm_core::{
-    Candidate, CandidateKind, Cell, Color, CommandState, CursorShape, Flags, KeyboardFlags, Link,
-    LinkKind, Mark, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch,
-    SelectionKind, Side, Style, Terminal, Triggered, Width,
+    Candidate, CandidateKind, Cell, Color, CommandBlock, CommandState, CursorShape, Flags,
+    KeyboardFlags, Link, LinkKind, Mark, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb,
+    Row, SearchMatch, SelectionKind, Side, Style, Terminal, Triggered, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize, Replay, Tmux, TmuxEvent};
 
@@ -237,6 +237,8 @@ pub struct TerminalView {
     context_menu: Option<ContextMenu>,
     /// The link under the mouse while the link modifier is held.
     hovered_link: Option<Link>,
+    /// The command block under the mouse, with shell integration.
+    hovered_block: Option<CommandBlock>,
     /// Where the mouse last was, and the modifiers held then.
     mouse: Option<(gpui::Point<Pixels>, Modifiers)>,
     _search_refresh: Option<Task<()>>,
@@ -486,6 +488,7 @@ impl TerminalView {
             replay_dragging: false,
             context_menu: None,
             hovered_link: None,
+            hovered_block: None,
             mouse: None,
             _search_refresh: None,
             _events: events_task,
@@ -1789,6 +1792,7 @@ impl TerminalView {
         self.mouse = Some((event.position, event.modifiers));
         if event.pressed_button.is_none() {
             self.update_hovered_link(cx);
+            self.update_hovered_block(cx);
         }
 
         if self.selecting {
@@ -1879,6 +1883,160 @@ impl TerminalView {
     }
 
     /// Finds the link under the mouse, while the link modifier is held.
+    /// Finds the command block under the mouse.
+    fn update_hovered_block(&mut self, cx: &mut Context<Self>) {
+        let block = match (self.mouse, self.layout.get()) {
+            (Some((mouse, _)), Some(layout))
+                if self.settings.command_blocks
+                    && !self.selecting
+                    && self.replay.is_none()
+                    && self.quick_select.is_none() =>
+            {
+                let position = layout.position(mouse);
+                let terminal = self.pane.terminal();
+                (position.outside == 0)
+                    .then(|| terminal.command_block_at(terminal.line_of_view_row(position.row)))
+                    .flatten()
+            }
+            _ => None,
+        };
+        if block != self.hovered_block {
+            self.hovered_block = block;
+            cx.notify();
+        }
+    }
+
+    /// The toolbar over the block under the mouse: how its command went,
+    /// how long it took, and what can be done with it.
+    fn render_block_toolbar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        // A prompt nothing ran at yet has nothing to show.
+        let block = self
+            .hovered_block
+            .clone()
+            .filter(|block| block.command.is_some())?;
+        let layout = self.layout.get()?;
+        let terminal = self.pane.terminal();
+        let top = terminal.line_of_view_row(0);
+        let bottom = terminal.line_of_view_row(terminal.rows() - 1);
+        if block.end < top || block.prompt > bottom {
+            return None;
+        }
+        let output = terminal.block_output(&block);
+        let command = block.command.as_ref().and_then(|info| info.text.clone());
+        // Rerunning types the command at the prompt: only while the shell
+        // waits at one.
+        let live = terminal.grid().line_of_row(terminal.cursor().y);
+        let idle = terminal
+            .command_block_at(live)
+            .is_some_and(|latest| latest.state == CommandState::Waiting);
+        drop(terminal);
+
+        let palette = &self.settings.palette;
+        let (bg, fg) = (palette.background, palette.foreground);
+        let surface = to_hsla(bg.mix(fg, 0.09));
+        let border = to_hsla(bg.mix(fg, 0.2));
+        let hover = to_hsla(bg.mix(fg, 0.18));
+        let text = to_hsla(bg.mix(fg, 0.85));
+        let duration = block
+            .command
+            .as_ref()
+            .map(|info| info.duration.unwrap_or_else(|| info.started.elapsed()));
+        let (mark, color) = match block.state {
+            CommandState::Succeeded => ("✓".to_owned(), to_hsla(palette.colors[2])),
+            CommandState::Failed(status) => (format!("✗ {status}"), to_hsla(palette.colors[1])),
+            CommandState::Running => ("●".to_owned(), to_hsla(palette.colors[3])),
+            CommandState::Waiting => (String::new(), text),
+        };
+        let status = match (mark.is_empty(), duration) {
+            (true, _) => None,
+            (false, Some(duration)) => Some(format!("{mark}  {}", format_duration(duration))),
+            (false, None) => Some(mark),
+        };
+
+        let button = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .px_1p5()
+                .py_0p5()
+                .rounded_sm()
+                .cursor_pointer()
+                .hover(move |style| style.bg(hover))
+                .child(label)
+        };
+        let row = layout.origin
+            + point(
+                layout.cell.width * layout.cols as f32,
+                layout.cell.height * block.prompt.saturating_sub(top) as f32,
+            );
+        let prompt = block.prompt;
+        let end = block.end;
+        let mut bar = div()
+            .flex()
+            .items_center()
+            .gap_0p5()
+            .px_1()
+            .py_0p5()
+            .rounded_md()
+            .border_1()
+            .border_color(border)
+            .bg(surface)
+            .shadow_sm()
+            .font_family(".SystemUIFont")
+            .text_xs()
+            .text_color(text)
+            .cursor_default()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .children(status.map(|status| div().px_1p5().text_color(color).child(status)));
+        if let Some(output) = output {
+            bar = bar.child(
+                button("block-copy-output", "Copy Output").on_click(cx.listener(
+                    move |_, _: &ClickEvent, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(output.clone()));
+                    },
+                )),
+            );
+        }
+        if let Some(command) = command.clone() {
+            bar = bar.child(
+                button("block-copy-command", "Copy Command").on_click(cx.listener(
+                    move |_, _: &ClickEvent, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
+                    },
+                )),
+            );
+        }
+        if let Some(command) = command.filter(|_| idle) {
+            bar = bar.child(button("block-rerun", "Rerun").on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    // End of line, then erase it: whatever was typed goes.
+                    let mut bytes = b"\x05\x15".to_vec();
+                    bytes.extend(command.as_bytes());
+                    bytes.push(b'\r');
+                    this.hovered_block = None;
+                    this.send_input(&bytes, cx);
+                },
+            )));
+        }
+        bar = bar.child(button("block-select", "Select").on_click(cx.listener(
+            move |this, _: &ClickEvent, _, cx| {
+                this.pane.terminal().select_lines(prompt, end);
+                this.copy_selection_on_select(cx);
+                cx.notify();
+            },
+        )));
+        Some(
+            deferred(
+                anchored()
+                    .position(row + point(px(-4.), px(2.)))
+                    .anchor(gpui::Anchor::TopRight)
+                    .snap_to_window_with_margin(px(4.))
+                    .child(bar),
+            )
+            .with_priority(1),
+        )
+    }
+
     fn update_hovered_link(&mut self, cx: &mut Context<Self>) {
         let link = match (self.mouse, self.layout.get()) {
             (Some((mouse, modifiers)), Some(layout))
@@ -2168,6 +2326,13 @@ impl Render for TerminalView {
         let marked_text = self.marked_text.clone();
         let echoed = self.echoed.clone();
         let (matches, current) = self.visible_matches();
+        // Output may have grown the block, or its command ended.
+        if let Some(block) = &self.hovered_block {
+            self.hovered_block = self.pane.terminal().command_block_at(block.prompt);
+        }
+        let blocks_on = self.settings.command_blocks;
+        let hovered_block = self.hovered_block.clone();
+        let block_toolbar = self.render_block_toolbar(cx);
         let hints = self
             .quick_select
             .as_ref()
@@ -2216,8 +2381,14 @@ impl Render for TerminalView {
         });
 
         div()
+            .id("terminal")
             .track_focus(&self.focus_handle)
             .key_context(KEY_CONTEXT)
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if !hovered && this.hovered_block.take().is_some() {
+                    cx.notify();
+                }
+            }))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::select_all))
@@ -2308,6 +2479,7 @@ impl Render for TerminalView {
                             hints: hints
                                 .as_ref()
                                 .map(|(hints, typed)| (&hints[..], &typed[..])),
+                            blocks: blocks_on.then_some(hovered_block.as_ref()),
                         };
                         let paint = |window: &mut Window, cx: &mut App| {
                             if let Some(row) = above.filter(|_| shift > px(0.)) {
@@ -2355,7 +2527,23 @@ impl Render for TerminalView {
             .children(search_bar)
             .children(replay_bar)
             .children(tmux_banner)
+            .children(block_toolbar)
             .children(context_menu)
+    }
+}
+
+/// A command's run time, briefly: 340ms, 2.3s, 4m 05s, 1h 02m.
+fn format_duration(duration: Duration) -> String {
+    let ms = duration.as_millis();
+    let s = duration.as_secs();
+    if ms < 1000 {
+        format!("{ms}ms")
+    } else if s < 60 {
+        format!("{:.1}s", duration.as_secs_f32())
+    } else if s < 3600 {
+        format!("{}m {:02}s", s / 60, s % 60)
+    } else {
+        format!("{}h {:02}m", s / 3600, s / 60 % 60)
     }
 }
 
@@ -2549,6 +2737,9 @@ struct Painter<'a> {
     cursor_at: Option<(f32, f32)>,
     /// Quick select's labels and what has been typed, while they are up.
     hints: Option<(&'a [Hint], &'a str)>,
+    /// Command blocks: a line between them, and the one under the mouse
+    /// lit. None when they are off.
+    blocks: Option<Option<&'a CommandBlock>>,
 }
 
 impl Painter<'_> {
@@ -2567,6 +2758,9 @@ impl Painter<'_> {
                 self.paint_prompt_mark(state, y, window);
             }
             self.paint_backgrounds(row, y, window);
+            if let Some(hovered) = self.blocks {
+                self.paint_block_line(row, hovered, y, window);
+            }
             self.paint_images(row, y, window);
             self.paint_matches(y, window);
             let selected = self.terminal.selected_columns(y);
@@ -2736,6 +2930,49 @@ impl Painter<'_> {
         if let Err(error) = line.paint(origin, self.cell.height, TextAlign::Left, None, window, cx)
         {
             log::warn!("failed to draw composed text: {error:#}");
+        }
+    }
+
+    /// Command blocks on line `y`: a hairline above each prompt, and the
+    /// block under the mouse tinted, with a bar in the margin in the color
+    /// of how its command went.
+    fn paint_block_line(
+        &self,
+        row: &Row,
+        hovered: Option<&CommandBlock>,
+        y: usize,
+        window: &mut Window,
+    ) {
+        let width = self.cell.width * self.terminal.cols() as f32 + self.gutter * 2.;
+        let left = self.cell_origin(0, y) - point(self.gutter, px(0.));
+        let fg = to_hsla(self.palette.foreground);
+        if y > 0 && matches!(row.mark(), Some(Mark::Prompt(_))) {
+            window.paint_quad(fill(
+                Bounds::new(left, size(width, px(1.))),
+                fg.opacity(0.12),
+            ));
+        }
+        let line = self.terminal.line_of_view_row(y);
+        let Some(block) = hovered.filter(|block| (block.prompt..=block.end).contains(&line)) else {
+            return;
+        };
+        window.paint_quad(fill(
+            Bounds::new(left, size(width, self.cell.height)),
+            fg.opacity(0.045),
+        ));
+        let color = match block.state {
+            CommandState::Succeeded => to_hsla(self.palette.colors[2]),
+            CommandState::Failed(_) => to_hsla(self.palette.colors[1]),
+            CommandState::Running => to_hsla(self.palette.colors[3]),
+            CommandState::Waiting => fg.opacity(0.3),
+        };
+        let bar = px(2.).min(self.gutter / 3.);
+        if bar > px(0.) {
+            let x = left.x + self.gutter / 2. - bar / 2.;
+            window.paint_quad(fill(
+                Bounds::new(point(x, left.y), size(bar, self.cell.height)),
+                color.opacity(0.7),
+            ));
         }
     }
 

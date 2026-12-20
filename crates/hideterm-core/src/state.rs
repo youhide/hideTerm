@@ -1670,7 +1670,9 @@ impl State {
         let y = self.cursor.y;
         match params.get(1).and_then(|kind| kind.first()) {
             Some(b'A') => {
-                self.grid_mut().row_mut(y).mark = Some(Mark::Prompt(CommandState::Waiting));
+                let row = self.grid_mut().row_mut(y);
+                row.mark = Some(Mark::Prompt(CommandState::Waiting));
+                row.command = None;
             }
             Some(b'C') => {
                 // `C;cmdline_url=<percent-encoded command>`, as kitty's and
@@ -1683,10 +1685,17 @@ impl State {
                     .find_map(|url| percent_decode(&String::from_utf8_lossy(url)))
                     .map(|command| clean_notification_text(&command))
                     .filter(|command| !command.is_empty());
-                self.events.push(TerminalEvent::CommandStarted { command });
+                self.events.push(TerminalEvent::CommandStarted {
+                    command: command.clone(),
+                });
                 self.command_running = true;
                 if let Some(prompt) = self.last_prompt() {
                     prompt.mark = Some(Mark::Prompt(CommandState::Running));
+                    prompt.command = Some(Box::new(crate::CommandInfo {
+                        text: command,
+                        started: std::time::Instant::now(),
+                        duration: None,
+                    }));
                 }
                 let row = self.grid_mut().row_mut(y);
                 if row.mark.is_none() {
@@ -1707,6 +1716,9 @@ impl State {
                     } else {
                         CommandState::Failed(status)
                     }));
+                    if let Some(info) = &mut prompt.command {
+                        info.duration = Some(info.started.elapsed());
+                    }
                 }
                 if std::mem::take(&mut self.command_running) {
                     self.events.push(TerminalEvent::CommandFinished { status });
