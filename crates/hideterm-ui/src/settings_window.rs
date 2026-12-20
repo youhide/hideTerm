@@ -13,8 +13,8 @@ use gpui::{
     WindowBounds, WindowHandle, WindowOptions, canvas, div, font, prelude::*, px, size,
 };
 use hideterm_config::{
-    ConfigFile, CursorStyle, DEFAULT_PROFILE, HotkeyWindowSettings, ImageFit, Setting, Settings,
-    Theme, ThemeChoice,
+    BlurMaterial, ConfigFile, CursorStyle, DEFAULT_PROFILE, HotkeyWindowSettings, ImageFit,
+    Setting, Settings, Theme, ThemeChoice,
 };
 use hideterm_core::Rgb;
 
@@ -1260,6 +1260,37 @@ impl SettingsWindow {
                 .then(|| self.reset_listener(&["window", "blur"], cx)),
             colors,
         ));
+        if cfg!(target_os = "windows") && s.window.blur {
+            const MATERIALS: [(BlurMaterial, &str); 3] = [
+                (BlurMaterial::Acrylic, "acrylic"),
+                (BlurMaterial::Mica, "mica"),
+                (BlurMaterial::MicaAlt, "mica_alt"),
+            ];
+            out.push(row(
+                "Blur material",
+                Some("Mica, tinted by the desktop picture, needs Windows 11."),
+                segmented(
+                    "blur-material",
+                    &["Acrylic", "Mica", "Mica Alt"],
+                    MATERIALS
+                        .iter()
+                        .position(|(material, _)| *material == s.window.blur_material),
+                    colors,
+                    cx.listener(|this, index: &usize, window, cx| {
+                        this.set(
+                            &["window", "blur_material"],
+                            Setting::String(MATERIALS[*index].1.to_owned()),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (s.window.blur_material != base.window.blur_material)
+                    .then(|| self.reset_listener(&["window", "blur_material"], cx)),
+                colors,
+            ));
+        }
         out.extend(self.render_picture(s, base, cx));
         out
     }

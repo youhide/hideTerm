@@ -37,7 +37,7 @@ use serde::Deserialize;
 
 pub use edit::{ConfigFile, Setting};
 pub use settings::{
-    CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, ImageFit,
+    BlurMaterial, CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, ImageFit,
     NotificationSettings, Settings, TerminalSettings, ThemeChoice, TriggerAction, TriggerSettings,
     WindowSettings, default_font_family,
 };

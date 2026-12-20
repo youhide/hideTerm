@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use gpui::{
     App, ClickEvent, Context, DispatchPhase, Entity, FocusHandle, Hsla, IntoElement, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString, Subscription, WeakEntity,
-    Window, WindowBackgroundAppearance, WindowControlArea, canvas, div, prelude::*, px,
+    Window, WindowControlArea, canvas, div, prelude::*, px,
 };
 use hideterm_core::Rgb;
 use hideterm_mux::{
@@ -803,8 +803,7 @@ impl Workspace {
                 });
             }
         }
-        let (opacity, blur) = cx.global::<AppState>().window_background();
-        window.set_background_appearance(background_appearance(opacity, blur));
+        window.set_background_appearance(cx.global::<AppState>().window_background());
         cx.notify();
     }
 
@@ -1372,14 +1371,5 @@ fn describe(options: &hideterm_mux::SpawnOptions) -> String {
     match &options.command {
         Some(argv) => format!("{:?}", argv.join(" ")),
         None => "the shell".into(),
-    }
-}
-
-/// The window background for a terminal `opacity`, blurred or not.
-pub fn background_appearance(opacity: f32, blur: bool) -> WindowBackgroundAppearance {
-    match (opacity < 1., blur) {
-        (false, _) => WindowBackgroundAppearance::Opaque,
-        (true, false) => WindowBackgroundAppearance::Transparent,
-        (true, true) => WindowBackgroundAppearance::Blurred,
     }
 }

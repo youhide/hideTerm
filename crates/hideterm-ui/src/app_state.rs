@@ -4,9 +4,12 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use gpui::{App, Font, FontFallbacks, FontFeatures, Global, Pixels, WindowAppearance, font, px};
+use gpui::{
+    App, Font, FontFallbacks, FontFeatures, Global, Pixels, WindowAppearance,
+    WindowBackgroundAppearance, font, px,
+};
 use hideterm_config::{
-    Config, CursorStyle, NotificationSettings, Settings, Theme, TriggerSettings,
+    BlurMaterial, Config, CursorStyle, NotificationSettings, Settings, Theme, TriggerSettings,
 };
 use hideterm_core::{CursorShape, Palette};
 use hideterm_mux::SpawnOptions;
@@ -195,10 +198,22 @@ impl AppState {
             && self.config.settings().window.tabs_in_titlebar
     }
 
-    /// The opacity and blur of new windows.
-    pub fn window_background(&self) -> (f32, bool) {
+    /// The background of windows: opaque, see-through, blurred.
+    pub fn window_background(&self) -> WindowBackgroundAppearance {
         let window = &self.config.settings().window;
-        (window.opacity.clamp(0., 1.), window.blur)
+        if window.opacity >= 1. {
+            WindowBackgroundAppearance::Opaque
+        } else if !window.blur {
+            WindowBackgroundAppearance::Transparent
+        } else if cfg!(target_os = "windows") {
+            match window.blur_material {
+                BlurMaterial::Acrylic => WindowBackgroundAppearance::Blurred,
+                BlurMaterial::Mica => WindowBackgroundAppearance::MicaBackdrop,
+                BlurMaterial::MicaAlt => WindowBackgroundAppearance::MicaAltBackdrop,
+            }
+        } else {
+            WindowBackgroundAppearance::Blurred
+        }
     }
 
     pub fn zoom(&mut self, points: f32) {

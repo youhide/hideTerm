@@ -72,7 +72,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Measure input latency (key press to the program's answer on screen).
 - [ ] Track input latency over time, in CI.
 - [x] Background transparency and blur.
-- [ ] Vibrancy on macOS, Mica/Acrylic on Windows.
+- [x] Vibrancy on macOS, Acrylic and Mica on Windows.
 - [x] Adjustable padding and line spacing; light/dark themes that follow the system;
       blinking cursor; dimmed panes without focus.
 - [x] Background picture, with how strongly it shows and how it fits.

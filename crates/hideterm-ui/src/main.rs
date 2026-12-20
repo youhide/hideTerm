@@ -26,7 +26,7 @@ use hideterm_config::ConfigWatcher;
 
 use crate::app_state::AppState;
 use crate::keys::*;
-use crate::workspace::{TITLEBAR_HEIGHT, TRAFFIC_LIGHTS, Workspace, background_appearance};
+use crate::workspace::{TITLEBAR_HEIGHT, TRAFFIC_LIGHTS, Workspace};
 
 /// How much the zoom commands change the font size, in points.
 const ZOOM_STEP: f32 = 1.;
@@ -201,7 +201,7 @@ fn open_window(cx: &mut App) {
     let profile = state.default_profile();
     let settings = state.view_settings(&profile, gpui::WindowAppearance::Dark);
     let (columns, rows) = state.window_cells();
-    let (opacity, blur) = state.window_background();
+    let background = state.window_background();
     let titlebar_tabs = state.tabs_in_titlebar();
 
     let text_system = cx.text_system();
@@ -232,7 +232,7 @@ fn open_window(cx: &mut App) {
                 traffic_light_position: titlebar_tabs
                     .then(|| point(px(TRAFFIC_LIGHTS.0), px(TRAFFIC_LIGHTS.1))),
             }),
-            window_background: background_appearance(opacity, blur),
+            window_background: background,
             window_min_size: Some(size(px(200.), px(120.))),
             app_id: Some("hideterm".into()),
             icon: crate::icon::window_icon(),

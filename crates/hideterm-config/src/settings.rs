@@ -215,6 +215,8 @@ pub struct WindowSettings {
     /// Blur what shows through a translucent background, where the system
     /// can.
     pub blur: bool,
+    /// On Windows, the material the blur is.
+    pub blur_material: BlurMaterial,
     /// The size of new windows, in cells.
     pub columns: u16,
     pub rows: u16,
@@ -234,6 +236,7 @@ impl Default for WindowSettings {
             padding: 8.,
             opacity: 1.,
             blur: false,
+            blur_material: BlurMaterial::Acrylic,
             columns: 100,
             rows: 30,
             background_image: None,
@@ -242,6 +245,19 @@ impl Default for WindowSettings {
             tabs_in_titlebar: true,
         }
     }
+}
+
+/// The material behind a blurred window on Windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlurMaterial {
+    /// A blur of what is behind the window; every Windows version.
+    #[default]
+    Acrylic,
+    /// Windows 11's Mica, tinted by the desktop picture (22H2 and later).
+    Mica,
+    /// Mica's variant for windows with tabs.
+    MicaAlt,
 }
 
 /// How a background picture fills the pane.

@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use crate::app_state::AppState;
-use crate::workspace::{Detached, Workspace, background_appearance};
+use crate::workspace::{Detached, Workspace};
 
 /// The smallest and largest share of the screen the window takes.
 const HEIGHT_RANGE: (f32, f32) = (0.15, 1.);
@@ -150,7 +150,7 @@ fn show(cx: &mut App) {
         .profile
         .filter(|name| app_state.config.has_profile(name))
         .unwrap_or_else(|| app_state.default_profile());
-    let (opacity, blur) = app_state.window_background();
+    let background = app_state.window_background();
     let display = cx.primary_display();
     let screen = match &display {
         Some(display) => display.visible_bounds(),
@@ -171,7 +171,7 @@ fn show(cx: &mut App) {
             is_movable: false,
             is_minimizable: false,
             display_id: display.map(|display| display.id()),
-            window_background: background_appearance(opacity, blur),
+            window_background: background,
             window_decorations: Some(WindowDecorations::Client),
             app_id: Some("hideterm-hotkey".into()),
             icon: crate::icon::window_icon(),

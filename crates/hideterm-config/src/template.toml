@@ -30,6 +30,8 @@
 # opacity = 1.0
 ## Blur what shows through the background, where the system can.
 # blur = false
+## On Windows, what the blur is: "acrylic", "mica" or "mica_alt" (Windows 11).
+# blur_material = "acrylic"
 ## The size of new windows, in characters.
 # columns = 100
 # rows = 30

@@ -148,7 +148,7 @@ output), WASM plugins and optional AI.
 | ✅ | Background picture behind the text | M3 |
 | ✅ | Smooth scrolling: the scrollback follows the trackpad and the wheel glides | M3 |
 | ✅ | Tabs in the title bar (macOS and Windows) | M3 |
-| 🗓️ | Vibrancy on macOS, Mica on Windows | M3 |
+| ✅ | Vibrancy on macOS, Acrylic and Mica on Windows | M3 |
 | ✅ | Search the scrollback; new tabs and splits open where you are | M4 |
 | ✅ | Clickable links: URLs in the text and hyperlinks programs make (OSC 8) | M4 |
 | ✅ | Shell integration: marks by each command's exit status, jump between commands, copy a command's output | M4 |
