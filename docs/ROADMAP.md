@@ -83,7 +83,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [ ] Hotkey window: a window that drops down with a global shortcut.
 - [ ] Shell integration (OSC 133): prompt marks, jumping between commands, exit status.
 - [ ] Triggers: a regex on the output fires a highlight, a notification or a command.
-- [ ] Links (OSC 8 and detected URLs).
+- [x] Links (OSC 8 and detected URLs): underlined while Cmd (Ctrl elsewhere)
+      is held, opened with a click.
 - [ ] Inline images: iTerm's protocol (OSC 1337), kitty and sixel.
 - [ ] System notifications.
 - [ ] Semantic history: clicking a file path opens it in the editor.

@@ -115,6 +115,7 @@ output), WASM plugins and optional AI.
 | ✅ | Transparency and blur, configurable fonts, padding and line spacing | M3 |
 | 🗓️ | Smooth scrolling, tabs in the title bar, background image | M3 |
 | ✅ | Search the scrollback; new tabs and splits open where you are | M4 |
+| ✅ | Clickable links: URLs in the text and hyperlinks programs make (OSC 8) | M4 |
 | 🗓️ | Hotkey window, triggers, shell integration | M4 |
 | 🗓️ | Inline images (iTerm, kitty and sixel protocols) | M4 |
 | 🗓️ | `tmux -CC` integration and instant replay | M4 |

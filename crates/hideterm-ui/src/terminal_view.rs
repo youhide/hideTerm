@@ -9,14 +9,14 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, DispatchPhase,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, FontStyle,
-    FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent, StrikethroughStyle,
-    Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window,
-    canvas, div, fill, outline, point, prelude::*, px, size,
+    FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent,
+    StrikethroughStyle, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
+    WeakEntity, Window, canvas, div, fill, outline, point, prelude::*, px, size,
 };
 use hideterm_core::{
-    Cell, Color, CursorShape, Flags, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row,
-    SearchMatch, SelectionKind, Side, Style, Terminal, Width,
+    Cell, Color, CursorShape, Flags, Link, Modes, MouseAction, MouseMode, MouseReport, Palette,
+    Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
@@ -81,6 +81,10 @@ pub struct TerminalView {
     marked_text: Option<String>,
     /// The find bar, while it is open.
     search: Option<Search>,
+    /// The link under the mouse while the link modifier is held.
+    hovered_link: Option<Link>,
+    /// Where the mouse last was, and the modifiers held then.
+    mouse: Option<(gpui::Point<Pixels>, Modifiers)>,
     _search_refresh: Option<Task<()>>,
     _events: Task<()>,
     _blink: Task<()>,
@@ -121,6 +125,13 @@ struct GridPosition {
 }
 
 impl GridLayout {
+    /// Whether `mouse` is over the grid itself.
+    fn contains(&self, mouse: gpui::Point<Pixels>) -> bool {
+        let x = (mouse.x - self.origin.x) / self.cell.width;
+        let y = (mouse.y - self.origin.y) / self.cell.height;
+        (0. ..self.cols as f32).contains(&x) && (0. ..self.rows as f32).contains(&y)
+    }
+
     fn position(&self, mouse: gpui::Point<Pixels>) -> GridPosition {
         let x = (mouse.x - self.origin.x) / self.cell.width;
         let y = (mouse.y - self.origin.y) / self.cell.height;
@@ -178,6 +189,10 @@ impl TerminalView {
                     if this.search.is_some() {
                         this.search_again_soon(cx);
                     }
+                    // The text under the mouse may have moved.
+                    if this.hovered_link.is_some() {
+                        this.update_hovered_link(cx);
+                    }
                     for event in batch {
                         match event {
                             PaneEvent::TitleChanged(_) => cx.emit(TerminalViewEvent::TitleChanged),
@@ -231,6 +246,8 @@ impl TerminalView {
             reported_button: None,
             marked_text: None,
             search: None,
+            hovered_link: None,
+            mouse: None,
             _search_refresh: None,
             _events: events_task,
             _blink: blink_task,
@@ -697,6 +714,17 @@ impl TerminalView {
         };
         let position = layout.position(event.position);
 
+        if event.button == MouseButton::Left
+            && is_link_modifier(event.modifiers)
+            && layout.contains(event.position)
+        {
+            let link = self.pane.terminal().link_at(position.col, position.row);
+            if let Some(link) = link {
+                cx.open_url(&link.url);
+                return;
+            }
+        }
+
         if self.reports_mouse(event.modifiers) {
             let Some(button) = core_button(event.button) else {
                 return;
@@ -735,6 +763,10 @@ impl TerminalView {
             return;
         };
         let position = layout.position(event.position);
+        self.mouse = Some((event.position, event.modifiers));
+        if event.pressed_button.is_none() {
+            self.update_hovered_link(cx);
+        }
 
         if self.selecting {
             let mut terminal = self.pane.terminal();
@@ -755,6 +787,35 @@ impl TerminalView {
         {
             let none = hideterm_core::MouseButton::None;
             self.report_mouse(none, MouseAction::Move, position, event.modifiers);
+        }
+    }
+
+    fn on_modifiers_changed(
+        &mut self,
+        event: &ModifiersChangedEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((_, modifiers)) = &mut self.mouse {
+            *modifiers = event.modifiers;
+            self.update_hovered_link(cx);
+        }
+    }
+
+    /// Finds the link under the mouse, while the link modifier is held.
+    fn update_hovered_link(&mut self, cx: &mut Context<Self>) {
+        let link = match (self.mouse, self.layout.get()) {
+            (Some((mouse, modifiers)), Some(layout))
+                if is_link_modifier(modifiers) && layout.contains(mouse) && !self.selecting =>
+            {
+                let position = layout.position(mouse);
+                self.pane.terminal().link_at(position.col, position.row)
+            }
+            _ => None,
+        };
+        if link != self.hovered_link {
+            self.hovered_link = link;
+            cx.notify();
         }
     }
 
@@ -940,6 +1001,8 @@ impl Render for TerminalView {
         let marked_text = self.marked_text.clone();
         let echoed = self.echoed.clone();
         let (matches, current) = self.visible_matches();
+        let hovered_link = self.hovered_link.clone();
+        let link = hovered_link.clone();
         let search_bar = self.render_search_bar(cx);
 
         div()
@@ -957,7 +1020,9 @@ impl Render for TerminalView {
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_scroll))
-            .cursor_text()
+            .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
+            .when(hovered_link.is_some(), |view| view.cursor_pointer())
+            .when(hovered_link.is_none(), |view| view.cursor_text())
             .relative()
             .size_full()
             .p(self.settings.padding)
@@ -996,6 +1061,7 @@ impl Render for TerminalView {
                             cell,
                             matches: &matches,
                             current,
+                            link: link.as_ref(),
                         };
                         painter.paint(focused, cursor_on, marked_text.as_deref(), window, cx);
                         if let Some(sent) = echoed.take() {
@@ -1032,6 +1098,15 @@ fn listen_to_mouse(view: WeakEntity<TerminalView>, window: &mut Window) {
             let _ = view.update(cx, |view, cx| view.on_mouse_up(event, cx));
         }
     });
+}
+
+/// The modifier that makes links clickable: Cmd on macOS, Ctrl elsewhere.
+fn is_link_modifier(modifiers: Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        modifiers.platform
+    } else {
+        modifiers.control
+    }
 }
 
 fn core_button(button: MouseButton) -> Option<hideterm_core::MouseButton> {
@@ -1148,6 +1223,8 @@ struct Painter<'a> {
     /// Search matches in view, and the one being shown.
     matches: &'a [SearchMatch],
     current: Option<SearchMatch>,
+    /// The link under the mouse, underlined.
+    link: Option<&'a Link>,
 }
 
 impl Painter<'_> {
@@ -1195,6 +1272,9 @@ impl Painter<'_> {
                 _ => self.paint_text(row.cells(), 0, y, window, cx),
             }
         }
+        if let Some(link) = self.link {
+            self.paint_link(link, window);
+        }
         if let Some(marked) = marked {
             self.paint_marked_text(marked, window, cx);
         } else if self.terminal.cursor_visible() && (cursor_on || !focused) {
@@ -1233,6 +1313,22 @@ impl Painter<'_> {
         if let Err(error) = line.paint(origin, self.cell.height, TextAlign::Left, None, window, cx)
         {
             log::warn!("failed to draw composed text: {error:#}");
+        }
+    }
+
+    /// Underlines the link under the mouse.
+    fn paint_link(&self, link: &Link, window: &mut Window) {
+        let cols = self.terminal.cols();
+        let color = to_hsla(self.palette.colors[4]);
+        let thickness = px(1.).max(self.cell.height / 16.);
+        for y in 0..self.terminal.rows() {
+            let line = self.terminal.line_of_view_row(y);
+            if let Some(columns) = link.columns(line, cols) {
+                let origin = self.cell_origin(columns.start, y)
+                    + point(px(0.), self.cell.height - thickness * 2.);
+                let width = self.cell.width * columns.len() as f32;
+                window.paint_quad(fill(Bounds::new(origin, size(width, thickness)), color));
+            }
         }
     }
 

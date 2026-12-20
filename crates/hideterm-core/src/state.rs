@@ -1,5 +1,7 @@
 //! The terminal's mutable state and how each escape sequence changes it.
 
+use std::collections::HashMap;
+
 use base64::Engine;
 use unicode_width::UnicodeWidthChar;
 use vte::{Params, Perform};
@@ -15,6 +17,8 @@ use crate::terminal::{Cursor, TerminalEvent};
 pub const DEFAULT_SCROLLBACK: usize = 10_000;
 
 const TAB_WIDTH: usize = 8;
+/// Longer hyperlink URLs are ignored, as other terminals do.
+const MAX_LINK_LENGTH: usize = 2048;
 
 /// What DECSC saves and DECRC restores.
 #[derive(Clone, Debug, Default)]
@@ -60,6 +64,12 @@ pub(crate) struct State {
     pub(crate) title: String,
     /// The directory the shell reported with OSC 7.
     pub(crate) working_directory: Option<String>,
+    /// Every hyperlink URL programs have used (OSC 8); a cell's link id is
+    /// its index plus one.
+    pub(crate) links: Vec<String>,
+    link_ids: HashMap<String, u32>,
+    /// The link printed text gets, or 0.
+    current_link: u32,
     pub(crate) palette: Palette,
     /// The colors the user chose, which programs return to with OSC 104,
     /// 110, 111 and 112.
@@ -100,6 +110,9 @@ impl State {
             last_printed: None,
             title: String::new(),
             working_directory: None,
+            links: Vec::new(),
+            link_ids: HashMap::new(),
+            current_link: 0,
             palette: Palette::default(),
             base_palette: Palette::default(),
             display_offset: 0,
@@ -408,13 +421,16 @@ impl State {
         if width == 2 {
             self.fix_wide_char_at(x + 1, y);
         }
-        let pen = self.pen;
+        let (pen, link) = (self.pen, self.current_link);
         let row = self.grid_mut().row_mut(y);
         if width == 2 {
             row[x] = Cell::new(c, pen, Width::Wide);
             row[x + 1] = Cell::new(' ', pen, Width::Spacer);
+            row[x].link = link;
+            row[x + 1].link = link;
         } else {
             row[x] = Cell::new(c, pen, Width::Single);
+            row[x].link = link;
         }
 
         if x + width >= cols {
@@ -717,10 +733,15 @@ impl State {
         let palette = std::mem::take(&mut self.base_palette);
         let scrollback = self.primary.max_scrollback();
         let default_cursor = self.default_cursor;
-        // `reset` does not move the shell: its directory still holds.
+        // `reset` does not move the shell: its directory still holds. The
+        // scrollback keeps its links.
         let working_directory = self.working_directory.take();
+        let links = std::mem::take(&mut self.links);
+        let link_ids = std::mem::take(&mut self.link_ids);
         *self = Self::new(cols, rows);
         self.working_directory = working_directory;
+        self.links = links;
+        self.link_ids = link_ids;
         self.primary.set_max_scrollback(scrollback);
         self.palette = palette.clone();
         self.base_palette = palette;
@@ -731,6 +752,17 @@ impl State {
     }
 
     // ----- Queries and OSC -----
+
+    /// The id of `url` in the list of links, adding it if it is new.
+    fn link_id(&mut self, url: String) -> u32 {
+        if let Some(&id) = self.link_ids.get(&url) {
+            return id;
+        }
+        self.links.push(url.clone());
+        let id = self.links.len() as u32;
+        self.link_ids.insert(url, id);
+        id
+    }
 
     fn respond(&mut self, answer: &str) {
         self.responses.extend_from_slice(answer.as_bytes());
@@ -1208,7 +1240,22 @@ impl Perform for State {
                     self.events.push(TerminalEvent::WorkingDirectoryChanged);
                 }
             }
-            // TODO(M4): OSC 8 (hyperlinks), 133 (prompt marks).
+            // A hyperlink: `8;params;url` starts one, an empty url ends it.
+            Some(b"8") => {
+                let url = params
+                    .get(2..)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|part| String::from_utf8_lossy(part))
+                    .collect::<Vec<_>>()
+                    .join(";");
+                self.current_link = if url.is_empty() || url.len() > MAX_LINK_LENGTH {
+                    0
+                } else {
+                    self.link_id(url)
+                };
+            }
+            // TODO(M4): OSC 133 (prompt marks).
             _ => {}
         }
     }

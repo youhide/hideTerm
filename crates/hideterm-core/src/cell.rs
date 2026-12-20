@@ -65,6 +65,9 @@ pub struct Cell {
     pub c: char,
     pub style: Style,
     pub width: Width,
+    /// The hyperlink (OSC 8) the cell is part of: an id in the terminal's
+    /// list of links, or 0 for none.
+    pub(crate) link: u32,
     /// Zero-width characters drawn on top of `c`: combining accents, emoji
     /// modifiers, variation selectors. Rare, so kept out of line.
     zerowidth: Option<Box<[char]>>,
@@ -76,6 +79,7 @@ impl Default for Cell {
             c: ' ',
             style: Style::default(),
             width: Width::Single,
+            link: 0,
             zerowidth: None,
         }
     }
@@ -99,8 +103,14 @@ impl Cell {
             c,
             style,
             width,
+            link: 0,
             zerowidth: None,
         }
+    }
+
+    /// Whether the cell is part of a hyperlink a program made (OSC 8).
+    pub fn has_link(&self) -> bool {
+        self.link != 0
     }
 
     pub fn zerowidth(&self) -> &[char] {
@@ -118,6 +128,7 @@ impl Cell {
         self.c == ' '
             && self.width == Width::Single
             && self.style == Style::default()
+            && self.link == 0
             && self.zerowidth.is_none()
     }
 

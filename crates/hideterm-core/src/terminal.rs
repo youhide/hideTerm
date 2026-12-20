@@ -1,6 +1,7 @@
 use vte::Parser;
 
 use crate::grid::{Grid, Row};
+use crate::links::{self, Link};
 use crate::modes::{CursorShape, Modes, MouseEncoding, MouseMode};
 use crate::mouse::{self, MouseReport};
 use crate::palette::Palette;
@@ -225,6 +226,15 @@ impl Terminal {
             (first_screen_line + grid.rows() / 2).saturating_sub(line)
         };
         self.state.display_offset = offset.min(grid.scrollback_len());
+    }
+
+    // ----- Links -----
+
+    /// The link at cell `col` of line `y` of the view: a hyperlink the
+    /// program made (OSC 8), or a URL in the text.
+    pub fn link_at(&self, col: usize, y: usize) -> Option<Link> {
+        let line = self.line_of_view_row(y);
+        links::link_at(self.grid(), &self.state.links, line, col)
     }
 
     // ----- Search -----

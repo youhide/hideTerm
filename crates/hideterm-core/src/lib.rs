@@ -8,6 +8,7 @@
 
 mod cell;
 mod grid;
+mod links;
 mod modes;
 mod mouse;
 mod palette;
@@ -18,6 +19,7 @@ mod terminal;
 
 pub use cell::{Cell, Color, Flags, Style, Width};
 pub use grid::{Grid, Row};
+pub use links::Link;
 pub use modes::{CursorShape, Modes, MouseEncoding, MouseMode};
 pub use mouse::{MouseAction, MouseButton, MouseReport};
 pub use palette::{Palette, Rgb};
