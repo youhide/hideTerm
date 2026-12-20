@@ -305,10 +305,12 @@ impl State {
 
     /// If `(x, y)` holds half of a wide character, blanks the other half, so
     /// that overwriting one half never leaves the other dangling.
+    #[inline]
     fn fix_wide_char_at(&mut self, x: usize, y: usize) {
         let cols = self.cols();
         let row = self.grid_mut().row_mut(y);
         match row[x].width {
+            Width::Single => return,
             Width::Wide if x + 1 < cols => row[x + 1] = Cell::default(),
             Width::Spacer if x > 0 => row[x - 1] = Cell::default(),
             _ => {}
@@ -353,11 +355,21 @@ impl State {
 
     fn print_char(&mut self, c: char) {
         let c = self.charsets[self.active_charset].map(c);
-        let width = c.width().unwrap_or(0);
-        if width == 0 {
-            self.attach_zerowidth(c);
-            return;
-        }
+        // Printable ASCII, by far the most common, is one column and never
+        // joins the character before it.
+        let width = if c.is_ascii() {
+            1
+        } else {
+            let width = c.width().unwrap_or(0);
+            if width == 0 {
+                self.attach_zerowidth(c);
+                return;
+            }
+            if self.join_previous(c) {
+                return;
+            }
+            width
+        };
         let cols = self.cols();
         if width > cols {
             return;
@@ -412,24 +424,70 @@ impl State {
         self.line_feed();
     }
 
-    /// Puts a zero-width character (combining accent, emoji modifier...) on
-    /// the character printed just before it.
-    fn attach_zerowidth(&mut self, c: char) {
+    /// The cell of the character printed just before the cursor, if it is
+    /// on this line.
+    fn previous_cell(&self) -> Option<(usize, usize)> {
         let Cursor { x, y } = self.cursor;
         let target = if self.wrap_pending {
             x
-        } else if x > 0 {
-            x - 1
         } else {
-            return;
+            x.checked_sub(1)?
         };
-        let row = self.grid_mut().row_mut(y);
+        let row = self.grid().row(y);
         let target = if row[target].width == Width::Spacer && target > 0 {
             target - 1
         } else {
             target
         };
-        row[target].push_zerowidth(c);
+        Some((target, y))
+    }
+
+    /// Puts a zero-width character (combining accent, variation selector,
+    /// zero-width joiner...) on the character printed just before it.
+    fn attach_zerowidth(&mut self, c: char) {
+        if let Some((x, y)) = self.previous_cell() {
+            self.grid_mut().cell_mut(x, y).push_zerowidth(c);
+        }
+    }
+
+    /// Joins `c` to the character before it when together they make one
+    /// symbol: emoji joined with a zero-width joiner (👩‍💻), an emoji and
+    /// its skin tone (👍🏽), or two regional indicators (a flag, 🇧🇷).
+    /// Returns whether it did.
+    fn join_previous(&mut self, c: char) -> bool {
+        let Some((x, y)) = self.previous_cell() else {
+            return false;
+        };
+        let cols = self.cols();
+        let previous = &self.grid().row(y)[x];
+        let after_joiner = previous.zerowidth().last() == Some(&'\u{200D}');
+        let skin_tone = is_skin_tone(c) && previous.width == Width::Wide;
+        let flag = is_regional_indicator(c)
+            && is_regional_indicator(previous.c)
+            && previous.width == Width::Single
+            && previous.zerowidth().is_empty();
+        if !(after_joiner || skin_tone || flag) {
+            return false;
+        }
+        if flag {
+            // The flag takes two columns, like other emoji, if they fit.
+            if x + 1 >= cols {
+                return false;
+            }
+            self.fix_wide_char_at(x + 1, y);
+            let row = self.grid_mut().row_mut(y);
+            row[x].width = Width::Wide;
+            row[x + 1] = Cell::new(' ', row[x].style, Width::Spacer);
+            if x + 2 >= cols {
+                self.cursor.x = cols - 1;
+                self.wrap_pending = true;
+            } else {
+                self.cursor.x = x + 2;
+                self.wrap_pending = false;
+            }
+        }
+        self.grid_mut().cell_mut(x, y).push_zerowidth(c);
+        true
     }
 
     // ----- Saving, modes, screens -----
@@ -503,6 +561,10 @@ impl State {
                 self.modes.set(Modes::ORIGIN, on);
                 self.move_to_line(0, 0);
             }
+            5 => {
+                self.modes.set(Modes::REVERSE_VIDEO, on);
+                self.events.push(TerminalEvent::PaletteChanged);
+            }
             7 => self.modes.set(Modes::AUTOWRAP, on),
             12 => self.modes.set(Modes::CURSOR_BLINK, on),
             25 => self.modes.set(Modes::CURSOR_VISIBLE, on),
@@ -565,6 +627,7 @@ impl State {
     fn private_mode_state(&self, mode: u16) -> u8 {
         let flag = match mode {
             1 => Modes::APP_CURSOR,
+            5 => Modes::REVERSE_VIDEO,
             6 => Modes::ORIGIN,
             7 => Modes::AUTOWRAP,
             12 => Modes::CURSOR_BLINK,
@@ -803,6 +866,14 @@ fn extended_color_semicolons<'a>(
         2 => Some(Color::Rgb(next()? as u8, next()? as u8, next()? as u8)),
         _ => None,
     }
+}
+
+fn is_skin_tone(c: char) -> bool {
+    ('\u{1F3FB}'..='\u{1F3FF}').contains(&c)
+}
+
+fn is_regional_indicator(c: char) -> bool {
+    ('\u{1F1E6}'..='\u{1F1FF}').contains(&c)
 }
 
 fn default_tab_stops(cols: usize) -> Vec<bool> {

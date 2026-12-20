@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::Cell as StdCell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -538,7 +539,7 @@ impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
         let pane = self.pane.clone();
-        let background = to_hsla(pane.terminal().palette().background);
+        let background = to_hsla(effective_palette(&pane.terminal()).background);
         let style = TextStyle::new(font(FONT_FAMILY));
         let entity = cx.entity();
         let view = entity.downgrade();
@@ -586,8 +587,10 @@ impl Render for TerminalView {
                             cols: terminal.cols(),
                             rows: terminal.rows(),
                         }));
+                        let palette = effective_palette(&terminal);
                         let painter = Painter {
                             terminal: &terminal,
+                            palette: &palette,
                             style: &style,
                             origin: bounds.origin,
                             cell,
@@ -675,6 +678,19 @@ fn to_hsla(rgb: Rgb) -> Hsla {
     .into()
 }
 
+/// The terminal's palette, with the default colors swapped when the program
+/// turned the screen to reverse video.
+fn effective_palette(terminal: &Terminal) -> Cow<'_, Palette> {
+    let palette = terminal.palette();
+    if terminal.reverse_video() {
+        let mut swapped = palette.clone();
+        std::mem::swap(&mut swapped.foreground, &mut swapped.background);
+        Cow::Owned(swapped)
+    } else {
+        Cow::Borrowed(palette)
+    }
+}
+
 /// The colors a cell is actually drawn with, after inverse, hidden and dim.
 struct CellColors {
     fg: Hsla,
@@ -711,6 +727,8 @@ fn cell_colors(style: &Style, palette: &Palette) -> CellColors {
 /// Draws one frame of a terminal.
 struct Painter<'a> {
     terminal: &'a Terminal,
+    /// The colors to draw with (see [`effective_palette`]).
+    palette: &'a Palette,
     style: &'a TextStyle,
     origin: gpui::Point<Pixels>,
     cell: gpui::Size<Pixels>,
@@ -718,7 +736,7 @@ struct Painter<'a> {
 
 impl Painter<'_> {
     fn paint(&self, focused: bool, marked: Option<&str>, window: &mut Window, cx: &mut gpui::App) {
-        let selection = to_hsla(self.terminal.palette().selection);
+        let selection = to_hsla(self.palette.selection);
         for y in 0..self.terminal.rows() {
             let row = self.terminal.visible_row(y);
             self.paint_backgrounds(row, y, window);
@@ -742,7 +760,7 @@ impl Painter<'_> {
     /// Draws text an input method is composing over the cursor, underlined,
     /// as text editors do.
     fn paint_marked_text(&self, marked: &str, window: &mut Window, cx: &mut gpui::App) {
-        let palette = self.terminal.palette();
+        let palette = self.palette;
         let cursor = self.terminal.cursor();
         let run = TextRun {
             len: marked.len(),
@@ -779,7 +797,7 @@ impl Painter<'_> {
 
     /// Fills each run of cells that share a non-default background.
     fn paint_backgrounds(&self, row: &Row, y: usize, window: &mut Window) {
-        let palette = self.terminal.palette();
+        let palette = self.palette;
         let cells = row.cells();
         let mut x = 0;
         while x < cells.len() {
@@ -842,7 +860,7 @@ impl Painter<'_> {
         window: &mut Window,
         cx: &mut gpui::App,
     ) {
-        let palette = self.terminal.palette();
+        let palette = self.palette;
         let mut text = String::new();
         let mut runs: Vec<TextRun> = Vec::new();
         for cell in cells {
@@ -912,7 +930,7 @@ impl Painter<'_> {
             self.cell.width
         };
         let origin = self.cell_origin(cursor.x, cursor.y);
-        let palette = self.terminal.palette();
+        let palette = self.palette;
         let color = to_hsla(palette.cursor);
 
         if !focused {

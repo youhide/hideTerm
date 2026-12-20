@@ -5,20 +5,34 @@ use crate::cell::{Cell, Color, Width};
 use crate::terminal::Cursor;
 
 /// One line of cells.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Row {
     cells: Vec<Cell>,
     /// Whether the line continues on the next one because it ran out of
     /// columns (as opposed to ending with a newline). Used to reflow and to
     /// copy text without spurious line breaks.
     pub(crate) wrapped: bool,
+    /// Cells from this column on are known to be default blanks, so
+    /// clearing the line only touches the ones before. Most lines are much
+    /// shorter than the screen is wide, and scrolling clears a line each
+    /// time.
+    occupied: usize,
 }
+
+impl PartialEq for Row {
+    fn eq(&self, other: &Self) -> bool {
+        self.cells == other.cells && self.wrapped == other.wrapped
+    }
+}
+
+impl Eq for Row {}
 
 impl Row {
     pub(crate) fn new(cols: usize, bg: Color) -> Self {
         Self {
             cells: vec![Cell::blank(bg); cols],
             wrapped: false,
+            occupied: if bg == Color::Default { 0 } else { cols },
         }
     }
 
@@ -49,12 +63,20 @@ impl Row {
     }
 
     pub(crate) fn reset(&mut self, bg: Color) {
-        self.cells.fill(Cell::blank(bg));
+        if bg == Color::Default {
+            let occupied = self.occupied.min(self.cells.len());
+            self.cells[..occupied].fill(Cell::default());
+            self.occupied = 0;
+        } else {
+            self.cells.fill(Cell::blank(bg));
+            self.occupied = self.cells.len();
+        }
         self.wrapped = false;
     }
 
     pub(crate) fn resize(&mut self, cols: usize) {
         self.cells.resize(cols, Cell::default());
+        self.occupied = self.occupied.min(cols);
         // Never leave half of a wide character at the edge.
         if let Some(last) = self.cells.last_mut()
             && last.width == Width::Wide
@@ -73,6 +95,7 @@ impl Index<usize> for Row {
 
 impl IndexMut<usize> for Row {
     fn index_mut(&mut self, x: usize) -> &mut Cell {
+        self.occupied = self.occupied.max(x + 1);
         &mut self.cells[x]
     }
 }
@@ -179,17 +202,26 @@ impl Grid {
         let n = n.min(bottom - top);
         let keep = top == 0 && self.max_scrollback > 0;
         for i in 0..n {
-            let line = &mut self.lines[top + i];
             if keep {
-                let row = std::mem::replace(line, Row::new(self.cols, bg));
+                // Once the scrollback is full, its oldest line is reused for
+                // the new blank one instead of allocating.
+                let blank = if self.scrollback.len() >= self.max_scrollback {
+                    let mut row = self
+                        .scrollback
+                        .pop_front()
+                        .unwrap_or_else(|| Row::new(self.cols, bg));
+                    row.resize(self.cols);
+                    row.reset(bg);
+                    row
+                } else {
+                    Row::new(self.cols, bg)
+                };
+                let row = std::mem::replace(&mut self.lines[top + i], blank);
                 self.scrollback.push_back(row);
                 self.history += 1;
             } else {
-                line.reset(bg);
+                self.lines[top + i].reset(bg);
             }
-        }
-        while self.scrollback.len() > self.max_scrollback {
-            self.scrollback.pop_front();
         }
         self.lines[top..bottom].rotate_left(n);
         if keep { n } else { 0 }
@@ -414,7 +446,11 @@ impl Splitter {
     fn end_row(&mut self, wrapped: bool, out: &mut Vec<Row>) {
         let mut cells = std::mem::replace(&mut self.row, Vec::with_capacity(self.cols));
         cells.resize(self.cols, Cell::default());
-        out.push(Row { cells, wrapped });
+        out.push(Row {
+            occupied: cells.len(),
+            cells,
+            wrapped,
+        });
         self.x = 0;
     }
 

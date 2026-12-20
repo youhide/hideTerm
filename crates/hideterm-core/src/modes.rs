@@ -28,6 +28,9 @@ bitflags! {
         const ALTERNATE_SCROLL = 1 << 10;
         /// The cursor blinks.
         const CURSOR_BLINK = 1 << 11;
+        /// DECSCNM: the whole screen in reverse video (dark text on a light
+        /// background, with the default colors).
+        const REVERSE_VIDEO = 1 << 12;
     }
 }
 

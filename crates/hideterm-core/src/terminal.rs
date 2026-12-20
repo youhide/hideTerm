@@ -119,6 +119,12 @@ impl Terminal {
         &self.state.palette
     }
 
+    /// Whether the program turned the whole screen to reverse video
+    /// (DECSCNM): the default foreground and background trade places.
+    pub fn reverse_video(&self) -> bool {
+        self.state.modes.contains(Modes::REVERSE_VIDEO)
+    }
+
     pub fn set_palette(&mut self, palette: Palette) {
         self.state.palette = palette;
     }
@@ -631,6 +637,45 @@ mod tests {
         let term = run(10, 2, "\x1b[31mabc\x1b[?25l\x1bc");
         assert_eq!(term.screen_lines(), ["", ""]);
         assert!(term.cursor_visible());
+    }
+
+    #[test]
+    fn emoji_sequences_take_one_cell() {
+        // Woman + ZWJ + laptop, thumbs up + skin tone, a flag, then text.
+        let term = run(
+            20,
+            1,
+            "\u{1F469}\u{200D}\u{1F4BB}|\u{1F44D}\u{1F3FD}|\u{1F1E7}\u{1F1F7}|",
+        );
+        let row = term.grid().row(0);
+        assert_eq!(
+            row.text(),
+            "\u{1F469}\u{200D}\u{1F4BB}|\u{1F44D}\u{1F3FD}|\u{1F1E7}\u{1F1F7}|"
+        );
+        for x in [0, 3, 6] {
+            assert_eq!(row[x].width, Width::Wide, "column {x}");
+        }
+        assert_eq!(row[2].c, '|');
+        assert_eq!(row[5].c, '|');
+        assert_eq!(row[8].c, '|');
+        assert_eq!(term.cursor().x, 9);
+    }
+
+    #[test]
+    fn lone_regional_indicators_stay_narrow() {
+        let term = run(10, 1, "\u{1F1E7}x");
+        assert_eq!(term.grid().row(0)[0].width, Width::Single);
+        assert_eq!(term.cursor().x, 2);
+    }
+
+    #[test]
+    fn reverse_video_mode() {
+        let mut term = run(10, 2, "\x1b[?5h");
+        assert!(term.reverse_video());
+        term.advance(b"\x1b[?5$p");
+        assert_eq!(term.take_responses(), b"\x1b[?5;1$y");
+        term.advance(b"\x1b[?5l");
+        assert!(!term.reverse_video());
     }
 
     // ----- Resizing -----
