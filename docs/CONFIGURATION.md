@@ -215,6 +215,30 @@ first:
 instant_replay_memory = 8  # Megabytes per pane; 0 turns it off.
 ```
 
+## tmux integration
+
+Run tmux with `-CC` and hideTerm shows its windows as tabs and its panes as
+splits, as iTerm2 does: on your machine, or on a server through ssh.
+
+```sh
+tmux -CC                  # A new session.
+tmux -CC attach -t work   # A session that is already running.
+ssh server -t tmux -CC attach
+```
+
+- Each tmux window opens as a tab, and each pane as a split, showing what
+  it showed when you attached. Typing goes to the pane in focus.
+- hideTerm's own commands work on tmux: a split (Cmd-D, Ctrl-Shift-E on
+  Linux and Windows) splits the tmux pane, a new tab opens a tmux window,
+  and closing a pane or a tab closes it in tmux.
+- Panes are sized to the window: tmux gets the size that fits them.
+- The tab tmux runs in says it is attached. Press **Esc** there to detach:
+  the tabs close and the session keeps running, for the next `attach`.
+  Closing that tab detaches too.
+
+Dragging a divider between tmux panes only moves it in hideTerm for now;
+tmux keeps its own sizes.
+
 ## Opening files
 
 Hold Cmd (Ctrl on Linux and Windows) and file paths in the output are

@@ -8,7 +8,9 @@ use gpui::{
     Window, WindowBackgroundAppearance, canvas, div, prelude::*, px,
 };
 use hideterm_core::Rgb;
-use hideterm_mux::{Axis, Direction, Divider, Layout, Pane, PaneId, PtySize, Rect};
+use hideterm_mux::{
+    Axis, Direction, Divider, Layout, Pane, PaneId, PtySize, Rect, Tmux, TmuxEvent, TmuxLayout,
+};
 
 use crate::app_state::{AppState, ViewSettings};
 use crate::command_palette::{CommandPalette, PaletteEvent, PaletteItem};
@@ -37,6 +39,18 @@ const RESIZE_STEP: f32 = 0.05;
 struct Tab {
     layout: Layout,
     panes: HashMap<PaneId, PaneView>,
+    /// The tmux window this tab shows, if it shows one.
+    tmux: Option<TmuxTab>,
+}
+
+/// A tab showing a tmux window, through a tmux session in control mode.
+#[derive(Clone)]
+struct TmuxTab {
+    tmux: Tmux,
+    window: u32,
+    name: String,
+    /// Which of our panes shows each tmux pane.
+    panes: HashMap<u32, PaneId>,
 }
 
 struct PaneView {
@@ -48,12 +62,26 @@ impl Tab {
     fn focused_view(&self) -> &Entity<TerminalView> {
         &self.panes[&self.layout.focused()].view
     }
+
+    fn shows_tmux_window(&self, tmux: &Tmux, window: u32) -> bool {
+        self.tmux
+            .as_ref()
+            .is_some_and(|t| t.tmux == *tmux && t.window == window)
+    }
+
+    /// The tmux session and pane of the pane in focus, in a tmux tab.
+    fn focused_tmux_pane(&self) -> Option<(Tmux, u32)> {
+        let info = self.tmux.as_ref()?;
+        let focused = self.layout.focused();
+        let pane = info.panes.iter().find(|(_, id)| **id == focused)?.0;
+        Some((info.tmux.clone(), *pane))
+    }
 }
 
 /// A window's tabs and sessions without the window, to show them again in
 /// another one (see [`Workspace::detach`]).
 pub struct Detached {
-    tabs: Vec<(Layout, HashMap<PaneId, Session>)>,
+    tabs: Vec<(Layout, HashMap<PaneId, Session>, Option<TmuxTab>)>,
     active: usize,
     next_pane: u64,
 }
@@ -125,7 +153,7 @@ impl Workspace {
     ) -> Self {
         let mut workspace = Self::empty(window, cx);
         workspace.next_pane = detached.next_pane;
-        for (index, (mut layout, sessions)) in detached.tabs.into_iter().enumerate() {
+        for (index, (mut layout, sessions, tmux)) in detached.tabs.into_iter().enumerate() {
             let mut panes = HashMap::new();
             let mut emptied = false;
             for (id, session) in sessions {
@@ -141,7 +169,11 @@ impl Workspace {
             if index == detached.active {
                 workspace.active = workspace.tabs.len();
             }
-            workspace.tabs.push(Tab { layout, panes });
+            workspace.tabs.push(Tab {
+                layout,
+                panes,
+                tmux,
+            });
         }
         if workspace.tabs.is_empty() {
             workspace.open_tab(profile, window, cx);
@@ -169,7 +201,7 @@ impl Workspace {
                         .iter()
                         .map(|(id, pane)| (*id, pane.view.read(cx).session()))
                         .collect();
-                    (tab.layout.clone(), sessions)
+                    (tab.layout.clone(), sessions, tab.tmux.clone())
                 })
                 .collect(),
             active: self.active,
@@ -306,6 +338,8 @@ impl Workspace {
                 }
             }
             TerminalViewEvent::Exited => self.close_pane_id(id, window, cx),
+            TerminalViewEvent::TmuxStarted(_) => cx.notify(),
+            TerminalViewEvent::Tmux(event) => self.on_tmux_event(id, event.clone(), window, cx),
             TerminalViewEvent::OpenTab(command) => {
                 let profile = self
                     .tabs
@@ -324,6 +358,10 @@ impl Workspace {
             return;
         };
         let tab = &mut self.tabs[index];
+        let gateway = tab
+            .panes
+            .get(&id)
+            .and_then(|p| p.view.read(cx).tmux_session());
         if tab.layout.remove(id) {
             tab.panes.remove(&id);
         } else {
@@ -332,7 +370,236 @@ impl Workspace {
                 self.active = self.active.saturating_sub(1);
             }
         }
+        if let Some(tmux) = gateway {
+            self.end_tmux(&tmux);
+        }
         self.after_change(window, cx);
+    }
+
+    /// Closes the pane in focus; in a tmux tab, asks tmux to.
+    fn close_focused_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        if let Some((tmux, pane)) = tab.focused_tmux_pane() {
+            tmux.kill_pane(pane);
+            return;
+        }
+        let id = tab.layout.focused();
+        self.close_pane_id(id, window, cx);
+    }
+
+    // ----- tmux -----
+
+    /// Leaves control mode for good when its pane goes, and closes the
+    /// tabs of its windows.
+    fn end_tmux(&mut self, tmux: &Tmux) {
+        tmux.detach_client();
+        self.drop_tmux_tabs(tmux);
+    }
+
+    fn drop_tmux_tabs(&mut self, tmux: &Tmux) {
+        let mut index = 0;
+        self.tabs.retain(|tab| {
+            let keep = tab.tmux.as_ref().is_none_or(|t| t.tmux != *tmux);
+            if !keep && index < self.active {
+                self.active -= 1;
+            }
+            index += 1;
+            keep
+        });
+    }
+
+    /// Shows pane `pane` of `tmux` as a new pane of this window.
+    fn show_tmux_pane(
+        &mut self,
+        tmux: &Tmux,
+        pane: u32,
+        size: (u16, u16),
+        profile: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (PaneId, PaneView) {
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        let pane = Pane::tmux(tmux, pane, size.0, size.1, move |event| {
+            let _ = tx.unbounded_send(event);
+        });
+        let id = PaneId(self.next_pane);
+        self.next_pane += 1;
+        let session = Session::new(pane, rx, profile.to_owned());
+        (id, self.show_session(id, session, window, cx))
+    }
+
+    fn tmux_tab_index(&self, tmux: &Tmux, tmux_window: u32) -> Option<usize> {
+        self.tabs
+            .iter()
+            .position(|tab| tab.shows_tmux_window(tmux, tmux_window))
+    }
+
+    /// News from the tmux session running in pane `gateway`.
+    fn on_tmux_event(
+        &mut self,
+        gateway: PaneId,
+        event: TmuxEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event == TmuxEvent::Ended {
+            self.tabs
+                .retain(|tab| tab.tmux.as_ref().is_none_or(|t| !t.tmux.has_ended()));
+            self.after_change(window, cx);
+            return;
+        }
+        let Some(view) = self
+            .tabs
+            .iter()
+            .find_map(|tab| tab.panes.get(&gateway))
+            .map(|pane| pane.view.clone())
+        else {
+            return;
+        };
+        let (tmux, profile) = {
+            let view = view.read(cx);
+            (view.tmux_session(), view.profile().to_owned())
+        };
+        let Some(tmux) = tmux else {
+            return;
+        };
+        match event {
+            TmuxEvent::WindowAdded {
+                window: tmux_window,
+                name,
+                layout,
+            } => {
+                if self.tmux_tab_index(&tmux, tmux_window).is_some() {
+                    return;
+                }
+                let mut ids = HashMap::new();
+                let mut panes = HashMap::new();
+                for (pane, cols, rows) in layout.pane_sizes() {
+                    let (id, view) =
+                        self.show_tmux_pane(&tmux, pane, (cols, rows), &profile, window, cx);
+                    ids.insert(pane, id);
+                    panes.insert(id, view);
+                }
+                self.tabs.push(Tab {
+                    layout: layout.to_layout(&|pane| ids[&pane], None),
+                    panes,
+                    tmux: Some(TmuxTab {
+                        tmux,
+                        window: tmux_window,
+                        name,
+                        panes: ids,
+                    }),
+                });
+                self.active = self.tabs.len() - 1;
+                self.after_change(window, cx);
+            }
+            TmuxEvent::LayoutChanged {
+                window: tmux_window,
+                layout,
+            } => {
+                let Some(index) = self.tmux_tab_index(&tmux, tmux_window) else {
+                    return;
+                };
+                self.relayout_tmux_tab(index, &layout, &profile, window, cx);
+            }
+            TmuxEvent::WindowRenamed {
+                window: tmux_window,
+                name,
+            } => {
+                if let Some(index) = self.tmux_tab_index(&tmux, tmux_window)
+                    && let Some(info) = &mut self.tabs[index].tmux
+                {
+                    info.name = name;
+                    self.update_title(window, cx);
+                    cx.notify();
+                }
+            }
+            TmuxEvent::WindowClosed {
+                window: tmux_window,
+            } => {
+                if let Some(index) = self.tmux_tab_index(&tmux, tmux_window) {
+                    self.tabs.remove(index);
+                    if self.active > index || self.active >= self.tabs.len() {
+                        self.active = self.active.saturating_sub(1);
+                    }
+                    self.after_change(window, cx);
+                }
+            }
+            TmuxEvent::PaneFocused {
+                window: tmux_window,
+                pane,
+            } => {
+                if let Some(index) = self.tmux_tab_index(&tmux, tmux_window) {
+                    let tab = &mut self.tabs[index];
+                    if let Some(id) = tab.tmux.as_ref().and_then(|t| t.panes.get(&pane))
+                        && tab.layout.focused() != *id
+                    {
+                        tab.layout.focus(*id);
+                        if index == self.active {
+                            self.after_change(window, cx);
+                        }
+                    }
+                }
+            }
+            TmuxEvent::WindowFocused {
+                window: tmux_window,
+            } => {
+                if let Some(index) = self.tmux_tab_index(&tmux, tmux_window) {
+                    self.select_tab(index, window, cx);
+                }
+            }
+            TmuxEvent::Ended => {}
+        }
+    }
+
+    /// Brings tab `index` in line with its tmux window's new layout: panes
+    /// that came get views, panes that went lose theirs.
+    fn relayout_tmux_tab(
+        &mut self,
+        index: usize,
+        layout: &TmuxLayout,
+        profile: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(info) = self.tabs[index].tmux.clone() else {
+            return;
+        };
+        let wanted = layout.pane_sizes();
+        let mut ids = info.panes.clone();
+        let tab = &mut self.tabs[index];
+        ids.retain(|pane, id| {
+            let keep = wanted.iter().any(|(p, _, _)| p == pane);
+            if !keep {
+                tab.panes.remove(id);
+            }
+            keep
+        });
+        let focused = tab.focused_tmux_pane().map(|(_, pane)| pane);
+        let mut added = None;
+        for (pane, cols, rows) in wanted {
+            if ids.contains_key(&pane) {
+                continue;
+            }
+            let (id, view) =
+                self.show_tmux_pane(&info.tmux, pane, (cols, rows), profile, window, cx);
+            ids.insert(pane, id);
+            self.tabs[index].panes.insert(id, view);
+            added = Some(pane);
+        }
+        let tab = &mut self.tabs[index];
+        // A new pane is one the user just split off: it gets focus, as in tmux.
+        tab.layout = layout.to_layout(&|pane| ids[&pane], added.or(focused));
+        if let Some(info) = &mut tab.tmux {
+            info.panes = ids;
+        }
+        if index == self.active {
+            self.after_change(window, cx);
+        } else {
+            cx.notify();
+        }
     }
 
     /// Brings focus, titles and dimming in line after tabs or panes changed,
@@ -364,6 +631,11 @@ impl Workspace {
     }
 
     fn open_tab(&mut self, profile: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // From a tmux tab, a new tab is a new tmux window.
+        if let Some(info) = self.tabs.get(self.active).and_then(|tab| tab.tmux.as_ref()) {
+            info.tmux.new_window();
+            return;
+        }
         self.open_tab_running(profile, None, window, cx);
     }
 
@@ -380,6 +652,7 @@ impl Workspace {
         self.tabs.push(Tab {
             layout: Layout::new(id),
             panes: HashMap::from([(id, pane)]),
+            tmux: None,
         });
         self.active = self.tabs.len() - 1;
         self.after_change(window, cx);
@@ -389,6 +662,10 @@ impl Workspace {
         let Some(tab) = self.tabs.get(self.active) else {
             return;
         };
+        if let Some((tmux, pane)) = tab.focused_tmux_pane() {
+            tmux.split(pane, axis);
+            return;
+        }
         let profile = tab.focused_view().read(cx).profile().to_owned();
         let Some((id, pane)) = self.spawn_pane(&profile, window, cx) else {
             return;
@@ -463,13 +740,26 @@ impl Workspace {
     }
 
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if index < self.tabs.len() {
-            self.tabs.remove(index);
-            if self.active > index {
-                self.active -= 1;
-            }
-            self.after_change(window, cx);
+        let Some(tab) = self.tabs.get(index) else {
+            return;
+        };
+        if let Some(info) = &tab.tmux {
+            info.tmux.kill_window(info.window);
+            return;
         }
+        let gateways: Vec<Tmux> = tab
+            .panes
+            .values()
+            .filter_map(|pane| pane.view.read(cx).tmux_session())
+            .collect();
+        self.tabs.remove(index);
+        if self.active > index {
+            self.active -= 1;
+        }
+        for tmux in gateways {
+            self.end_tmux(&tmux);
+        }
+        self.after_change(window, cx);
     }
 
     /// Gives every view the current settings, after the config, the font
@@ -811,10 +1101,7 @@ impl Render for Workspace {
                 this.split(Axis::Vertical, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ClosePane, window, cx| {
-                if let Some(tab) = this.tabs.get(this.active) {
-                    let id = tab.layout.focused();
-                    this.close_pane_id(id, window, cx);
-                }
+                this.close_focused_pane(window, cx);
             }))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
@@ -915,10 +1202,14 @@ fn place<E: Styled>(element: E, rect: Rect) -> E {
         .h(px(rect.height))
 }
 
-/// A tab's title: the focused pane's title, or its profile's name.
+/// A tab's title: the focused pane's title, or its profile's name; for a
+/// tmux window, its name.
 fn tab_title(tab: &Tab, cx: &App) -> String {
     let view = tab.focused_view().read(cx);
-    let title = view.title();
+    let title = match &tab.tmux {
+        Some(info) => info.name.clone(),
+        None => view.title(),
+    };
     let title = if title.is_empty() {
         view.profile().to_owned()
     } else {

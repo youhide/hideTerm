@@ -9,9 +9,13 @@ mod pane;
 mod pty;
 mod replay;
 mod shell;
+mod tmux;
+mod tmux_protocol;
 
-pub use layout::{Axis, Direction, Divider, Layout, PaneId, Rect};
+pub use layout::{Axis, Direction, Divider, Layout, LayoutTree, PaneId, Rect};
 pub use pane::{Pane, PaneEvent};
 pub use pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 pub use replay::Replay;
 pub use shell::{bash_major_version, install_shell_integration};
+pub use tmux::{Tmux, TmuxEvent, TmuxLayout};
+pub use tmux_protocol::TmuxLayoutKind;

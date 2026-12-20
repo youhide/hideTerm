@@ -33,6 +33,11 @@ pub enum TerminalEvent {
     WorkingDirectoryChanged,
     /// The program asked for a desktop notification (OSC 9, OSC 777).
     Notification { title: Option<String>, body: String },
+    /// tmux started control mode (`tmux -CC`): read its lines with
+    /// [`Terminal::take_tmux_output`].
+    TmuxStarted,
+    /// tmux left control mode.
+    TmuxEnded,
     /// The shell started running a command line (OSC 133 C). The command
     /// is known when the shell integration reports it.
     CommandStarted { command: Option<String> },
@@ -58,7 +63,18 @@ pub struct Terminal {
     /// The last byte fed was ESC, held back until the next one says
     /// whether an APC starts (or, inside one, ends).
     held_escape: bool,
+    /// After ESC P: the bytes so far, while they could still be the start
+    /// of tmux's control mode (`ESC P 1000 p`).
+    dcs_prefix: Option<Vec<u8>>,
+    /// In tmux's control mode: its lines, not yet taken. They bypass vte,
+    /// which would drop their non-ASCII bytes.
+    tmux: Option<Vec<u8>>,
+    /// Control mode ended; `tmux` goes once its last lines are taken.
+    tmux_ended: bool,
 }
+
+/// How tmux starts control mode (`tmux -CC`), after ESC P.
+const TMUX_START: &[u8] = b"1000p";
 
 /// The longest APC string kept; longer ones are dropped. Kitty's protocol
 /// sends images in chunks of 4096 bytes, so this is plenty.
@@ -71,6 +87,9 @@ impl Terminal {
             state: State::new(cols, rows),
             apc: None,
             held_escape: false,
+            dcs_prefix: None,
+            tmux: None,
+            tmux_ended: false,
         }
     }
 
@@ -83,6 +102,9 @@ impl Terminal {
             state: self.state.snapshot(),
             apc: None,
             held_escape: false,
+            dcs_prefix: None,
+            tmux: None,
+            tmux_ended: false,
         }
     }
 
@@ -92,6 +114,46 @@ impl Terminal {
             if self.held_escape {
                 self.held_escape = false;
                 bytes = self.after_escape(bytes);
+                continue;
+            }
+            if let Some(prefix) = &mut self.dcs_prefix {
+                // Is this ESC P the start of tmux's control mode?
+                let mut taken = 0;
+                let mut matches = true;
+                for &byte in bytes {
+                    if prefix.len() == TMUX_START.len() {
+                        break;
+                    }
+                    taken += 1;
+                    prefix.push(byte);
+                    if TMUX_START[prefix.len() - 1] != byte {
+                        matches = false;
+                        break;
+                    }
+                }
+                bytes = &bytes[taken..];
+                if !matches {
+                    let prefix = self.dcs_prefix.take().unwrap_or_default();
+                    self.parser.advance(&mut self.state, b"\x1bP");
+                    self.parser.advance(&mut self.state, &prefix);
+                } else if prefix.len() == TMUX_START.len() {
+                    self.dcs_prefix = None;
+                    self.tmux = Some(Vec::new());
+                    self.tmux_ended = false;
+                    self.state.events.push(TerminalEvent::TmuxStarted);
+                }
+                continue;
+            }
+            if !self.tmux_ended
+                && let Some(tmux) = &mut self.tmux
+            {
+                // Control mode lines escape control characters, so the next
+                // ESC is the ST that ends it.
+                let end = bytes.iter().position(|&b| b == 0x1b);
+                tmux.extend_from_slice(&bytes[..end.unwrap_or(bytes.len())]);
+                let Some(end) = end else { return };
+                self.held_escape = true;
+                bytes = &bytes[end + 1..];
                 continue;
             }
             if let Some(apc) = &mut self.apc {
@@ -118,7 +180,10 @@ impl Terminal {
                     break None;
                 };
                 let i = from + offset;
-                if bytes.get(i + 1).is_none_or(|&next| next == b'_') {
+                if bytes
+                    .get(i + 1)
+                    .is_none_or(|&next| next == b'_' || next == b'P')
+                {
                     break Some(i);
                 }
                 from = i + 1;
@@ -136,6 +201,17 @@ impl Terminal {
     /// Handles the byte after an ESC that was held back; returns the rest.
     fn after_escape<'a>(&mut self, bytes: &'a [u8]) -> &'a [u8] {
         let next = bytes[0];
+        if self.tmux.is_some() && !self.tmux_ended {
+            // The ST after `%exit`: back to a plain terminal. The lines
+            // stay until taken.
+            self.state.events.push(TerminalEvent::TmuxEnded);
+            self.tmux_ended = true;
+            return if next == b'\\' {
+                &bytes[1..]
+            } else {
+                self.escape_then(bytes)
+            };
+        }
         if let Some(apc) = self.apc.take() {
             // ESC \ ends the APC; any other ESC ends it too, and starts
             // something else.
@@ -147,6 +223,10 @@ impl Terminal {
             } else {
                 self.escape_then(bytes)
             };
+        }
+        if next == b'P' {
+            self.dcs_prefix = Some(Vec::new());
+            return &bytes[1..];
         }
         if next == b'_' {
             // vte skips the string; it ends when we feed it ST.
@@ -168,12 +248,28 @@ impl Terminal {
         std::mem::take(&mut self.state.responses)
     }
 
-    /// Takes the requests the program made since the last call.
+    /// Takes what tmux wrote in control mode since the last call: whole
+    /// lines and maybe the start of one.
+    pub fn take_tmux_output(&mut self) -> Vec<u8> {
+        let output = self.tmux.as_mut().map(std::mem::take).unwrap_or_default();
+        if self.tmux_ended {
+            self.tmux_ended = false;
+            self.tmux = None;
+        }
+        output
+    }
+
+    /// Whether tmux's control mode is on: the screen is tmux's to manage.
+    pub fn in_tmux_mode(&self) -> bool {
+        self.tmux.is_some() && !self.tmux_ended
+    }
+
     /// Sets the triggers run over each line of output as it ends.
     pub fn set_triggers(&mut self, triggers: Vec<Trigger>) {
         self.state.triggers = triggers;
     }
 
+    /// Takes the requests the program made since the last call.
     pub fn take_events(&mut self) -> Vec<TerminalEvent> {
         std::mem::take(&mut self.state.events)
     }
@@ -1047,6 +1143,45 @@ mod tests {
         term.advance(osc.as_bytes());
         term.advance(b"\x1b[2J");
         assert!(slices(&term).is_empty());
+    }
+
+    #[test]
+    fn tmux_control_mode_bypasses_the_screen() {
+        let mut term = Terminal::new(20, 3);
+        term.take_events();
+        // Split at every place a read could end.
+        let stream = "hi\x1bP1000p%output %0 ✓ caf\u{e9}\r\n%exit\r\n\x1b\\back".as_bytes();
+        for byte in stream {
+            term.advance(std::slice::from_ref(byte));
+        }
+        assert_eq!(
+            term.take_events(),
+            [TerminalEvent::TmuxStarted, TerminalEvent::TmuxEnded]
+        );
+        assert_eq!(
+            String::from_utf8(term.take_tmux_output()).unwrap(),
+            "%output %0 ✓ café\r\n%exit\r\n"
+        );
+        assert!(!term.in_tmux_mode());
+        let row: String = term.visible_row(0).cells().iter().map(|c| c.c).collect();
+        assert_eq!(
+            row.trim_end(),
+            "hiback",
+            "the screen got what came around it"
+        );
+    }
+
+    #[test]
+    fn other_dcs_strings_still_reach_the_parser() {
+        // Sixel starts with ESC P too, even with a 1 first, as tmux does.
+        let mut term = Terminal::new(20, 3);
+        for byte in b"\x1bP1;1q#1;2;100;0;0#1!4~\x1b\\ok" {
+            term.advance(std::slice::from_ref(byte));
+        }
+        assert!(!term.in_tmux_mode());
+        assert_eq!(term.visible_row(0).images().len(), 1, "the sixel image");
+        let row: String = term.visible_row(1).cells().iter().map(|c| c.c).collect();
+        assert_eq!(row.trim_end(), "ok");
     }
 
     #[test]

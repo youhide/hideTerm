@@ -118,6 +118,14 @@ output), WASM plugins and optional AI.
 <td><sub>Instant replay: go back in time and see the screen as it was, even after <code>clear</code>.</sub></td>
 <td><sub>The right-click menu, with each command's keys.</sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/assets/tmux.png" alt="A tmux session attached with tmux -CC: its windows are tabs and its two panes a native split"></td>
+<td width="50%"></td>
+</tr>
+<tr>
+<td><sub><code>tmux -CC</code>: a tmux session's windows as tabs and its panes as splits, here or over ssh.</sub></td>
+<td></td>
+</tr>
 </table>
 
 | | Feature | Milestone |
@@ -147,7 +155,7 @@ output), WASM plugins and optional AI.
 | ✅ | Click a file path to open it in your editor, at the line printed after it | M4 |
 | ✅ | Triggers: a pattern in the output highlights, notifies, rings or runs a command | M4 |
 | ✅ | Instant replay: see the screen as it was seconds or minutes ago | M4 |
-| 🗓️ | `tmux -CC` integration | M4 |
+| ✅ | `tmux -CC` integration: tmux windows and panes as native tabs and splits | M4 |
 | 🗓️ | Command blocks and persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |
 

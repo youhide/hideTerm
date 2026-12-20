@@ -310,6 +310,41 @@ pub struct Divider {
     parent: Rect,
 }
 
+/// A split tree to build a [`Layout`] from: a pane, or children with their
+/// shares of the space.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LayoutTree {
+    Pane(PaneId),
+    Split(Axis, Vec<(LayoutTree, f32)>),
+}
+
+impl LayoutTree {
+    fn into_node(self) -> Node {
+        match self {
+            Self::Pane(id) => Node::Pane(id),
+            Self::Split(axis, children) => {
+                let total: f32 = children.iter().map(|(_, share)| share.max(0.)).sum();
+                let count = children.len().max(1) as f32;
+                let mut children: Vec<(Node, f32)> = children
+                    .into_iter()
+                    .map(|(child, share)| {
+                        let share = if total > 0. {
+                            share.max(0.) / total
+                        } else {
+                            1. / count
+                        };
+                        (child.into_node(), share)
+                    })
+                    .collect();
+                if children.len() == 1 {
+                    return children.pop().expect("one child").0;
+                }
+                Node::Split { axis, children }
+            }
+        }
+    }
+}
+
 /// The panes of a tab, how they are split, and which one has focus.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
@@ -325,6 +360,24 @@ impl Layout {
         Self {
             root: Node::Pane(pane),
             focused: pane,
+            zoomed: None,
+        }
+    }
+
+    /// A layout split as `tree` is, with `focused` having focus (the first
+    /// pane, if it is not in the tree).
+    pub fn from_tree(tree: LayoutTree, focused: PaneId) -> Self {
+        let root = tree.into_node();
+        let mut panes = Vec::new();
+        root.panes(&mut panes);
+        let focused = if panes.contains(&focused) {
+            focused
+        } else {
+            panes[0]
+        };
+        Self {
+            root,
+            focused,
             zoomed: None,
         }
     }

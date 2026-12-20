@@ -21,7 +21,7 @@ use hideterm_core::{
     MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal,
     Triggered, Width,
 };
-use hideterm_mux::{Pane, PaneEvent, PtySize, Replay};
+use hideterm_mux::{Pane, PaneEvent, PtySize, Replay, Tmux, TmuxEvent};
 
 use crate::app_state::ViewSettings;
 use crate::images::ImageCache;
@@ -105,6 +105,10 @@ pub enum TerminalViewEvent {
     /// Open a tab running this command, in this pane's directory: a
     /// terminal editor opening a clicked file.
     OpenTab(Vec<String>),
+    /// tmux started control mode in this pane.
+    TmuxStarted(Tmux),
+    /// News from the tmux session running in this pane.
+    Tmux(TmuxEvent),
 }
 
 /// A terminal pane in a window: draws the screen, sends keys to the process,
@@ -359,6 +363,10 @@ impl TerminalView {
                                 }
                             }
                             PaneEvent::Triggered(found) => this.on_trigger(found, window, cx),
+                            PaneEvent::TmuxStarted(tmux) => {
+                                cx.emit(TerminalViewEvent::TmuxStarted(tmux));
+                            }
+                            PaneEvent::Tmux(event) => cx.emit(TerminalViewEvent::Tmux(event)),
                             PaneEvent::Changed | PaneEvent::Exited => {}
                         }
                     }
@@ -434,6 +442,11 @@ impl TerminalView {
 
     pub fn profile(&self) -> &str {
         &self.profile
+    }
+
+    /// The tmux session running in control mode in this pane, if any.
+    pub fn tmux_session(&self) -> Option<Tmux> {
+        self.pane.tmux_session()
     }
 
     /// The session shown, to show it elsewhere once this view is gone.
@@ -589,6 +602,15 @@ impl TerminalView {
             cx.stop_propagation();
             return;
         }
+        // Running tmux in control mode, this pane talks to tmux: keys would
+        // be commands. Esc detaches.
+        if let Some(tmux) = self.live_tmux() {
+            if keystroke.key == "escape" && keystroke.modifiers.number_of_modifiers() == 0 {
+                tmux.detach_client();
+                cx.stop_propagation();
+            }
+            return;
+        }
         let options = KeyOptions {
             app_cursor: self.pane.terminal().modes().contains(Modes::APP_CURSOR),
             option_as_meta: self.settings.option_as_meta,
@@ -714,6 +736,77 @@ impl TerminalView {
 
     /// The bar along the bottom during replay: when the moment shown was,
     /// a timeline to click or drag along, and the keys.
+    /// Over a pane running tmux in control mode: what is going on, and how
+    /// to leave.
+    fn render_tmux_banner(&self) -> Option<impl IntoElement + use<>> {
+        self.live_tmux()?;
+        let palette = &self.settings.palette;
+        let (bg, fg) = (palette.background, palette.foreground);
+        let surface = to_hsla(bg.mix(fg, 0.08));
+        let border = to_hsla(bg.mix(fg, 0.22));
+        let muted = to_hsla(bg.mix(fg, 0.6));
+        let key = to_hsla(bg.mix(fg, 0.16));
+        let accent = to_hsla(palette.colors[2]);
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(to_hsla(bg).opacity(0.75))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .px_6()
+                        .py_4()
+                        .rounded_lg()
+                        .border_1()
+                        .border_color(border)
+                        .bg(surface)
+                        .shadow_lg()
+                        .text_color(to_hsla(fg))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(div().size(px(8.)).rounded_full().bg(accent))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child("tmux session attached"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(muted)
+                                .child("Its windows are open as tabs, and its panes as splits."),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_sm()
+                                .text_color(muted)
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .rounded_sm()
+                                        .bg(key)
+                                        .text_color(to_hsla(fg))
+                                        .child("Esc"),
+                                )
+                                .child("detaches; the session keeps running"),
+                        ),
+                ),
+        )
+    }
+
     fn render_replay_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let state = self.replay.as_ref()?;
         let palette = &self.settings.palette;
@@ -1617,7 +1710,15 @@ impl TerminalView {
         }
     }
 
+    /// The tmux session running in control mode in this pane, while it runs.
+    fn live_tmux(&self) -> Option<Tmux> {
+        self.pane.tmux_session().filter(|tmux| !tmux.has_ended())
+    }
+
     fn write(&self, bytes: &[u8]) {
+        if self.live_tmux().is_some() {
+            return;
+        }
         if let Err(error) = self.pane.write(bytes) {
             log::warn!("failed to send input to the terminal: {error:#}");
         }
@@ -1742,6 +1843,7 @@ impl Render for TerminalView {
         let link = hovered_link.clone();
         let search_bar = self.render_search_bar(cx);
         let replay_bar = self.render_replay_bar(cx);
+        let tmux_banner = self.render_tmux_banner();
         let context_menu = self.render_context_menu(cx);
         let replay_screen = self.replay.as_ref().map(|state| state.screen.clone());
 
@@ -1837,6 +1939,7 @@ impl Render for TerminalView {
             })
             .children(search_bar)
             .children(replay_bar)
+            .children(tmux_banner)
             .children(context_menu)
     }
 }
