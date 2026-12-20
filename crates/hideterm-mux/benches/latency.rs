@@ -2,6 +2,10 @@
 //! program's answer on the terminal's screen. The program is `cat` in raw
 //! mode, so the time is the PTY's round trip, the reader thread and the
 //! parser: what hideTerm adds before a frame is drawn.
+//!
+//! It runs `sh`, so it measures nothing on Windows.
+
+#![cfg_attr(not(unix), allow(unused))]
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
