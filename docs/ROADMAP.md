@@ -125,7 +125,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Auto-update: check the GitHub releases, download and replace in place,
   offer to restart.
 - [ ] Performance: profile and optimize based on the M2 measurements.
-- [x] Website on GitHub Pages (`site/`).
+- [x] Website on GitHub Pages (`site/`, published to the `gh-pages` branch).
 - [ ] User documentation on the website.
 
 ## Backlog
