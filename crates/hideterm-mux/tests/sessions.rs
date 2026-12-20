@@ -152,7 +152,11 @@ fn layouts_are_kept_by_window() {
     let listing = client.list().unwrap();
     assert_eq!(
         listing.layouts,
-        vec![("main".to_owned(), "{\"tabs\":1}".to_owned())]
+        vec![hideterm_mux::RemoteLayout {
+            window: "main".into(),
+            layout: "{\"tabs\":1}".into(),
+            in_use: true,
+        }]
     );
 }
 

@@ -38,8 +38,8 @@ use serde::Deserialize;
 pub use edit::{ConfigFile, Setting};
 pub use settings::{
     BlurMaterial, CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, ImageFit,
-    NotificationSettings, Settings, TerminalSettings, ThemeChoice, TriggerAction, TriggerSettings,
-    UpdateSettings, WindowSettings, default_font_family,
+    NotificationSettings, SessionSettings, Settings, TerminalSettings, ThemeChoice, TriggerAction,
+    TriggerSettings, UpdateSettings, WindowSettings, default_font_family,
 };
 pub use theme::{Theme, builtin as builtin_theme, builtin_names as builtin_theme_names, parse_hex};
 pub use watch::{ConfigWatcher, watch};
@@ -79,6 +79,7 @@ pub struct Config {
     pub keys: BTreeMap<String, String>,
     pub hotkey_window: HotkeyWindowSettings,
     pub updates: UpdateSettings,
+    pub sessions: SessionSettings,
     themes: BTreeMap<String, Theme>,
 }
 
@@ -97,6 +98,8 @@ struct RawConfig {
     hotkey_window: HotkeyWindowSettings,
     #[serde(default)]
     updates: UpdateSettings,
+    #[serde(default)]
+    sessions: SessionSettings,
     #[serde(default)]
     themes: BTreeMap<String, Theme>,
     #[serde(default)]
@@ -152,6 +155,7 @@ impl Config {
             "keys",
             "hotkey_window",
             "updates",
+            "sessions",
             "themes",
         ] {
             base_table.remove(key);
@@ -173,6 +177,7 @@ impl Config {
             keys: raw.keys,
             hotkey_window: raw.hotkey_window,
             updates: raw.updates,
+            sessions: raw.sessions,
             themes: raw.themes,
         };
         for (name, settings) in std::iter::once((DEFAULT_PROFILE, &config.base))

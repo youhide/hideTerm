@@ -2332,6 +2332,29 @@ impl SettingsWindow {
                 colors,
             ));
         }
+        let persistent = cx.global::<AppState>().config.sessions.persistent;
+        let default = hideterm_config::SessionSettings::default().persistent;
+        out.push(row(
+            "Keep shells running after quitting",
+            Some(
+                "Quitting, a crash or an update leaves the shells running, and the next start shows every window as it was. Closing a window still ends its shells. From the next start.",
+            ),
+            toggle(
+                "sessions-persistent",
+                persistent,
+                colors,
+                cx.listener(|this, on: &bool, window, cx| {
+                    this.set_app(&["sessions", "persistent"], Setting::Bool(*on), window, cx);
+                }),
+            )
+            .into_any_element(),
+            (persistent != default).then(|| {
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.reset_app(&["sessions", "persistent"], window, cx);
+                })
+            }),
+            colors,
+        ));
         out
     }
 

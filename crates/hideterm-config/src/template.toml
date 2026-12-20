@@ -143,6 +143,12 @@
 ## to install it.
 # check = true
 
+[sessions]
+## Keep shells running when hideTerm quits, crashes or restarts for an
+## update; the next start shows every window as it was. Closing a pane, tab
+## or window still ends its shells. Takes effect at the next start.
+# persistent = true
+
 ## Your own themes. Missing colors are worked out from the others.
 # [themes."My Theme"]
 # foreground = "#c0caf5"

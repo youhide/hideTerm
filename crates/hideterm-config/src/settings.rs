@@ -145,6 +145,22 @@ impl Default for UpdateSettings {
     }
 }
 
+/// Shells that outlive the app.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SessionSettings {
+    /// Run shells in a session server, so that quitting hideTerm (or a
+    /// crash, or an update) leaves them running and the next start shows
+    /// every window as it was.
+    pub persistent: bool,
+}
+
+impl Default for SessionSettings {
+    fn default() -> Self {
+        Self { persistent: true }
+    }
+}
+
 /// A theme by name, or one for light mode and one for dark mode, following
 /// the system.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

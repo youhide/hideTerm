@@ -98,8 +98,18 @@ pub(crate) enum Reply {
     Listed {
         request: u64,
         panes: Vec<RemotePane>,
-        layouts: Vec<(String, String)>,
+        layouts: Vec<RemoteLayout>,
     },
+}
+
+/// A window's layout as the server keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteLayout {
+    /// The window's own key.
+    pub window: String,
+    pub layout: String,
+    /// The window that saved it is still connected: it shows it already.
+    pub in_use: bool,
 }
 
 /// A pane the server keeps.

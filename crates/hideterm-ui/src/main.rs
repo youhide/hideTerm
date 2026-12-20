@@ -14,6 +14,7 @@ mod keys;
 mod kitty_keys;
 mod notification;
 mod open_file;
+mod sessions;
 mod settings_window;
 mod terminal_view;
 mod text_field;
@@ -43,6 +44,9 @@ impl Global for Watcher {}
 
 fn main() {
     env_logger::init();
+    if sessions::serve_if_asked() {
+        return;
+    }
 
     application().run(|cx: &mut App| {
         cx.set_global(AppState::load(hideterm_config::config_dir()));
@@ -52,7 +56,10 @@ fn main() {
         apply_hotkey(cx);
         update::init(cx);
 
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Quit, cx| {
+            sessions::leave(cx);
+            cx.quit();
+        });
         cx.on_action(|_: &CheckForUpdates, cx| update::check_now(cx));
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
         cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
@@ -108,7 +115,14 @@ fn main() {
         })
         .detach();
 
-        open_window(cx);
+        sessions::connect(cx);
+        let saved = sessions::saved_windows(cx);
+        if saved.is_empty() {
+            open_window(cx);
+        }
+        for (key, window) in saved {
+            open_window_with(Some((key, window)), cx);
+        }
         cx.activate(true);
     });
 }
@@ -205,6 +219,11 @@ fn zoom(points: f32, cx: &mut App) {
 /// Opens a window with a tab of the default profile, sized to the
 /// configured number of cells.
 fn open_window(cx: &mut App) {
+    open_window_with(None, cx);
+}
+
+/// Opens a window, as the last run left it when `saved` says how.
+fn open_window_with(saved: Option<(String, sessions::SavedWindow)>, cx: &mut App) {
     let state = cx.global::<AppState>();
     let profile = state.default_profile();
     let settings = state.view_settings(&profile, gpui::WindowAppearance::Dark);
@@ -247,7 +266,13 @@ fn open_window(cx: &mut App) {
             ..Default::default()
         },
         move |window, cx| {
-            cx.new(|cx| Workspace::new(&profile, window, cx).with_titlebar_tabs(titlebar_tabs))
+            cx.new(|cx| {
+                match saved {
+                    Some((key, saved)) => Workspace::reopen(key, &saved, &profile, window, cx),
+                    None => Workspace::new_persistent(&profile, window, cx),
+                }
+                .with_titlebar_tabs(titlebar_tabs)
+            })
         },
     )
     .detach_and_log_err(cx);

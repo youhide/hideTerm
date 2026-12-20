@@ -24,11 +24,11 @@ This buys three things:
 Some goals in the [roadmap](ROADMAP.md) shape the architecture today, even
 though they are implemented later:
 
-- **Persistent sessions (M5):** shells must survive closing the window. So
-  `hideterm-mux` talks to the UI through **commands and events** (open a tab,
-  write bytes, "the screen changed"), not through loosely shared state. Later,
-  the mux can move into a separate process and the UI can talk to it over a
-  socket without rewriting either side.
+- **Persistent sessions:** shells survive quitting the app. `hideterm-mux`
+  talks to the UI through **commands and events** (open a pane, write bytes,
+  "the screen changed"), so a pane can be a local PTY or a shell on the
+  session server behind the same `Pane` type (see
+  [Session server](#session-server)).
 - **Fluidity:** the reader thread never waits for the UI, and the UI never waits
   for the reader. The UI draws from a snapshot of the screen, at most once per
   frame.
@@ -120,6 +120,38 @@ No async runtime in the mux: reading a PTY is blocking by nature, and plain
 threads are easier to reason about. The `Terminal` sits behind a mutex shared
 by the reader and the UI, and the UI coalesces events into one redraw per
 frame. See [ADR 0006](adr/0006-shared-screen-state.md).
+
+## Session server
+
+With `[sessions] persistent` on (the default), the shells run in a separate
+process: the same executable, started with `--session-server`, detached from
+the app (its own process group on Unix; a detached process on Windows) so it
+outlives it.
+
+- **Socket:** a Unix socket in a directory only the user can enter
+  (`$XDG_RUNTIME_DIR/hideterm/sessions.sock`, or `hideterm-<user>` in the
+  temporary directory), or the named pipe `hideterm-sessions-<user>` on
+  Windows. The first window that finds no server starts one.
+- **Protocol** (`hideterm-mux/src/protocol.rs`): frames of
+  `[length][kind][pane][body]`. Control frames carry JSON requests and replies
+  (hello with a version check, spawn, attach, resize, kill, list, layouts);
+  data frames carry raw input and output; a snapshot frame carries a pane's
+  screen.
+- **Screens:** the server keeps a `Terminal` per shell that follows its output.
+  A window that attaches gets `Terminal::dump()`: the bytes that rebuild the
+  screen, scrollback, modes, title, directory and command marks in a fresh
+  `Terminal`. Then it gets the output as it comes.
+- **Queries:** while a window shows a shell, that window's terminal answers
+  the program's queries; while none does, the server's does.
+- **Layouts:** each window keeps its tabs and splits on the server, as JSON,
+  under a key of its own, whenever they change. At start, hideTerm reopens the
+  windows whose layout no running hideTerm shows, and gathers shells no window
+  claims into one more window.
+- **Ends:** closing a pane, tab or window kills its shells and forgets the
+  layout. Quitting, a crash or a restart for an update leaves both. The
+  server ends after 30 seconds with no shell and no window.
+
+The hotkey window and tmux tabs keep their panes in the app.
 
 ## Performance
 

@@ -175,6 +175,8 @@ pub fn install(release: Release, cx: &mut App) {
 
 /// Starts the installed version and quits this one.
 pub fn restart(cx: &mut App) {
+    // The shells stay with the session server, for the new version to show.
+    crate::sessions::leave(cx);
     match relaunch() {
         Ok(()) => cx.quit(),
         Err(error) => log::error!("could not start the new version: {error:#}"),

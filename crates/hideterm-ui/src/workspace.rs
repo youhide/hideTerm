@@ -144,6 +144,9 @@ pub struct Workspace {
     spawn_error: Option<String>,
     /// The tab bar is the window's title bar.
     titlebar_tabs: bool,
+    /// The key this window's layout is kept under on the session server,
+    /// if its shells run there.
+    session_key: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -154,6 +157,123 @@ impl Workspace {
         let mut workspace = Self::empty(window, cx);
         workspace.open_tab(profile, window, cx);
         workspace
+    }
+
+    /// A window with one tab of `profile`, whose shells run on the session
+    /// server when there is one, and outlive the app.
+    pub fn new_persistent(profile: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut workspace = Self::empty(window, cx);
+        workspace.make_persistent(crate::sessions::new_window_key(), window, cx);
+        workspace.open_tab(profile, window, cx);
+        workspace
+    }
+
+    /// A window as the last run left it: its tabs and splits, showing the
+    /// shells still running on the session server. Shells gone meanwhile
+    /// are left out; if none is left, a new tab of `profile` opens.
+    pub fn reopen(
+        key: String,
+        saved: &crate::sessions::SavedWindow,
+        profile: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut workspace = Self::empty(window, cx);
+        workspace.make_persistent(key, window, cx);
+        if let Some(client) = crate::sessions::client(cx) {
+            for (index, saved_tab) in saved.tabs.iter().enumerate() {
+                let mut panes = HashMap::new();
+                let mut focused = None;
+                let tree = saved_tab.tree.to_layout(&mut |remote, profile| {
+                    let (tx, rx) = futures::channel::mpsc::unbounded();
+                    let pane = Pane::attach(&client, remote, move |event| {
+                        let _ = tx.unbounded_send(event);
+                    })
+                    .inspect_err(|error| log::warn!("shell {remote} is gone: {error:#}"))
+                    .ok()?;
+                    let id = PaneId(workspace.next_pane);
+                    workspace.next_pane += 1;
+                    if remote == saved_tab.focused {
+                        focused = Some(id);
+                    }
+                    let session = Session::new(pane, rx, profile.to_owned());
+                    panes.insert(id, session);
+                    Some(id)
+                });
+                let Some(tree) = tree else {
+                    continue;
+                };
+                let layout = Layout::from_tree(tree, focused.unwrap_or(PaneId(u64::MAX)));
+                let panes = panes
+                    .into_iter()
+                    .map(|(id, session)| (id, workspace.show_session(id, session, window, cx)))
+                    .collect();
+                if index == saved.active {
+                    workspace.active = workspace.tabs.len();
+                }
+                workspace.tabs.push(Tab {
+                    layout,
+                    panes,
+                    tmux: None,
+                });
+            }
+        }
+        if workspace.tabs.is_empty() {
+            workspace.open_tab(profile, window, cx);
+        } else {
+            workspace.after_change(window, cx);
+        }
+        workspace
+    }
+
+    /// Runs this window's shells on the session server, keeping its layout
+    /// there under `key` until the user closes it.
+    fn make_persistent(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+        let forget = key.clone();
+        window.on_window_should_close(cx, move |_, cx| {
+            crate::sessions::forget_window(&forget, cx);
+            true
+        });
+        self.session_key = Some(key);
+    }
+
+    /// Keeps the tabs and splits on the session server, for the next start.
+    fn save_layout(&self, cx: &App) {
+        let Some(key) = &self.session_key else {
+            return;
+        };
+        let Some(client) = crate::sessions::client(cx) else {
+            return;
+        };
+        if self.tabs.is_empty() {
+            client.remove_layout(key);
+            return;
+        }
+        let mut saved = crate::sessions::SavedWindow::default();
+        for (index, tab) in self.tabs.iter().enumerate() {
+            if tab.tmux.is_some() {
+                continue;
+            }
+            let remote = |id: PaneId| {
+                let view = tab.panes.get(&id)?.view.read(cx);
+                Some((view.session().remote_id()?, view.profile().to_owned()))
+            };
+            let Some(tree) = crate::sessions::SavedTree::from_layout(&tab.layout.tree(), &remote)
+            else {
+                continue;
+            };
+            let Some((focused, _)) = remote(tab.layout.focused()) else {
+                continue;
+            };
+            if index == self.active {
+                saved.active = saved.tabs.len();
+            }
+            saved.tabs.push(crate::sessions::SavedTab { tree, focused });
+        }
+        match serde_json::to_string(&saved) {
+            Ok(json) => client.set_layout(key, json),
+            Err(error) => log::error!("could not save the window's layout: {error}"),
+        }
     }
 
     /// The tabs and sessions of a closed window, shown in this one. Sessions
@@ -260,6 +380,7 @@ impl Workspace {
             dismissed_notice: None,
             spawn_error: None,
             titlebar_tabs: false,
+            session_key: None,
             _subscriptions: subscriptions,
         }
     }
@@ -295,9 +416,23 @@ impl Workspace {
             options.command = Some(command.to_vec());
         }
         let (tx, rx) = futures::channel::mpsc::unbounded();
-        let pane = match Pane::spawn(&options, INITIAL_SIZE, move |event| {
+        let on_event = move |event| {
             let _ = tx.unbounded_send(event);
-        }) {
+        };
+        let server = self
+            .session_key
+            .is_some()
+            .then(|| crate::sessions::client(cx))
+            .flatten();
+        let spawned = match server {
+            Some(client) => Pane::spawn_remote(&client, &options, INITIAL_SIZE, on_event.clone())
+                .or_else(|error| {
+                    log::error!("the session server could not start a shell: {error:#}");
+                    Pane::spawn(&options, INITIAL_SIZE, on_event)
+                }),
+            None => Pane::spawn(&options, INITIAL_SIZE, on_event),
+        };
+        let pane = match spawned {
             Ok(pane) => pane,
             Err(error) => {
                 let message = format!("Could not start {}: {error:#}", describe(&options));
@@ -638,6 +773,7 @@ impl Workspace {
     /// Brings focus, titles and dimming in line after tabs or panes changed,
     /// and closes the window once the last tab is gone.
     fn after_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_layout(cx);
         if self.tabs.is_empty() {
             window.remove_window();
             return;
@@ -879,6 +1015,7 @@ impl Workspace {
         };
         if !event.dragging() {
             self.dragging = None;
+            self.save_layout(cx);
             return;
         }
         let top = self.tab_bar_height();

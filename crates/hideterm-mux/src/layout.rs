@@ -114,6 +114,19 @@ enum Node {
 }
 
 impl Node {
+    fn tree(&self) -> LayoutTree {
+        match self {
+            Self::Pane(id) => LayoutTree::Pane(*id),
+            Self::Split { axis, children } => LayoutTree::Split(
+                *axis,
+                children
+                    .iter()
+                    .map(|(child, share)| (child.tree(), *share))
+                    .collect(),
+            ),
+        }
+    }
+
     fn contains(&self, pane: PaneId) -> bool {
         match self {
             Self::Pane(id) => *id == pane,
@@ -380,6 +393,12 @@ impl Layout {
             focused,
             zoomed: None,
         }
+    }
+
+    /// How the panes are split, to keep the layout and build it again with
+    /// [`from_tree`](Self::from_tree).
+    pub fn tree(&self) -> LayoutTree {
+        self.root.tree()
     }
 
     /// The panes, in reading order (left to right, top to bottom).

@@ -107,8 +107,10 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Blocks: each command and its output become one unit (copy only the output,
       rerun, see status and duration). Built on M4's OSC 133.
 - [ ] Collapse a block's output to its command line.
-- [ ] Persistent sessions: the mux runs in its own process and shells survive
-      closing the window; reopening reconnects (like tmux, without tmux).
+- [x] Persistent sessions: a session server process runs the shells, which
+      survive quitting hideTerm, a crash or an update; the next start shows
+      every window as it was (like tmux, without tmux). Closing a window still
+      ends its shells. tmux tabs are not kept.
 - [ ] Remote tabs over SSH using the same mux.
 - [x] Kitty keyboard protocol: every flag, with presses, repeats and releases.
       Modifier keys alone and the keypad's own codes are not reported yet.

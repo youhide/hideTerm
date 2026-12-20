@@ -153,6 +153,11 @@ impl Session {
     pub fn has_exited(&self) -> bool {
         self.pane.has_exited()
     }
+
+    /// The session server's id for the shell, if it runs there.
+    pub fn remote_id(&self) -> Option<u64> {
+        self.pane.remote_id()
+    }
 }
 
 /// A session's events, borrowed by a view's event loop and given back when

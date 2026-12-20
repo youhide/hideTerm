@@ -63,8 +63,8 @@ preferences window.
 <td width="50%" valign="top">
 
 ### ✨ Modern
-Commands as blocks, a command palette, sessions that survive closing the
-window, the newest protocols (kitty keyboard and graphics, synchronized
+Commands as blocks, a command palette, shells that survive quitting the app,
+the newest protocols (kitty keyboard and graphics, synchronized
 output) and WASM plugins.
 
 </td>
@@ -174,7 +174,7 @@ output) and WASM plugins.
 | ✅ | Kitty keyboard protocol: programs like Neovim and Helix tell every key apart, releases included | M5 |
 | ✅ | Command blocks: each command and its output as a unit, with its status, time, copy and rerun | M5 |
 | ✅ | Releases for macOS, Windows and Linux, and updates from inside the app | M6 |
-| 🗓️ | Persistent sessions | M5 |
+| ✅ | Persistent sessions: shells survive quitting, crashes and updates | M5 |
 | 🗓️ | WASM plugins | M5 |
 
 ✅ done · 🚧 in progress · 🗓️ planned. The full list is in the [roadmap](docs/ROADMAP.md).

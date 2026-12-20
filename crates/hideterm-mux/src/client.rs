@@ -15,8 +15,8 @@ use interprocess::local_socket::{Name, Stream};
 
 use crate::pane::lock;
 use crate::protocol::{
-    Kind, PROTOCOL_VERSION, RemotePane, Reply, Request, parse, read_frame, write_control,
-    write_frame,
+    Kind, PROTOCOL_VERSION, RemoteLayout, RemotePane, Reply, Request, parse, read_frame,
+    write_control, write_frame,
 };
 use crate::pty::{PtySize, SpawnOptions};
 
@@ -39,7 +39,7 @@ pub(crate) type Sink = Box<dyn FnMut(RemoteEvent) + Send>;
 #[derive(Clone, Debug, Default)]
 pub struct Listing {
     pub panes: Vec<RemotePane>,
-    pub layouts: Vec<(String, String)>,
+    pub layouts: Vec<RemoteLayout>,
 }
 
 /// A pane's screen when a window attached: its size and the bytes that

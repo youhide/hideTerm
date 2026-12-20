@@ -19,7 +19,7 @@ mod tmux_protocol;
 pub use client::{Listing, MuxClient};
 pub use layout::{Axis, Direction, Divider, Layout, LayoutTree, PaneId, Rect};
 pub use pane::{Pane, PaneEvent};
-pub use protocol::{PROTOCOL_VERSION, RemotePane};
+pub use protocol::{PROTOCOL_VERSION, RemoteLayout, RemotePane};
 pub use pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 pub use replay::Replay;
 pub use server::{serve, serve_forever};

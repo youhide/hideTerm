@@ -334,7 +334,8 @@ hideTerm looks for a new version on its
 after it starts and then once a day. When there is one, a notice in the corner
 of the window shows the version, a link to what changed, and **Install**.
 Install downloads the package for your system, puts the new version in place of
-the running one and offers to restart; your tabs keep running until you do.
+the running one and offers to restart. With [persistent sessions](#sessions),
+your shells keep running through the restart.
 **×** hides the notice until the next version.
 
 ```toml
@@ -352,6 +353,28 @@ folder is writable. A copy installed by a package manager (the `.deb`, for
 example) shows **Download** instead and leaves the update to that package
 manager. Only GitHub is contacted, and only to read the latest release and to
 download it.
+
+## Sessions
+
+Your shells keep running when hideTerm quits, crashes or restarts for an
+update, and the next start shows every window as it was: its tabs, its splits
+and each shell with its screen and scrollback. Closing a pane, tab or window
+still ends its shells, as before.
+
+```toml
+[sessions]
+persistent = true   # false: shells end with the app
+```
+
+The shells live in a small background process, the session server, which
+hideTerm starts when needed and which ends on its own once it has had no shell
+and no window for 30 seconds. Turning this off takes effect at the next start.
+The hotkey window and tmux tabs are not kept. Opening hideTerm a second time
+while it runs opens a new window rather than the ones already shown.
+
+On macOS, **Quit hideTerm** (`cmd-q`) keeps the shells. On Windows and Linux,
+quit from the command palette (**Quit hideTerm**); closing the last window
+closes its shells.
 
 ## Themes
 

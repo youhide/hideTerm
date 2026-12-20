@@ -21,8 +21,8 @@ use interprocess::local_socket::{ListenerOptions, Name, Stream};
 
 use crate::pane::lock;
 use crate::protocol::{
-    Kind, PROTOCOL_VERSION, RemotePane, Reply, Request, parse, read_frame, write_control,
-    write_frame,
+    Kind, PROTOCOL_VERSION, RemoteLayout, RemotePane, Reply, Request, parse, read_frame,
+    write_control, write_frame,
 };
 use crate::pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 
@@ -85,7 +85,7 @@ struct Server {
 struct State {
     panes: HashMap<u64, Arc<ServerPane>>,
     /// What each window last said its layout was, by its own key.
-    layouts: BTreeMap<String, String>,
+    layouts: BTreeMap<String, KeptLayout>,
     next_pane: u64,
     windows: usize,
     /// Since when there has been nothing to do, if there has not.
@@ -101,6 +101,12 @@ impl State {
             self.idle_since = Some(Instant::now());
         }
     }
+}
+
+/// A window's layout, and the connection that saved it while it is open.
+struct KeptLayout {
+    layout: String,
+    owner: Option<u64>,
 }
 
 /// A shell the server runs.
@@ -152,6 +158,11 @@ impl Server {
         let mut state = lock(&self.state);
         for pane in state.panes.values() {
             lock(&pane.screen).windows.retain(|w| w.id != window.id);
+        }
+        for kept in state.layouts.values_mut() {
+            if kept.owner == Some(window.id) {
+                kept.owner = None;
+            }
         }
         state.windows -= 1;
         state.update_idle();
@@ -272,7 +283,11 @@ impl Server {
                     let layouts = state
                         .layouts
                         .iter()
-                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .map(|(key, kept)| RemoteLayout {
+                            window: key.clone(),
+                            layout: kept.layout.clone(),
+                            in_use: kept.owner.is_some(),
+                        })
                         .collect();
                     (panes, layouts)
                 };
@@ -286,7 +301,13 @@ impl Server {
                 window: key,
                 layout,
             } => {
-                lock(&self.state).layouts.insert(key, layout);
+                lock(&self.state).layouts.insert(
+                    key,
+                    KeptLayout {
+                        layout,
+                        owner: Some(window.id),
+                    },
+                );
                 Ok(())
             }
             Request::RemoveLayout { window: key } => {
