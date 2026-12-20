@@ -8,6 +8,7 @@ mod images;
 mod input;
 mod keys;
 mod notification;
+mod open_file;
 mod settings_window;
 mod terminal_view;
 mod text_field;

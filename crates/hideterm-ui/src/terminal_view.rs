@@ -15,8 +15,9 @@ use gpui::{
     WeakEntity, Window, canvas, div, fill, outline, point, prelude::*, px, size,
 };
 use hideterm_core::{
-    Cell, Color, CommandState, CursorShape, Flags, Link, Mark, Modes, MouseAction, MouseMode,
-    MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal, Width,
+    Cell, Color, CommandState, CursorShape, Flags, Link, LinkKind, Mark, Modes, MouseAction,
+    MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal,
+    Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
@@ -28,6 +29,7 @@ use crate::keys::{
     SelectAll, SelectLastOutput,
 };
 use crate::notification;
+use crate::open_file;
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
 
 /// How much of the text color dim (faint) text keeps.
@@ -48,6 +50,16 @@ const SEARCH_REFRESH: Duration = Duration::from_millis(200);
 /// The key context terminal shortcuts are bound in.
 pub const KEY_CONTEXT: &str = "Terminal";
 
+/// What a clicked link opens.
+enum LinkTarget {
+    Url(String),
+    File {
+        path: std::path::PathBuf,
+        line: u32,
+        column: u32,
+    },
+}
+
 /// What a terminal view tells the tab it is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalViewEvent {
@@ -57,6 +69,9 @@ pub enum TerminalViewEvent {
     Focused,
     /// The process exited; the view should go.
     Exited,
+    /// Open a tab running this command, in this pane's directory: a
+    /// terminal editor opening a clicked file.
+    OpenTab(Vec<String>),
 }
 
 /// A terminal pane in a window: draws the screen, sends keys to the process,
@@ -887,8 +902,9 @@ impl TerminalView {
             && layout.contains(event.position)
         {
             let link = self.pane.terminal().link_at(position.col, position.row);
-            if let Some(link) = link {
-                cx.open_url(&link.url);
+            if let Some(link) = link
+                && self.open_link(&link, cx)
+            {
                 return;
             }
         }
@@ -970,6 +986,59 @@ impl TerminalView {
         }
     }
 
+    /// Where `link` goes: its URL, or the file it names if that is there.
+    fn link_target(&self, link: &Link) -> Option<LinkTarget> {
+        match link.kind {
+            LinkKind::Url => Some(LinkTarget::Url(link.target.clone())),
+            LinkKind::File { line, column } => {
+                let directory = self.pane.working_directory();
+                let path = open_file::resolve(&link.target, directory.as_deref())?;
+                Some(LinkTarget::File {
+                    path,
+                    line: line.unwrap_or(1),
+                    column: column.unwrap_or(1),
+                })
+            }
+        }
+    }
+
+    /// Opens `link`: a URL in the browser, a file in the editor. False if
+    /// there is nothing to open.
+    fn open_link(&mut self, link: &Link, cx: &mut Context<Self>) -> bool {
+        let Some(target) = self.link_target(link) else {
+            return false;
+        };
+        match target {
+            LinkTarget::Url(url) => cx.open_url(&url),
+            LinkTarget::File { path, line, column } => {
+                match open_file::opener(self.settings.editor.as_deref(), &path, line, column) {
+                    open_file::Opener::System => cx.open_with_system(&path),
+                    open_file::Opener::Tab(command) => {
+                        cx.emit(TerminalViewEvent::OpenTab(command));
+                    }
+                    open_file::Opener::Program(argv) => {
+                        let mut command = std::process::Command::new(&argv[0]);
+                        command.args(&argv[1..]);
+                        if let Some(directory) = self.pane.working_directory() {
+                            command.current_dir(directory);
+                        }
+                        // Reap it in the background, so it leaves no zombie.
+                        match command.spawn() {
+                            Ok(mut child) => {
+                                std::thread::spawn(move || child.wait());
+                            }
+                            Err(error) => {
+                                log::warn!("could not run {:?}: {error}", argv[0]);
+                                cx.open_with_system(&path);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
     /// Finds the link under the mouse, while the link modifier is held.
     fn update_hovered_link(&mut self, cx: &mut Context<Self>) {
         let link = match (self.mouse, self.layout.get()) {
@@ -977,7 +1046,8 @@ impl TerminalView {
                 if is_link_modifier(modifiers) && layout.contains(mouse) && !self.selecting =>
             {
                 let position = layout.position(mouse);
-                self.pane.terminal().link_at(position.col, position.row)
+                let link = self.pane.terminal().link_at(position.col, position.row);
+                link.filter(|link| self.link_target(link).is_some())
             }
             _ => None,
         };

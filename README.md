@@ -128,7 +128,8 @@ output), WASM plugins and optional AI.
 | ✅ | Hotkey window: a terminal that drops down with a global shortcut | M4 |
 | ✅ | Notifications when a long command ends or a program asks; visual bell | M4 |
 | ✅ | Inline images: iTerm's, kitty's and sixel | M4 |
-| 🗓️ | Triggers and semantic history | M4 |
+| ✅ | Click a file path to open it in your editor, at the line printed after it | M4 |
+| 🗓️ | Triggers | M4 |
 | 🗓️ | `tmux -CC` integration and instant replay | M4 |
 | 🗓️ | Command blocks and persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |

@@ -55,6 +55,12 @@
 ## Load hideTerm's shell integration into bash, zsh and fish: marks beside
 ## prompts, jumping between commands, copying a command's output.
 # shell_integration = true
+## What opens a file path you Cmd-click (Ctrl-click on Linux and Windows):
+## an editor's name, which opens the file at the line printed after it
+## (code, cursor, zed, subl, idea, nvim, vim, hx...), or a command with
+## {file}, {line} and {column} in it. "$EDITOR" uses that variable. Editors
+## that run in a terminal open in a new tab. Unset, the system picks the app.
+# editor = "code"
 
 [terminal.env]
 ## Extra environment variables.

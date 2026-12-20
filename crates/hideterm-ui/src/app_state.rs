@@ -144,6 +144,7 @@ impl AppState {
             option_as_meta: settings.terminal.option_as_meta,
             scrollback: settings.terminal.scrollback,
             notifications: settings.notifications.clone(),
+            editor: settings.terminal.editor.clone(),
         }
     }
 
@@ -203,6 +204,8 @@ pub struct ViewSettings {
     pub option_as_meta: bool,
     pub scrollback: usize,
     pub notifications: NotificationSettings,
+    /// What opens clicked file paths; see `open_file::opener`.
+    pub editor: Option<String>,
 }
 
 impl ViewSettings {

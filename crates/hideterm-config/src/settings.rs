@@ -220,6 +220,10 @@ pub struct TerminalSettings {
     pub shell_integration: bool,
     /// Extra environment variables for it.
     pub env: BTreeMap<String, String>,
+    /// What opens a file path clicked in the terminal: an editor's name
+    /// (`code`, `nvim`), or a command with `{file}`, `{line}` and
+    /// `{column}`. None means the app the system picks.
+    pub editor: Option<String>,
 }
 
 impl Default for TerminalSettings {
@@ -233,6 +237,7 @@ impl Default for TerminalSettings {
             inherit_directory: true,
             shell_integration: true,
             env: BTreeMap::new(),
+            editor: None,
         }
     }
 }

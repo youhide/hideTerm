@@ -1,5 +1,6 @@
-//! Links under the mouse: hyperlinks programs make (OSC 8), and URLs found
-//! in the text.
+//! Links under the mouse: hyperlinks programs make (OSC 8), URLs found in
+//! the text, and what look like file paths, which the front end opens in an
+//! editor once it has checked the file is there.
 
 use std::ops::Range;
 
@@ -10,9 +11,24 @@ use crate::selection::Point;
 /// A link and where it is: from `start` up to, not including, `end`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
-    pub url: String,
+    /// The URL, or for [`LinkKind::File`], the path as written.
+    pub target: String,
+    pub kind: LinkKind,
     pub start: Point,
     pub end: Point,
+}
+
+/// What a link points at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkKind {
+    Url,
+    /// Text that looks like a file path, maybe followed by a line and a
+    /// column (`src/main.rs:12:5`). It may not be a file at all: the front
+    /// end checks, relative to the shell's directory.
+    File {
+        line: Option<u32>,
+        column: Option<u32>,
+    },
 }
 
 impl Link {
@@ -68,22 +84,24 @@ pub fn link_at(grid: &Grid, links: &[String], line: usize, col: usize) -> Option
             .iter()
             .position(|ch| ch.link != id)
             .map_or(chars.len(), |i| index + i);
-        return Some(span(&chars, start..end, url));
+        return Some(span(&chars, start..end, url, LinkKind::Url));
     }
 
     let text: Vec<char> = chars.iter().map(|ch| ch.c).collect();
-    let range = urls(&text)
-        .into_iter()
-        .find(|range| range.contains(&index))?;
-    let url = text[range.clone()].iter().collect();
-    Some(span(&chars, range, url))
+    if let Some(range) = urls(&text).into_iter().find(|range| range.contains(&index)) {
+        let url = text[range.clone()].iter().collect();
+        return Some(span(&chars, range, url, LinkKind::Url));
+    }
+    let (range, path, kind) = file_at(&text, index)?;
+    Some(span(&chars, range, path, kind))
 }
 
-fn span(chars: &[Char], range: Range<usize>, url: String) -> Link {
+fn span(chars: &[Char], range: Range<usize>, target: String, kind: LinkKind) -> Link {
     let first = &chars[range.start];
     let last = &chars[range.end - 1];
     Link {
-        url,
+        target,
+        kind,
         start: first.point,
         end: Point::new(last.point.line, last.point.col + last.width),
     }
@@ -148,6 +166,118 @@ pub(crate) fn urls(text: &[char]) -> Vec<Range<usize>> {
         i = end.max(i + 1);
     }
     found
+}
+
+/// The file path around `text[index]`, if the word there looks like one:
+/// where it is (with its line and column), the path, and the line and
+/// column.
+fn file_at(text: &[char], index: usize) -> Option<(Range<usize>, String, LinkKind)> {
+    if ends_path(text[index]) {
+        return None;
+    }
+    let start = text[..index]
+        .iter()
+        .rposition(|&c| ends_path(c))
+        .map_or(0, |i| i + 1);
+    let end = text[index..]
+        .iter()
+        .position(|&c| ends_path(c))
+        .map_or(text.len(), |i| index + i);
+    let word = &text[start..end];
+
+    // The path runs to the first colon, but for a drive letter's (`C:\`).
+    let drive = word.len() > 2
+        && word[0].is_ascii_alphabetic()
+        && word[1] == ':'
+        && matches!(word[2], '\\' | '/');
+    let path_end = word
+        .iter()
+        .enumerate()
+        .position(|(i, &c)| c == ':' && !(drive && i == 1))
+        .unwrap_or(word.len());
+    let path_end = trim_path_end(&word[..path_end]);
+    let path: String = word[..path_end].iter().collect();
+    if !looks_like_path(&path) {
+        return None;
+    }
+
+    // `:line` and `:line:column`, as compilers and grep print them.
+    let mut numbers = [None, None];
+    let mut used = path_end;
+    for number in &mut numbers {
+        if word.get(used) != Some(&':') {
+            break;
+        }
+        let digits = word[used + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        if digits == 0 {
+            break;
+        }
+        let text: String = word[used + 1..used + 1 + digits].iter().collect();
+        *number = text.parse().ok();
+        used += 1 + digits;
+    }
+    if index >= start + used {
+        return None;
+    }
+    let kind = LinkKind::File {
+        line: numbers[0],
+        column: numbers[1],
+    };
+    Some((start..start + used, path, kind))
+}
+
+/// Characters that end a path in running text.
+fn ends_path(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(
+            c,
+            '"' | '\''
+                | '`'
+                | '<'
+                | '>'
+                | '|'
+                | '('
+                | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | ','
+                | ';'
+                | '='
+                | '│'
+        )
+}
+
+/// The length of `path` without the punctuation that ends a sentence.
+fn trim_path_end(path: &[char]) -> usize {
+    path.iter()
+        .rposition(|c| !matches!(c, '.' | '!' | '?'))
+        .map_or(0, |i| i + 1)
+}
+
+/// Whether `path` could name a file: it has a directory in it, starts at
+/// home, or has an extension.
+fn looks_like_path(path: &str) -> bool {
+    if path.is_empty() || path.contains("://") {
+        return false;
+    }
+    if path.contains(['/', '\\']) || path.starts_with('~') {
+        return path.chars().any(|c| c.is_alphanumeric());
+    }
+    match path.rsplit_once('.') {
+        Some((name, extension)) => {
+            !name.is_empty()
+                && (1..=10).contains(&extension.len())
+                && extension.chars().all(|c| c.is_ascii_alphanumeric())
+                && extension.chars().any(|c| c.is_ascii_alphabetic())
+        }
+        None => false,
+    }
 }
 
 fn starts_with(text: &[char], prefix: &str) -> bool {
@@ -226,11 +356,59 @@ mod tests {
         term.advance(b"go https://a.io/long/path ok");
         // "go https://a" / ".io/long/pat" / "h ok"
         let link = term.link_at(5, 1).expect("a link under the mouse");
-        assert_eq!(link.url, "https://a.io/long/path");
+        assert_eq!(link.target, "https://a.io/long/path");
         assert_eq!(link.columns(link.start.line, 12), Some(3..12));
         assert_eq!(link.columns(link.end.line, 12), Some(0..1));
         assert!(term.link_at(0, 0).is_none());
         assert!(term.link_at(2, 2).is_none());
+    }
+
+    fn file(text: &str, col: usize) -> Option<(String, LinkKind, usize, usize)> {
+        let mut term = Terminal::new(60, 2);
+        term.advance(text.as_bytes());
+        let link = term.link_at(col, 0)?;
+        Some((link.target, link.kind, link.start.col, link.end.col))
+    }
+
+    fn at(line: Option<u32>, column: Option<u32>) -> LinkKind {
+        LinkKind::File { line, column }
+    }
+
+    #[test]
+    fn finds_file_paths_with_their_line_and_column() {
+        assert_eq!(
+            file("--> src/main.rs:12:5", 6),
+            Some(("src/main.rs".into(), at(Some(12), Some(5)), 4, 20))
+        );
+        assert_eq!(
+            file("a.py:7: error", 0),
+            Some(("a.py".into(), at(Some(7), None), 0, 6))
+        );
+        assert_eq!(
+            file("open '~/notes/todo.md'.", 9),
+            Some(("~/notes/todo.md".into(), at(None, None), 6, 21))
+        );
+        assert_eq!(
+            file(r"C:\code\lib.rs:3", 4),
+            Some((r"C:\code\lib.rs".into(), at(Some(3), None), 0, 16))
+        );
+        assert_eq!(
+            file("see Cargo.toml.", 5),
+            Some(("Cargo.toml".into(), at(None, None), 4, 14))
+        );
+        // Words that are not paths.
+        assert_eq!(file("version 1.2 is out", 9), None);
+        assert_eq!(file("hello world", 2), None);
+        assert_eq!(file("a.py: error", 7), None, "the text after the path");
+    }
+
+    #[test]
+    fn urls_win_over_paths() {
+        let (target, kind, _, _) = file("at https://x.io/a/b.rs ok", 10).unwrap();
+        assert_eq!(
+            (target.as_str(), kind),
+            ("https://x.io/a/b.rs", LinkKind::Url)
+        );
     }
 
     #[test]
@@ -238,7 +416,7 @@ mod tests {
         let mut term = Terminal::new(30, 2);
         term.advance(b"a \x1b]8;id=1;https://x.y/z\x1b\\click me\x1b]8;;\x1b\\ b");
         let link = term.link_at(4, 0).expect("the hyperlink");
-        assert_eq!(link.url, "https://x.y/z");
+        assert_eq!(link.target, "https://x.y/z");
         assert_eq!((link.start.col, link.end.col), (2, 10));
         assert!(term.link_at(11, 0).is_none());
         // A reset clears the screen, and the link with it.

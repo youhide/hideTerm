@@ -216,6 +216,7 @@ pub struct SettingsWindow {
 
     command_field: Entity<TextField>,
     directory_field: Entity<TextField>,
+    editor_field: Entity<TextField>,
     key_filter: Entity<TextField>,
     /// The name field, while a profile is being added.
     new_profile: Option<Entity<TextField>>,
@@ -247,6 +248,10 @@ impl SettingsWindow {
         let directory_field = cx.new(|cx| {
             let text = directory_text(&settings);
             TextField::new(&text, "~ (your home folder)", field, window, cx)
+        });
+        let editor_field = cx.new(|cx| {
+            let text = editor_text(&settings);
+            TextField::new(&text, "The app your system picks", field, window, cx)
         });
         let key_filter = cx.new(|cx| TextField::new("", "Search commands", field, window, cx));
 
@@ -303,6 +308,24 @@ impl SettingsWindow {
                     TextFieldEvent::Edited => {}
                 },
             ),
+            cx.subscribe_in(
+                &editor_field,
+                window,
+                |this, field, event, window, cx| match event {
+                    TextFieldEvent::Confirmed => {
+                        let editor = field.read(cx).text().trim().to_owned();
+                        this.change(window, cx, |file, profile| {
+                            if editor.is_empty() {
+                                file.remove(profile, &["terminal", "editor"]);
+                            } else {
+                                file.set(profile, &["terminal", "editor"], Setting::String(editor));
+                            }
+                        });
+                    }
+                    TextFieldEvent::Cancelled => this.refresh_fields(true, window, cx),
+                    TextFieldEvent::Edited => {}
+                },
+            ),
         ];
         Self {
             section: Section::Appearance,
@@ -316,6 +339,7 @@ impl SettingsWindow {
             font_filter,
             command_field,
             directory_field,
+            editor_field,
             key_filter,
             new_profile: None,
             recording: None,
@@ -342,6 +366,7 @@ impl SettingsWindow {
             &self.font_filter,
             &self.command_field,
             &self.directory_field,
+            &self.editor_field,
             &self.key_filter,
         ]
         .into_iter()
@@ -367,6 +392,7 @@ impl SettingsWindow {
         for (field, text) in [
             (&self.command_field, command_text(&settings)),
             (&self.directory_field, directory_text(&settings)),
+            (&self.editor_field, editor_text(&settings)),
         ] {
             field.update(cx, |field, cx| field.set_text(&text, window, cx));
         }
@@ -1842,6 +1868,19 @@ impl SettingsWindow {
                 colors,
             ),
             row(
+                "Open files with",
+                Some(
+                    "Cmd-click a file path (Ctrl-click on Linux and Windows) to open it at its line: code, zed, nvim, or a command with {file} and {line}.",
+                ),
+                div()
+                    .w(px(300.))
+                    .child(self.editor_field.clone())
+                    .into_any_element(),
+                (s.terminal.editor != base.terminal.editor)
+                    .then(|| self.reset_listener(&["terminal", "editor"], cx)),
+                colors,
+            ),
+            row(
                 "Open new tabs where you are",
                 Some("New tabs and splits start in the current pane's folder."),
                 toggle(
@@ -2724,8 +2763,12 @@ fn directory_text(settings: &Settings) -> String {
         .unwrap_or_default()
 }
 
+fn editor_text(settings: &Settings) -> String {
+    settings.terminal.editor.clone().unwrap_or_default()
+}
+
 /// `ssh "my host" -p 22` → `["ssh", "my host", "-p", "22"]`.
-fn split_command(text: &str) -> Vec<String> {
+pub(crate) fn split_command(text: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut current = String::new();
     let mut quote = None;

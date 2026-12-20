@@ -208,11 +208,26 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(PaneId, PaneView)> {
+        self.spawn_pane_running(profile, None, window, cx)
+    }
+
+    /// Starts a pane of `profile`, running `command` in place of the
+    /// profile's when given.
+    fn spawn_pane_running(
+        &mut self,
+        profile: &str,
+        command: Option<&[String]>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(PaneId, PaneView)> {
         let directory = self.inherited_directory(profile, cx);
         let state = cx.global::<AppState>();
         let mut options = state.spawn_options(profile);
         if directory.is_some() {
             options.working_directory = directory;
+        }
+        if let Some(command) = command {
+            options.command = Some(command.to_vec());
         }
         let (tx, rx) = futures::channel::mpsc::unbounded();
         let pane = match Pane::spawn(&options, INITIAL_SIZE, move |event| {
@@ -291,6 +306,16 @@ impl Workspace {
                 }
             }
             TerminalViewEvent::Exited => self.close_pane_id(id, window, cx),
+            TerminalViewEvent::OpenTab(command) => {
+                let profile = self
+                    .tabs
+                    .iter()
+                    .find_map(|tab| tab.panes.get(&id))
+                    .map(|pane| pane.view.read(cx).profile().to_owned());
+                if let Some(profile) = profile {
+                    self.open_tab_running(&profile, Some(command), window, cx);
+                }
+            }
         }
     }
 
@@ -339,7 +364,17 @@ impl Workspace {
     }
 
     fn open_tab(&mut self, profile: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((id, pane)) = self.spawn_pane(profile, window, cx) else {
+        self.open_tab_running(profile, None, window, cx);
+    }
+
+    fn open_tab_running(
+        &mut self,
+        profile: &str,
+        command: Option<&[String]>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((id, pane)) = self.spawn_pane_running(profile, command, window, cx) else {
             return;
         };
         self.tabs.push(Tab {

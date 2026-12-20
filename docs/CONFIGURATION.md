@@ -146,6 +146,32 @@ background after its last window closes, to answer it.
 Global shortcuts need X11 on Linux; on Wayland the hotkey window is not
 available yet, and the settings window says so.
 
+## Opening files
+
+Hold Cmd (Ctrl on Linux and Windows) and file paths in the output are
+underlined, like links, when the file is there: relative paths are looked up
+from the shell's directory. Click one to open it, at the line and column
+printed after it, as compilers, linters and `grep -n` print them
+(`src/main.rs:12:5`).
+
+```toml
+[terminal]
+editor = "code"
+```
+
+- **Unset**, the file opens in the app the system picks for it.
+- **An editor's name**, and hideTerm knows how to send it the line: `code`,
+  `cursor`, `windsurf`, `zed`, `subl`, the JetBrains IDEs (`idea`,
+  `rustrover`, `pycharm`...), `emacs`, `vim`, `nvim`, `hx`, `nano`, `micro`
+  and more. Arguments can follow (`"zed -n"`).
+- **A command** with `{file}`, `{line}` and `{column}` where they go:
+  `"my-editor --open {file} --line {line}"`.
+- **`"$EDITOR"`** takes the editor from that environment variable.
+
+Editors that run in a terminal (`vim`, `nvim`, `hx`, `nano`, `emacs -nw`...)
+open in a new tab. Folders open in the file manager. The **Terminal** section
+of the settings window has the same setting.
+
 ## Inline images
 
 Programs can show pictures right in the terminal, with any of the three
