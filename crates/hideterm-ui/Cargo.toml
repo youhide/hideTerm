@@ -13,9 +13,11 @@ path = "src/main.rs"
 
 [dependencies]
 env_logger.workspace = true
+futures.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
-hideterm-core.workspace = true
+hideterm-mux.workspace = true
+log.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,81 @@
+//! Runs real processes in a pane and checks what reaches the screen. This
+//! exercises the native PTY of each platform, ConPTY included.
+
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use hideterm_mux::{Pane, PaneEvent, PtySize};
+
+const SIZE: PtySize = PtySize { cols: 80, rows: 24 };
+
+#[cfg(unix)]
+fn echo(text: &str) -> Vec<&str> {
+    vec!["echo", text]
+}
+#[cfg(windows)]
+fn echo(text: &str) -> Vec<&str> {
+    vec!["cmd.exe", "/C", "echo", text]
+}
+
+/// Waits until `pane`'s screen contains `text`, or fails with what it shows.
+fn wait_for_text(pane: &Pane, events: &mpsc::Receiver<PaneEvent>, text: &str) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        let _ = events.recv_timeout(Duration::from_millis(100));
+        if pane
+            .terminal()
+            .screen_lines()
+            .iter()
+            .any(|l| l.contains(text))
+        {
+            return;
+        }
+    }
+    panic!(
+        "{text:?} never reached the screen: {:#?}",
+        pane.terminal().screen_lines()
+    );
+}
+
+#[test]
+fn process_output_reaches_the_screen() {
+    let (tx, rx) = mpsc::channel();
+    let argv = echo("hideterm-pane-ok");
+    let pane = Pane::spawn(Some(&argv), SIZE, move |event| {
+        let _ = tx.send(event);
+    })
+    .expect("spawn echo in a pane");
+
+    wait_for_text(&pane, &rx, "hideterm-pane-ok");
+}
+
+#[test]
+fn reports_exit() {
+    let (tx, rx) = mpsc::channel();
+    let argv = echo("bye");
+    let _pane = Pane::spawn(Some(&argv), SIZE, move |event| {
+        let _ = tx.send(event);
+    })
+    .expect("spawn echo in a pane");
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if rx.recv_timeout(Duration::from_millis(100)) == Ok(PaneEvent::Exited) {
+            return;
+        }
+    }
+    panic!("the pane never reported that the process exited");
+}
+
+#[cfg(unix)]
+#[test]
+fn input_reaches_the_process() {
+    let (tx, rx) = mpsc::channel();
+    let pane = Pane::spawn(Some(&["cat"]), SIZE, move |event| {
+        let _ = tx.send(event);
+    })
+    .expect("spawn cat in a pane");
+
+    pane.write(b"typed-text\r").expect("write to cat");
+    wait_for_text(&pane, &rx, "typed-text");
+}

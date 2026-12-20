@@ -1,6 +1,6 @@
 use vte::{Params, Parser, Perform};
 
-use crate::grid::Grid;
+use crate::grid::{Cell, Grid};
 
 /// Where the next printed character goes. `x` is the column, `y` the line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -12,9 +12,10 @@ pub struct Cursor {
 /// A terminal screen driven by the bytes a program writes to it.
 ///
 /// Today it understands printable text, the basic control characters
-/// (CR, LF, BS, HT) and the status queries programs send on startup. Other
-/// escape sequences are parsed and skipped; colors, cursor movement and the
-/// rest come in milestone M2 (see `docs/ROADMAP.md`).
+/// (CR, LF, BS, HT), cursor movement, erasing, and the status queries programs
+/// send on startup: enough for a shell prompt and line editing. Other escape
+/// sequences are parsed and skipped; colors, scroll regions, the alternate
+/// screen and the rest come in milestone M2 (see `docs/ROADMAP.md`).
 ///
 /// Some sequences are questions (e.g. "where is the cursor?"). The answers
 /// accumulate until [`Terminal::take_responses`] collects them; the caller
@@ -88,6 +89,25 @@ impl State {
         self.wrap_pending = false;
     }
 
+    fn move_to(&mut self, x: usize, y: usize) {
+        self.cursor.x = x.min(self.grid.cols() - 1);
+        self.cursor.y = y.min(self.grid.rows() - 1);
+        self.wrap_pending = false;
+    }
+
+    /// Blanks cells `from..to` of line `y`.
+    fn erase_cells(&mut self, y: usize, from: usize, to: usize) {
+        for x in from..to.min(self.grid.cols()) {
+            *self.grid.cell_mut(x, y) = Cell::default();
+        }
+    }
+
+    fn erase_lines(&mut self, from: usize, to: usize) {
+        for y in from..to.min(self.grid.rows()) {
+            self.erase_cells(y, 0, self.grid.cols());
+        }
+    }
+
     fn line_feed(&mut self) {
         if self.cursor.y + 1 == self.grid.rows() {
             self.grid.scroll_up(1);
@@ -136,16 +156,77 @@ impl Perform for State {
         }
     }
 
-    // TODO(M2): SGR, cursor movement, erase, scroll regions, modes.
+    // TODO(M2): SGR, scroll regions, insert/delete lines, modes.
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
-        let first_param = params.iter().next().and_then(|p| p.first().copied());
+        let mut values = params.iter().map(|p| p.first().copied().unwrap_or(0));
+        let first = values.next();
+        let second = values.next();
+        // Counts and 1-based positions treat a missing or zero value as 1.
+        let count = usize::from(first.unwrap_or(0).max(1));
+        let Cursor { x, y } = self.cursor;
+        let (cols, rows) = (self.grid.cols(), self.grid.rows());
+
         match (action, intermediates) {
+            // CUU, CUD, CUF, CUB: move the cursor.
+            ('A', []) => self.move_to(x, y.saturating_sub(count)),
+            ('B', []) => self.move_to(x, y + count),
+            ('C', []) => self.move_to(x + count, y),
+            ('D', []) => self.move_to(x.saturating_sub(count), y),
+            // CNL, CPL: move to the start of a following or preceding line.
+            ('E', []) => self.move_to(0, y + count),
+            ('F', []) => self.move_to(0, y.saturating_sub(count)),
+            // CHA: move to a column. VPA: move to a line.
+            ('G' | '`', []) => self.move_to(count - 1, y),
+            ('d', []) => self.move_to(x, count - 1),
+            // CUP: move to line;column.
+            ('H' | 'f', []) => {
+                let column = usize::from(second.unwrap_or(0).max(1));
+                self.move_to(column - 1, count - 1);
+            }
+            // ED: erase in display.
+            ('J', []) => match first.unwrap_or(0) {
+                0 => {
+                    self.erase_cells(y, x, cols);
+                    self.erase_lines(y + 1, rows);
+                }
+                1 => {
+                    self.erase_lines(0, y);
+                    self.erase_cells(y, 0, x + 1);
+                }
+                // TODO(M2): 3 also clears the scrollback.
+                2 | 3 => self.erase_lines(0, rows),
+                _ => {}
+            },
+            // EL: erase in line.
+            ('K', []) => match first.unwrap_or(0) {
+                0 => self.erase_cells(y, x, cols),
+                1 => self.erase_cells(y, 0, x + 1),
+                2 => self.erase_cells(y, 0, cols),
+                _ => {}
+            },
+            // ECH: erase characters, without moving the rest of the line.
+            ('X', []) => self.erase_cells(y, x, x + count),
+            // DCH: delete characters, pulling the rest of the line left.
+            ('P', []) => {
+                let count = count.min(cols - x);
+                for column in x..cols - count {
+                    *self.grid.cell_mut(column, y) = self.grid.row(y)[column + count];
+                }
+                self.erase_cells(y, cols - count, cols);
+            }
+            // ICH: insert blank characters, pushing the rest of the line right.
+            ('@', []) => {
+                let count = count.min(cols - x);
+                for column in (x + count..cols).rev() {
+                    *self.grid.cell_mut(column, y) = self.grid.row(y)[column - count];
+                }
+                self.erase_cells(y, x, x + count);
+            }
             // DSR: device status report. Windows' ConPTY, among others, asks
             // for the cursor position on startup.
-            ('n', []) => match first_param {
+            ('n', []) => match first {
                 Some(5) => self.responses.extend_from_slice(b"\x1b[0n"),
                 Some(6) => {
-                    let Cursor { x, y } = self.cursor;
                     let report = format!("\x1b[{};{}R", y + 1, x + 1);
                     self.responses.extend_from_slice(report.as_bytes());
                 }
@@ -153,7 +234,7 @@ impl Perform for State {
             },
             // DA1: primary device attributes. Answer like a VT220 with ANSI
             // color, as xterm does.
-            ('c', []) if matches!(first_param, None | Some(0)) => {
+            ('c', []) if matches!(first, None | Some(0)) => {
                 self.responses.extend_from_slice(b"\x1b[?62;22c");
             }
             _ => {}
@@ -230,6 +311,57 @@ mod tests {
     fn answers_status_and_device_attributes() {
         let mut term = run(10, 1, "\x1b[5n\x1b[c");
         assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;22c");
+    }
+
+    #[test]
+    fn cursor_movement() {
+        let mut term = run(10, 5, "\x1b[3;4H");
+        assert_eq!(term.cursor(), Cursor { x: 3, y: 2 });
+        term.advance(b"\x1b[A\x1b[2C");
+        assert_eq!(term.cursor(), Cursor { x: 5, y: 1 });
+        term.advance(b"\x1b[9B\x1b[99D");
+        assert_eq!(term.cursor(), Cursor { x: 0, y: 4 });
+        term.advance(b"\x1b[7G\x1b[2d");
+        assert_eq!(term.cursor(), Cursor { x: 6, y: 1 });
+        term.advance(b"\x1b[H");
+        assert_eq!(term.cursor(), Cursor::default());
+    }
+
+    #[test]
+    fn erase_in_line() {
+        let term = run(10, 1, "abcdef\x1b[3G\x1b[K");
+        assert_eq!(term.screen_lines(), ["ab"]);
+        let term = run(10, 1, "abcdef\x1b[3G\x1b[1K");
+        assert_eq!(term.screen_lines(), ["   def"]);
+        let term = run(10, 1, "abcdef\x1b[2K");
+        assert_eq!(term.screen_lines(), [""]);
+    }
+
+    #[test]
+    fn erase_in_display() {
+        let term = run(5, 3, "aaaaa\r\nbbbbb\r\nccccc\x1b[2;3H\x1b[J");
+        assert_eq!(term.screen_lines(), ["aaaaa", "bb", ""]);
+        let term = run(5, 3, "aaaaa\r\nbbbbb\r\nccccc\x1b[2;3H\x1b[1J");
+        assert_eq!(term.screen_lines(), ["", "   bb", "ccccc"]);
+        let term = run(5, 3, "aaaaa\r\nbbbbb\x1b[2J");
+        assert_eq!(term.screen_lines(), ["", "", ""]);
+    }
+
+    #[test]
+    fn delete_insert_and_erase_characters() {
+        let term = run(10, 1, "abcdef\x1b[2G\x1b[2P");
+        assert_eq!(term.screen_lines(), ["adef"]);
+        let term = run(10, 1, "abcdef\x1b[2G\x1b[2@");
+        assert_eq!(term.screen_lines(), ["a  bcdef"]);
+        let term = run(10, 1, "abcdef\x1b[2G\x1b[2X");
+        assert_eq!(term.screen_lines(), ["a  def"]);
+    }
+
+    #[test]
+    fn shell_line_editing() {
+        // What bash sends to delete the last character typed: BS, then erase.
+        let term = run(20, 1, "$ lss\x08\x1b[K");
+        assert_eq!(term.screen_lines(), ["$ ls"]);
     }
 
     #[test]

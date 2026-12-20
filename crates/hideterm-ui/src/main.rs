@@ -1,29 +1,21 @@
 //! hideTerm: a GPU-accelerated, cross-platform terminal.
 
+mod input;
 mod terminal_view;
 
 use gpui::{
-    App, Bounds, KeyBinding, Menu, MenuItem, WindowBounds, WindowOptions, actions, prelude::*, px,
-    size,
+    App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, actions,
+    prelude::*, px, size,
 };
 use gpui_platform::application;
-use hideterm_core::Terminal;
+use hideterm_mux::{Pane, PtySize};
 
 use crate::terminal_view::TerminalView;
 
 actions!(hideterm, [Quit]);
 
-const COLS: usize = 100;
-const ROWS: usize = 30;
-
-/// Shown until milestone M1 connects the window to a real shell.
-const BANNER: &str = concat!(
-    "hideTerm ",
-    env!("CARGO_PKG_VERSION"),
-    "\r\n\r\n",
-    "M0: the window, the GPU renderer and the terminal core are wired together.\r\n",
-    "M1 connects this grid to your shell.\r\n",
-);
+/// The size the shell starts with; the window corrects it on the first frame.
+const INITIAL_SIZE: PtySize = PtySize { cols: 80, rows: 24 };
 
 fn main() {
     env_logger::init();
@@ -41,16 +33,29 @@ fn main() {
         })
         .detach();
 
-        let mut terminal = Terminal::new(COLS, ROWS);
-        terminal.advance(BANNER.as_bytes());
+        let (events_tx, events_rx) = futures::channel::mpsc::unbounded();
+        let pane = match Pane::spawn(None, INITIAL_SIZE, move |event| {
+            let _ = events_tx.unbounded_send(event);
+        }) {
+            Ok(pane) => pane,
+            Err(error) => {
+                eprintln!("hideterm: could not start the shell: {error:#}");
+                cx.quit();
+                return;
+            }
+        };
 
         let bounds = Bounds::centered(None, size(px(900.), px(600.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("hideTerm".into()),
+                    ..Default::default()
+                }),
                 ..Default::default()
             },
-            |_, cx| cx.new(|_| TerminalView::new(terminal)),
+            |window, cx| cx.new(|cx| TerminalView::new(pane, events_rx, window, cx)),
         )
         .detach_and_log_err(cx);
         cx.activate(true);

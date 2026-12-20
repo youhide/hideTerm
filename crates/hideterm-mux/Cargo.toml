@@ -9,10 +9,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-portable-pty.workspace = true
-
-[dev-dependencies]
 hideterm-core.workspace = true
+portable-pty.workspace = true
 
 [lints]
 workspace = true

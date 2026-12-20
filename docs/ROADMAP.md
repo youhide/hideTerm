@@ -12,7 +12,7 @@ customizable**, and **modern**.
 - [x] Cargo workspace with `hideterm-core`, `hideterm-mux` and `hideterm-ui`.
 - [x] Minimal core: text, CR, LF, BS, TAB, line wrapping and scrolling, with tests.
 - [x] Cross-platform PTY, with a test that runs a real process.
-- [x] GPUI window that draws the core's grid (still to be checked visually on all three platforms).
+- [x] GPUI window that draws the core's grid.
 - [x] CI on Linux, macOS and Windows: formatting, clippy and tests.
 - [x] Documentation: architecture, roadmap, ADRs and license.
 
@@ -20,18 +20,20 @@ customizable**, and **modern**.
 
 The first real terminal, still rough.
 
-- [ ] The window starts the default shell in a PTY and shows its output.
-- [ ] Keyboard: text, Enter, Backspace, Tab, arrows, Ctrl+letter.
-- [ ] Per-cell drawing, with a cursor.
-- [ ] Resizing the window resizes the PTY.
-- [ ] Decide how state is shared between threads (ADR).
-- [ ] Manual check on all three platforms.
+- [x] The window starts the default shell in a PTY and shows its output.
+- [x] Keyboard: text, Enter, Backspace, Tab, arrows, Ctrl+letter, function keys.
+- [x] Per-cell drawing, with a cursor.
+- [x] Resizing the window resizes the PTY.
+- [x] Cursor movement and erase sequences, enough for shell line editing and `clear`.
+- [x] The window closes when the shell exits.
+- [x] Decide how state is shared between threads ([ADR 0006](adr/0006-shared-screen-state.md)).
+- [ ] Manual check on all three platforms (done on Linux).
 
 ## M2: a correct terminal
 
 Enough to use `vim`, `htop`, `less` and `git` without surprises.
 
-- [ ] CSI sequences: cursor movement, erase, insert and delete lines, scroll regions.
+- [ ] CSI sequences: insert and delete lines, scroll regions, save and restore the cursor.
 - [ ] Colors: 16, 256 and truecolor; bold, italic, underline, inverse.
 - [ ] Alternate screen, scrollback and mouse-wheel scrolling.
 - [ ] Wide characters (CJK, emoji) and grapheme clusters.

@@ -17,6 +17,7 @@ moving the boundary between crates, or defining a file format.
 | [0003](0003-own-vt-core-on-vte.md) | Our own VT core on top of `vte` | Accepted |
 | [0004](0004-portable-pty.md) | `portable-pty` for PTYs | Accepted |
 | [0005](0005-mit-or-apache-license.md) | MIT or Apache-2.0 license | Accepted |
+| [0006](0006-shared-screen-state.md) | Share the screen through a mutex, signal changes through a channel | Accepted |
 
 ## Template
 

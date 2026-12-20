@@ -58,7 +58,7 @@ graph TD
 | Crate | Responsibility | May depend on |
 |---|---|---|
 | `hideterm-core` | Interprets program output (VT/ANSI sequences) and maintains the grid, cursor, scrollback and terminal modes. | `vte`. No I/O, threads or GUI. |
-| `hideterm-mux` | Starts processes in PTYs, reads their output and organizes windows, tabs and splits as a tree. | `hideterm-core`, `portable-pty`. No GUI. |
+| `hideterm-mux` | `Pane`: a process in a PTY plus its `Terminal`. Later, the tree of windows, tabs and splits. | `hideterm-core`, `portable-pty`. No GUI. |
 | `hideterm-ui` | The application: windows, tabs, grid drawing, keyboard, mouse, menus and preferences. | All of the above, plus `gpui`. |
 
 Crates planned for when the need arrives:
@@ -103,12 +103,15 @@ Windows' ConPTY may wait for that answer before it sends any output.
 ## Threads
 
 - **Main thread:** GPUI's event loop. Keyboard, mouse and drawing.
-- **One reader thread per PTY:** blocks on `read()` and hands the bytes over.
+- **One reader thread per pane:** blocks on `read()`, feeds the `Terminal`,
+  writes answers to queries back to the PTY, and reports `PaneEvent::Changed`.
+- **One waiter thread per pane:** waits for the process and reports
+  `PaneEvent::Exited`.
 
-No async runtime for now: reading a PTY is blocking by nature, and plain
-threads are easier to reason about. The `Terminal` state is shared between the
-reader thread and the drawing thread; how (mutex, double buffering) is decided
-in M1, in an ADR.
+No async runtime in the mux: reading a PTY is blocking by nature, and plain
+threads are easier to reason about. The `Terminal` sits behind a mutex shared
+by the reader and the UI, and the UI coalesces events into one redraw per
+frame. See [ADR 0006](adr/0006-shared-screen-state.md).
 
 ## Performance
 

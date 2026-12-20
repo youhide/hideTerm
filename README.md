@@ -16,13 +16,14 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
 <img src="docs/assets/screenshot.png" width="760" alt="hideTerm window showing the terminal grid">
 
-<sub>Milestone M0 on Linux: the window, the GPU renderer and the terminal core, wired together.</sub>
+<sub>Milestone M1 on Linux: a real shell, keyboard input, a cursor, and UTF-8 throughout.</sub>
 
 </div>
 
 > [!NOTE]
-> hideTerm is in early development and does not run your shell yet. That
-> arrives in milestone M1. Follow along in the [roadmap](docs/ROADMAP.md).
+> hideTerm is in early development. It runs your shell, but colors, scrollback,
+> full-screen apps like `vim` and copy/paste arrive in milestone M2. Follow
+> along in the [roadmap](docs/ROADMAP.md).
 
 ## Why hideTerm
 
@@ -73,8 +74,8 @@ output), WASM plugins and optional AI.
 |---|---|---|
 | ✅ | GPU-rendered window on macOS, Windows and Linux | M0 |
 | ✅ | Cross-platform PTY (ConPTY on Windows) | M0 |
-| 🚧 | Runs your shell, with keyboard input and a cursor | M1 |
-| 🗓️ | Full VT support: colors, truecolor, alternate screen, mouse, scrollback | M2 |
+| ✅ | Runs your shell, with keyboard input and a cursor | M1 |
+| 🚧 | Full VT support: colors, truecolor, alternate screen, mouse, scrollback | M2 |
 | 🗓️ | Wide characters, emoji and IME | M2 |
 | 🗓️ | Tabs, splits, profiles and themes (including `.itermcolors` import) | M3 |
 | 🗓️ | Command palette, smooth scrolling, transparency and blur | M3 |
@@ -119,7 +120,7 @@ cargo test --workspace
 ```
 crates/
 ├── hideterm-core   VT parser and terminal grid. No I/O, no GUI.
-├── hideterm-mux    Sessions, tabs, panes and the PTYs behind them.
+├── hideterm-mux    Panes: a process in a PTY plus its screen. Later, tabs and splits.
 └── hideterm-ui     The app: windows, drawing and input, on GPUI.
 ```
 
