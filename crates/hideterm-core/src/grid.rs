@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::ops::{Index, IndexMut};
 
 use crate::cell::{Cell, Color, Width};
+use crate::terminal::Cursor;
 
 /// One line of cells.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,13 +204,142 @@ impl Grid {
         }
     }
 
-    /// Changes the number of columns, cutting or padding every line.
-    // TODO(M2): reflow wrapped lines instead of cutting them.
+    /// Changes the number of columns, cutting or padding every line. For
+    /// screens whose programs redraw them on resize (the alternate screen).
     pub(crate) fn resize_cols(&mut self, cols: usize) {
         let cols = cols.max(1);
         self.cols = cols;
         for row in self.lines.iter_mut().chain(self.scrollback.iter_mut()) {
             row.resize(cols);
+        }
+    }
+
+    /// Changes the number of columns, rewrapping lines: a line that wrapped
+    /// is joined back and split again at the new width, so narrowing and
+    /// widening the window loses nothing. Returns where the cursor ends up.
+    pub(crate) fn reflow(&mut self, cols: usize, cursor: Cursor) -> Cursor {
+        let cols = cols.max(1);
+        if cols == self.cols {
+            return cursor;
+        }
+        let rows = self.rows();
+        let old_scrollback = self.scrollback.len();
+        let all: Vec<Row> = self
+            .scrollback
+            .drain(..)
+            .chain(self.lines.drain(..))
+            .collect();
+
+        // Join wrapped rows into logical lines, noting where the cursor and
+        // the top of the screen fall in them.
+        let mut logical: Vec<Vec<Cell>> = Vec::new();
+        let mut current: Vec<Cell> = Vec::new();
+        let mut cursor_at = (0, 0);
+        let mut top_at = (0, 0);
+        for (i, row) in all.into_iter().enumerate() {
+            let cells = row.cells;
+            // A wide character that did not fit at the end of a row left a
+            // blank behind; it is not part of the text.
+            if cells.first().is_some_and(|cell| cell.width == Width::Wide)
+                && current.last().is_some_and(Cell::is_blank)
+            {
+                current.pop();
+            }
+            if i == old_scrollback + cursor.y {
+                cursor_at = (logical.len(), current.len() + cursor.x);
+            }
+            if i == old_scrollback {
+                top_at = (logical.len(), current.len());
+            }
+            current.extend(cells);
+            if !row.wrapped {
+                logical.push(std::mem::take(&mut current));
+            }
+        }
+        if !current.is_empty() {
+            logical.push(current);
+        }
+
+        // Split them again at the new width.
+        let mut out: Vec<Row> = Vec::new();
+        let mut new_cursor = (0, 0);
+        let mut new_top = 0;
+        for (index, mut cells) in logical.into_iter().enumerate() {
+            while cells.last().is_some_and(Cell::is_blank) {
+                cells.pop();
+            }
+            let mut splitter = Splitter::new(cols);
+            let mut i = 0;
+            while i < cells.len() {
+                let wide = cells[i].width == Width::Wide;
+                let start = splitter.place(wide, &mut out);
+                if cursor_at == (index, i) || (wide && cursor_at == (index, i + 1)) {
+                    new_cursor = (out.len(), start);
+                }
+                if top_at == (index, i) {
+                    new_top = out.len();
+                }
+                if wide && cols >= 2 {
+                    splitter.push(cells[i].clone());
+                    splitter.push(Cell::new(' ', cells[i].style, Width::Spacer));
+                    i += if cells.get(i + 1).is_some_and(|c| c.width == Width::Spacer) {
+                        2
+                    } else {
+                        1
+                    };
+                } else {
+                    let mut cell = cells[i].clone();
+                    if cell.width != Width::Single {
+                        // No room for a wide character, or a stray spacer.
+                        cell = Cell::default();
+                    }
+                    splitter.push(cell);
+                    i += 1;
+                }
+            }
+            // The cursor or the screen top past the end of the text: count
+            // on from the end in blanks.
+            let beyond = |offset: usize, splitter: &Splitter, out: &Vec<Row>| {
+                let col = splitter.x + (offset - cells.len());
+                (out.len() + col / cols, col % cols)
+            };
+            if cursor_at.0 == index && cursor_at.1 >= cells.len() {
+                new_cursor = beyond(cursor_at.1, &splitter, &out);
+            }
+            if top_at.0 == index && top_at.1 >= cells.len() {
+                new_top = beyond(top_at.1, &splitter, &out).0;
+            }
+            splitter.finish(&mut out);
+        }
+        while out.len() <= new_cursor.0 {
+            out.push(Row::new(cols, Color::Default));
+        }
+
+        // Narrowing keeps the old top line at the top (unless the cursor
+        // would fall off the bottom); widening keeps the cursor on the same
+        // line of the screen, bringing lines back from the scrollback.
+        let (cursor_row, cursor_col) = new_cursor;
+        let mut start = new_top.min(cursor_row.saturating_sub(cursor.y));
+        if cursor_row >= start + rows {
+            start = cursor_row + 1 - rows;
+        }
+        let mut screen = out.split_off(start);
+        screen.truncate(rows);
+        screen.resize(rows, Row::new(cols, Color::Default));
+
+        self.cols = cols;
+        self.history = self.history - old_scrollback + out.len();
+        self.scrollback = out.into();
+        if self.max_scrollback == 0 {
+            self.scrollback.clear();
+        }
+        while self.scrollback.len() > self.max_scrollback {
+            self.scrollback.pop_front();
+        }
+        self.lines = screen;
+        Cursor {
+            x: cursor_col.min(cols - 1),
+            y: cursor_row - start,
         }
     }
 
@@ -246,6 +376,50 @@ impl Grid {
             self.lines.resize(rows, Row::new(self.cols, Color::Default));
         }
         cursor_y
+    }
+}
+
+/// Fills rows of a fixed width, one cell at a time.
+struct Splitter {
+    cols: usize,
+    row: Vec<Cell>,
+    /// The next column.
+    x: usize,
+}
+
+impl Splitter {
+    fn new(cols: usize) -> Self {
+        Self {
+            cols,
+            row: Vec::with_capacity(cols),
+            x: 0,
+        }
+    }
+
+    /// Makes room for a character, starting a new row if it does not fit.
+    /// Returns the column it goes in.
+    fn place(&mut self, wide: bool, out: &mut Vec<Row>) -> usize {
+        let width = if wide && self.cols >= 2 { 2 } else { 1 };
+        if self.x + width > self.cols {
+            self.end_row(true, out);
+        }
+        self.x
+    }
+
+    fn push(&mut self, cell: Cell) {
+        self.row.push(cell);
+        self.x += 1;
+    }
+
+    fn end_row(&mut self, wrapped: bool, out: &mut Vec<Row>) {
+        let mut cells = std::mem::replace(&mut self.row, Vec::with_capacity(self.cols));
+        cells.resize(self.cols, Cell::default());
+        out.push(Row { cells, wrapped });
+        self.x = 0;
+    }
+
+    fn finish(mut self, out: &mut Vec<Row>) {
+        self.end_row(false, out);
     }
 }
 

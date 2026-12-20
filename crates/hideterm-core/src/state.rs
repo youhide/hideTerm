@@ -125,17 +125,23 @@ impl State {
     pub(crate) fn resize(&mut self, cols: usize, rows: usize) {
         let (cols, rows) = (cols.max(1), rows.max(1));
         let alt_active = self.alt_active;
-        for (grid, is_active) in [
-            (&mut self.primary, !alt_active),
-            (&mut self.alternate, alt_active),
-        ] {
-            grid.resize_cols(cols);
-            if is_active {
-                self.cursor.y = grid.resize_rows(rows, self.cursor.y);
-            } else {
-                grid.resize_rows(rows, 0);
-            }
+        // The primary screen rewraps its lines. Full-screen programs redraw
+        // the alternate one, so it is only cut or padded.
+        if alt_active {
+            let saved = &mut self.saved_primary.cursor;
+            *saved = self.primary.reflow(cols, *saved);
+            saved.y = self.primary.resize_rows(rows, saved.y);
+            self.alternate.resize_cols(cols);
+            self.cursor.y = self.alternate.resize_rows(rows, self.cursor.y);
+        } else {
+            self.cursor = self.primary.reflow(cols, self.cursor);
+            self.cursor.y = self.primary.resize_rows(rows, self.cursor.y);
+            self.alternate.resize_cols(cols);
+            self.alternate.resize_rows(rows, 0);
         }
+        let saved = &mut self.saved_primary.cursor;
+        saved.x = saved.x.min(cols - 1);
+        saved.y = saved.y.min(rows - 1);
         self.cursor.x = self.cursor.x.min(cols - 1);
         self.cursor.y = self.cursor.y.min(rows - 1);
         self.wrap_pending = false;
@@ -143,7 +149,7 @@ impl State {
         self.scroll_bottom = rows;
         self.tab_stops = default_tab_stops(cols);
         self.display_offset = self.display_offset.min(self.grid().scrollback_len());
-        // TODO(M2): keep the selection on its text once lines reflow.
+        // Lines were renumbered.
         self.selection = None;
     }
 

@@ -636,10 +636,73 @@ mod tests {
     // ----- Resizing -----
 
     #[test]
-    fn resize_clamps_cursor() {
+    fn resize_keeps_the_cursor_on_its_character() {
         let mut term = run(10, 5, "\n\n\n\n0123456789");
         term.resize(4, 2);
-        assert_eq!(term.cursor(), Cursor { x: 3, y: 1 });
+        assert_eq!(term.screen_lines(), ["4567", "89"]);
+        assert_eq!(term.cursor(), Cursor { x: 1, y: 1 });
+    }
+
+    #[test]
+    fn narrowing_rewraps_lines() {
+        let mut term = run(10, 4, "abcdefgh\r\nxy");
+        term.resize(4, 4);
+        assert_eq!(term.screen_lines(), ["abcd", "efgh", "xy", ""]);
+        assert!(term.grid().row(0).is_wrapped());
+        assert!(!term.grid().row(1).is_wrapped());
+        assert_eq!(term.cursor(), Cursor { x: 2, y: 2 });
+    }
+
+    #[test]
+    fn widening_joins_wrapped_lines() {
+        let mut term = run(4, 4, "abcdefgh\r\nxy");
+        assert_eq!(term.screen_lines(), ["abcd", "efgh", "xy", ""]);
+        term.resize(10, 4);
+        assert_eq!(term.screen_lines(), ["abcdefgh", "xy", "", ""]);
+        assert_eq!(term.cursor(), Cursor { x: 2, y: 1 });
+        // And back.
+        term.resize(4, 4);
+        assert_eq!(term.screen_lines(), ["abcd", "efgh", "xy", ""]);
+    }
+
+    #[test]
+    fn reflow_moves_lines_through_the_scrollback() {
+        let mut term = run(6, 2, "abcdef\r\nghij");
+        assert_eq!(term.screen_lines(), ["abcdef", "ghij"]);
+        term.resize(3, 2);
+        // The cursor line stays on screen; the rest goes to the scrollback.
+        assert_eq!(term.screen_lines(), ["ghi", "j"]);
+        assert_eq!(term.grid().scrollback_len(), 2);
+        term.resize(6, 2);
+        assert_eq!(term.screen_lines(), ["abcdef", "ghij"]);
+        assert_eq!(term.grid().scrollback_len(), 0);
+    }
+
+    #[test]
+    fn reflow_keeps_the_cursor_after_trailing_spaces() {
+        let mut term = run(10, 2, "$ ");
+        term.resize(5, 2);
+        assert_eq!(term.cursor(), Cursor { x: 2, y: 0 });
+    }
+
+    #[test]
+    fn reflow_keeps_wide_characters_whole() {
+        let mut term = run(5, 3, "ab日本");
+        // 日 fits at columns 2-3; 本 wrapped, leaving column 4 blank.
+        assert_eq!(term.screen_lines(), ["ab日", "本", ""]);
+        term.resize(10, 3);
+        assert_eq!(term.screen_lines(), ["ab日本", "", ""]);
+        term.resize(3, 3);
+        assert_eq!(term.screen_lines(), ["ab", "日", "本"]);
+    }
+
+    #[test]
+    fn the_alternate_screen_is_not_reflowed() {
+        let mut term = run(6, 2, "abcdef\x1b[?1049h\x1b[Hxyz");
+        term.resize(3, 2);
+        assert_eq!(term.screen_lines(), ["xyz", ""]);
+        term.advance(b"\x1b[?1049l");
+        assert_eq!(term.screen_lines(), ["abc", "def"]);
     }
 
     #[test]

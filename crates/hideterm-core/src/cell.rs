@@ -113,6 +113,14 @@ impl Cell {
         self.zerowidth = Some(chars.into_boxed_slice());
     }
 
+    /// Whether the cell is untouched: a space with no style.
+    pub(crate) fn is_blank(&self) -> bool {
+        self.c == ' '
+            && self.width == Width::Single
+            && self.style == Style::default()
+            && self.zerowidth.is_none()
+    }
+
     /// The cell's text: its character and any zero-width ones on top.
     pub fn push_text(&self, text: &mut String) {
         if self.width != Width::Spacer {

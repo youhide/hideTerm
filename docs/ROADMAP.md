@@ -44,7 +44,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Modes: bracketed paste and mouse reporting (1000, 1002, 1003, SGR 1006), used by the UI.
 - [x] Mouse selection (drag, double-click word, triple-click line, Shift to select over
       mouse apps), copy on select, copy and paste shortcuts, middle-click paste.
-- [ ] Reflow lines on resize.
+- [x] Reflow lines on resize (the primary screen; full-screen apps redraw the alternate one).
 - [ ] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS.
 - [x] Synchronized output (mode 2026), curly and colored underlines, OSC 52 (clipboard).
 - [x] Window title (OSC 0/2), palette queries and changes (OSC 4/10/11/12).
