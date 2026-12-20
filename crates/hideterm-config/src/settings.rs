@@ -161,6 +161,9 @@ pub struct TerminalSettings {
     /// New tabs and splits start in the directory of the pane they come
     /// from, rather than in `working_directory`.
     pub inherit_directory: bool,
+    /// Loads hideTerm's shell integration into bash, zsh and fish, so they
+    /// report their prompts, commands and directory.
+    pub shell_integration: bool,
     /// Extra environment variables for it.
     pub env: BTreeMap<String, String>,
 }
@@ -174,6 +177,7 @@ impl Default for TerminalSettings {
             command: None,
             working_directory: None,
             inherit_directory: true,
+            shell_integration: true,
             env: BTreeMap::new(),
         }
     }

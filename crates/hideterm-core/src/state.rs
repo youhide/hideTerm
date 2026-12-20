@@ -7,7 +7,7 @@ use unicode_width::UnicodeWidthChar;
 use vte::{Params, Perform};
 
 use crate::cell::{Cell, Color, Flags, Style, Width};
-use crate::grid::Grid;
+use crate::grid::{CommandState, Grid, Mark, Row};
 use crate::modes::{Charset, CursorShape, Modes, MouseEncoding, MouseMode};
 use crate::palette::{Palette, format_color_spec, parse_color_spec};
 use crate::selection::Selection;
@@ -1255,9 +1255,70 @@ impl Perform for State {
                     self.link_id(url)
                 };
             }
-            // TODO(M4): OSC 133 (prompt marks).
+            // Shell integration: where prompts, commands and their output
+            // are (FinalTerm's marks, as iTerm2, kitty and others use them).
+            Some(b"133") => self.shell_mark(params),
             _ => {}
         }
+    }
+}
+
+impl State {
+    /// `133;A` a prompt starts, `133;B` the command line starts, `133;C` the
+    /// command runs and its output starts, `133;D;status` it ended. Programs
+    /// on the alternate screen have no prompts; marks there are ignored.
+    fn shell_mark(&mut self, params: &[&[u8]]) {
+        if self.alt_active {
+            return;
+        }
+        let y = self.cursor.y;
+        match params.get(1).and_then(|kind| kind.first()) {
+            Some(b'A') => {
+                self.grid_mut().row_mut(y).mark = Some(Mark::Prompt(CommandState::Waiting));
+            }
+            Some(b'C') => {
+                if let Some(prompt) = self.last_prompt() {
+                    prompt.mark = Some(Mark::Prompt(CommandState::Running));
+                }
+                let row = self.grid_mut().row_mut(y);
+                if row.mark.is_none() {
+                    row.mark = Some(Mark::Output);
+                }
+            }
+            Some(b'D') => {
+                let status = params
+                    .get(2)
+                    .and_then(|code| std::str::from_utf8(code).ok())
+                    .and_then(|code| code.trim().parse::<i32>().ok())
+                    .unwrap_or(0);
+                if let Some(prompt) = self.last_prompt()
+                    && prompt.mark == Some(Mark::Prompt(CommandState::Running))
+                {
+                    prompt.mark = Some(Mark::Prompt(if status == 0 {
+                        CommandState::Succeeded
+                    } else {
+                        CommandState::Failed(status)
+                    }));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The line of the latest prompt, at or above the cursor.
+    fn last_prompt(&mut self) -> Option<&mut Row> {
+        let grid = &self.primary;
+        let mut line = grid.line_of_row(self.cursor.y);
+        let found = loop {
+            if matches!(grid.line(line)?.mark, Some(Mark::Prompt(_))) {
+                break line;
+            }
+            if line == grid.first_line() {
+                return None;
+            }
+            line -= 1;
+        };
+        self.primary.line_mut(found)
     }
 }
 

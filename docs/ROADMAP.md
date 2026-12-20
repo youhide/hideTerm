@@ -81,7 +81,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Scrollback search: every match highlighted, older and newer, case
       sensitivity, and it keeps up while the program writes.
 - [ ] Hotkey window: a window that drops down with a global shortcut.
-- [ ] Shell integration (OSC 133): prompt marks, jumping between commands, exit status.
+- [x] Shell integration (OSC 133): prompt marks colored by exit status,
+      jumping between commands, copying the last command's output. Loaded
+      into bash, zsh and fish without editing their startup files.
 - [ ] Triggers: a regex on the output fires a highlight, a notification or a command.
 - [x] Links (OSC 8 and detected URLs): underlined while Cmd (Ctrl elsewhere)
       is held, opened with a click.

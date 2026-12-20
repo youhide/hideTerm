@@ -17,6 +17,29 @@ pub struct Row {
     /// shorter than the screen is wide, and scrolling clears a line each
     /// time.
     occupied: usize,
+    /// What shell integration (OSC 133) said about this line.
+    pub(crate) mark: Option<Mark>,
+}
+
+/// What a line is to the shell, as shell integration (OSC 133) reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    /// A prompt starts on this line, with the state of the command typed at
+    /// it.
+    Prompt(CommandState),
+    /// A command's output starts on this line.
+    Output,
+}
+
+/// How the command typed at a prompt went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommandState {
+    /// Nothing ran yet: the prompt is waiting, or the line was empty.
+    Waiting,
+    Running,
+    Succeeded,
+    /// Failed with this exit status.
+    Failed(i32),
 }
 
 impl PartialEq for Row {
@@ -33,6 +56,7 @@ impl Row {
             cells: vec![Cell::blank(bg); cols],
             wrapped: false,
             occupied: if bg == Color::Default { 0 } else { cols },
+            mark: None,
         }
     }
 
@@ -42,6 +66,11 @@ impl Row {
 
     pub fn is_wrapped(&self) -> bool {
         self.wrapped
+    }
+
+    /// What shell integration said about this line, if anything.
+    pub fn mark(&self) -> Option<Mark> {
+        self.mark
     }
 
     pub fn len(&self) -> usize {
@@ -72,6 +101,7 @@ impl Row {
             self.occupied = self.cells.len();
         }
         self.wrapped = false;
+        self.mark = None;
     }
 
     pub(crate) fn resize(&mut self, cols: usize) {
@@ -191,6 +221,16 @@ impl Grid {
         }
     }
 
+    pub(crate) fn line_mut(&mut self, line: usize) -> Option<&mut Row> {
+        if line >= self.history {
+            self.lines.get_mut(line - self.history)
+        } else {
+            let i = self.history - 1 - line;
+            let len = self.scrollback.len();
+            (i < len).then(|| &mut self.scrollback[len - 1 - i])
+        }
+    }
+
     /// How many lines the scrollback keeps at most.
     pub fn max_scrollback(&self) -> usize {
         self.max_scrollback
@@ -278,7 +318,9 @@ impl Grid {
         // Join wrapped rows into logical lines, noting where the cursor and
         // the top of the screen fall in them.
         let mut logical: Vec<Vec<Cell>> = Vec::new();
+        let mut marks: Vec<Option<Mark>> = Vec::new();
         let mut current: Vec<Cell> = Vec::new();
+        let mut current_mark = None;
         let mut cursor_at = (0, 0);
         let mut top_at = (0, 0);
         for (i, row) in all.into_iter().enumerate() {
@@ -297,19 +339,23 @@ impl Grid {
                 top_at = (logical.len(), current.len());
             }
             current.extend(cells);
+            current_mark = current_mark.or(row.mark);
             if !row.wrapped {
                 logical.push(std::mem::take(&mut current));
+                marks.push(current_mark.take());
             }
         }
         if !current.is_empty() {
             logical.push(current);
+            marks.push(current_mark);
         }
 
         // Split them again at the new width.
         let mut out: Vec<Row> = Vec::new();
         let mut new_cursor = (0, 0);
         let mut new_top = 0;
-        for (index, mut cells) in logical.into_iter().enumerate() {
+        for (index, (mut cells, mark)) in logical.into_iter().zip(marks).enumerate() {
+            let first_row = out.len();
             while cells.last().is_some_and(Cell::is_blank) {
                 cells.pop();
             }
@@ -355,6 +401,7 @@ impl Grid {
                 new_top = beyond(top_at.1, &splitter, &out).0;
             }
             splitter.finish(&mut out);
+            out[first_row].mark = mark;
         }
         while out.len() <= new_cursor.0 {
             out.push(Row::new(cols, Color::Default));
@@ -463,6 +510,7 @@ impl Splitter {
             occupied: cells.len(),
             cells,
             wrapped,
+            mark: None,
         });
         self.x = 0;
     }

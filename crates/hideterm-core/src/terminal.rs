@@ -1,6 +1,6 @@
 use vte::Parser;
 
-use crate::grid::{Grid, Row};
+use crate::grid::{CommandState, Grid, Mark, Row};
 use crate::links::{self, Link};
 use crate::modes::{CursorShape, Modes, MouseEncoding, MouseMode};
 use crate::mouse::{self, MouseReport};
@@ -226,6 +226,78 @@ impl Terminal {
             (first_screen_line + grid.rows() / 2).saturating_sub(line)
         };
         self.state.display_offset = offset.min(grid.scrollback_len());
+    }
+
+    // ----- Shell integration -----
+
+    /// The lines where prompts start, oldest first, with how the command
+    /// typed at each went. Known only when the shell reports its prompts
+    /// (OSC 133).
+    pub fn prompts(&self) -> Vec<(usize, CommandState)> {
+        let grid = self.grid();
+        (grid.first_line()..=grid.last_line())
+            .filter_map(|line| match grid.line(line)?.mark() {
+                Some(Mark::Prompt(state)) => Some((line, state)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Scrolls so the prompt before (`older`) or after the top of the view
+    /// is at the top. Past the last prompt, goes back to the live screen.
+    /// Returns whether the view moved.
+    pub fn jump_to_prompt(&mut self, older: bool) -> bool {
+        let top = self.line_of_view_row(0);
+        let prompts = self.prompts();
+        let target = if older {
+            prompts.iter().rev().find(|(line, _)| *line < top)
+        } else {
+            prompts.iter().find(|(line, _)| *line > top)
+        };
+        let before = self.state.display_offset;
+        match target {
+            Some(&(line, _)) => {
+                let grid = self.grid();
+                let offset = grid.line_of_row(0).saturating_sub(line);
+                self.state.display_offset = offset.min(grid.scrollback_len());
+            }
+            None if !older => self.state.display_offset = 0,
+            None => {}
+        }
+        self.state.display_offset != before
+    }
+
+    /// Selects the output of the last command that finished and printed
+    /// something, scrolls to it, and returns its text.
+    pub fn select_last_output(&mut self) -> Option<String> {
+        let grid = self.grid();
+        // The output runs from its mark to the line before the next prompt.
+        let mut end = None;
+        let mut line = grid.last_line();
+        let start = loop {
+            match grid.line(line)?.mark() {
+                Some(Mark::Prompt(_)) => end = Some(line),
+                Some(Mark::Output) if end.is_some() => break line,
+                _ => {}
+            }
+            if line == grid.first_line() {
+                return None;
+            }
+            line -= 1;
+        };
+        let end = end? - 1;
+        if end < start {
+            return None;
+        }
+        let mut selection = Selection::new(SelectionKind::Line, Point::new(start, 0), Side::Left);
+        selection.update(Point::new(end, 0), Side::Right);
+        self.state.selection = Some(selection);
+        if start < self.line_of_view_row(0) || end > self.line_of_view_row(self.rows() - 1) {
+            let grid = self.grid();
+            let offset = grid.line_of_row(0).saturating_sub(start);
+            self.state.display_offset = offset.min(grid.scrollback_len());
+        }
+        self.selection_text()
     }
 
     // ----- Links -----
@@ -694,6 +766,100 @@ mod tests {
         assert!(term.visible_lines()[0..4].iter().any(|line| line == "3"));
         term.scroll_to_line(term.grid().last_line());
         assert_eq!(term.display_offset(), 0);
+    }
+
+    /// A prompt, a command typed at it, its output and its exit status, as
+    /// a shell with integration writes them.
+    fn run_command(term: &mut Terminal, command: &str, output: &str, status: i32) {
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+        term.advance(command.as_bytes());
+        term.advance(b"\r\n\x1b]133;C\x07");
+        term.advance(output.as_bytes());
+        term.advance(format!("\x1b]133;D;{status}\x07").as_bytes());
+    }
+
+    #[test]
+    fn marks_prompts_with_how_their_command_went() {
+        let mut term = Terminal::new(20, 10);
+        run_command(&mut term, "true", "", 0);
+        run_command(&mut term, "ls", "a\r\nb\r\n", 0);
+        run_command(&mut term, "false", "", 1);
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+        let states: Vec<_> = term.prompts().into_iter().map(|(_, state)| state).collect();
+        assert_eq!(
+            states,
+            [
+                CommandState::Succeeded,
+                CommandState::Succeeded,
+                CommandState::Failed(1),
+                CommandState::Waiting,
+            ]
+        );
+        let lines: Vec<_> = term.prompts().into_iter().map(|(line, _)| line).collect();
+        assert_eq!(lines, [0, 1, 4, 5]);
+    }
+
+    #[test]
+    fn an_empty_command_line_stays_waiting() {
+        let mut term = Terminal::new(20, 5);
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07\r\n\x1b]133;D\x07");
+        assert_eq!(term.prompts(), [(0, CommandState::Waiting)]);
+    }
+
+    #[test]
+    fn jumps_between_prompts() {
+        let mut term = Terminal::new(20, 4);
+        for i in 0..5 {
+            run_command(&mut term, "seq 3", &format!("{i}\r\n{i}\r\n{i}\r\n"), 0);
+        }
+        term.advance(b"\x1b]133;A\x07$ ");
+        let prompts: Vec<_> = term.prompts().into_iter().map(|(line, _)| line).collect();
+        assert_eq!(prompts, [0, 4, 8, 12, 16, 20]);
+        // The screen shows lines 17 to 20; the prompt above them is 16.
+        assert!(term.jump_to_prompt(true));
+        assert_eq!(term.line_of_view_row(0), 16);
+        assert!(term.jump_to_prompt(true));
+        assert_eq!(term.line_of_view_row(0), 12);
+        assert!(term.jump_to_prompt(false));
+        assert_eq!(term.line_of_view_row(0), 16);
+        // Past the last prompt that can be at the top: the live screen.
+        assert!(term.jump_to_prompt(false));
+        assert_eq!(term.display_offset(), 0);
+        assert!(!term.jump_to_prompt(false));
+    }
+
+    #[test]
+    fn selects_the_last_output() {
+        let mut term = Terminal::new(20, 10);
+        run_command(&mut term, "seq 2", "1\r\n2\r\n", 0);
+        run_command(&mut term, "printf", "x\r\ny\r\nz\r\n", 0);
+        term.advance(b"\x1b]133;A\x07$ ");
+        assert_eq!(term.select_last_output().as_deref(), Some("x\ny\nz"));
+        // Commands that printed nothing are passed over.
+        term.advance(b"\x1b]133;B\x07true\r\n\x1b]133;C\x07\x1b]133;D;0\x07\x1b]133;A\x07$ ");
+        assert_eq!(term.select_last_output().as_deref(), Some("x\ny\nz"));
+        // Nothing to select without shell integration.
+        assert_eq!(Terminal::new(20, 5).select_last_output(), None);
+    }
+
+    #[test]
+    fn marks_survive_reflow() {
+        let mut term = Terminal::new(10, 6);
+        run_command(
+            &mut term,
+            "echo a-long-line",
+            "a-long-line-of-output\r\n",
+            0,
+        );
+        term.advance(b"\x1b]133;A\x07$ ");
+        let before = term.prompts().len();
+        term.resize(30, 6);
+        term.resize(8, 6);
+        assert_eq!(term.prompts().len(), before);
+        assert_eq!(
+            term.select_last_output().as_deref(),
+            Some("a-long-line-of-output")
+        );
     }
 
     #[test]

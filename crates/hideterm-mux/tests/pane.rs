@@ -167,3 +167,107 @@ fn input_reaches_the_process() {
     pane.write(b"typed-text\r").expect("write to cat");
     wait_for_text(&pane, &rx, "typed-text");
 }
+
+/// Whether `program` is installed.
+#[cfg(unix)]
+fn installed(program: &str) -> bool {
+    std::process::Command::new("sh")
+        .args(["-c", &format!("command -v {program}")])
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+/// Waits until the screen shows `count` prompts, or fails.
+#[cfg(unix)]
+fn wait_for_prompts(pane: &Pane, events: &mpsc::Receiver<PaneEvent>, count: usize, shell: &str) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        let _ = events.recv_timeout(Duration::from_millis(100));
+        if pane.terminal().prompts().len() >= count {
+            return;
+        }
+    }
+    panic!(
+        "{shell}: {count} prompts never came; saw {:?} on {:#?}",
+        pane.terminal().prompts(),
+        pane.terminal().screen_lines()
+    );
+}
+
+/// Runs a few commands in each installed shell with the integration loaded,
+/// and checks that it reports their prompts, exit statuses and directory.
+#[cfg(unix)]
+#[test]
+fn shell_integration_reports_prompts_and_directories() {
+    use hideterm_core::CommandState::{Failed, Succeeded, Waiting};
+
+    let root = std::env::temp_dir().join(format!("hideterm-shells-{}", std::process::id()));
+    let home = root.join("home");
+    let target = root.join("target dir");
+    std::fs::create_dir_all(&home).expect("create a home");
+    std::fs::create_dir_all(&target).expect("create a directory to go to");
+    // The user's own startup files still run: each sets the prompt.
+    std::fs::write(home.join(".bashrc"), "PS1='rc-ok$ '\n").expect("write a .bashrc");
+    std::fs::write(home.join(".zshrc"), "PROMPT='rc-ok%# '\n").expect("write a .zshrc");
+    let fish_config = home.join(".config/fish");
+    std::fs::create_dir_all(&fish_config).expect("create fish's config directory");
+    std::fs::write(
+        fish_config.join("config.fish"),
+        "function fish_prompt; echo -n 'rc-ok> '; end\n",
+    )
+    .expect("write a config.fish");
+    let dir = hideterm_mux::install_shell_integration(&root.join("integration"))
+        .expect("install the scripts");
+
+    for shell in ["bash", "zsh", "fish"] {
+        if !installed(shell) {
+            eprintln!("{shell} is not installed; skipped");
+            continue;
+        }
+        let options = SpawnOptions {
+            shell_integration: Some(dir.clone()),
+            env: vec![("HOME".into(), home.display().to_string())],
+            ..SpawnOptions::command(&[shell])
+        };
+        let (tx, rx) = mpsc::channel();
+        let pane = Pane::spawn(&options, SIZE, move |event| {
+            let _ = tx.send(event);
+        })
+        .expect("spawn a shell");
+        wait_for_prompts(&pane, &rx, 1, shell);
+        wait_for_text(&pane, &rx, "rc-ok");
+        let quoted = format!("'{}'", target.display());
+        for (i, command) in ["true", "false", &format!("cd {quoted}")]
+            .iter()
+            .enumerate()
+        {
+            pane.write(format!("{command}\r").as_bytes())
+                .expect("type a command");
+            wait_for_prompts(&pane, &rx, i + 2, shell);
+        }
+        let states: Vec<_> = pane
+            .terminal()
+            .prompts()
+            .into_iter()
+            .map(|(_, state)| state)
+            .collect();
+        // bash before 4.4 cannot say when a command starts, so its prompts
+        // stay waiting.
+        if states[0] != Waiting || shell != "bash" {
+            assert_eq!(
+                states,
+                [Succeeded, Failed(1), Succeeded, Waiting],
+                "{shell}: {:#?}",
+                pane.terminal().screen_lines()
+            );
+        }
+        let reported = pane.working_directory().expect("a working directory");
+        assert!(
+            reported.ends_with("target dir"),
+            "{shell} reported {}",
+            reported.display()
+        );
+        drop(pane);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

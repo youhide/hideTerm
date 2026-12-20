@@ -1507,6 +1507,29 @@ impl SettingsWindow {
                 colors,
             ),
             row(
+                "Shell integration",
+                Some(
+                    "Marks beside prompts, jumping between commands, copying a command's output. bash, zsh and fish.",
+                ),
+                toggle(
+                    "shell-integration",
+                    s.terminal.shell_integration,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set(
+                            &["terminal", "shell_integration"],
+                            Setting::Bool(*on),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (s.terminal.shell_integration != base.terminal.shell_integration)
+                    .then(|| self.reset_listener(&["terminal", "shell_integration"], cx)),
+                colors,
+            ),
+            row(
                 "Scrollback",
                 Some(if selected.is_none() {
                     "Lines kept above the screen. Yours is set in the file."

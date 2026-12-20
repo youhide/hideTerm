@@ -66,7 +66,10 @@ actions!(
         ClearScrollback,
         Find,
         FindNext,
-        FindPrevious
+        FindPrevious,
+        PreviousPrompt,
+        NextPrompt,
+        SelectLastOutput
     ]
 );
 
@@ -205,6 +208,19 @@ pub const COMMANDS: &[Command] = &[
         FindPrevious
     ),
     command!(
+        "previous_prompt",
+        "Jump to Previous Command",
+        Terminal,
+        PreviousPrompt
+    ),
+    command!("next_prompt", "Jump to Next Command", Terminal, NextPrompt),
+    command!(
+        "select_last_output",
+        "Copy Last Command's Output",
+        Terminal,
+        SelectLastOutput
+    ),
+    command!(
         "clear_scrollback",
         "Clear Scrollback",
         Terminal,
@@ -277,6 +293,9 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("cmd-f", "find"),
             ("cmd-g", "find_next"),
             ("cmd-shift-g", "find_previous"),
+            ("cmd-shift-up", "previous_prompt"),
+            ("cmd-shift-down", "next_prompt"),
+            ("cmd-shift-a", "select_last_output"),
             ("cmd-=", "increase_font_size"),
             ("cmd-+", "increase_font_size"),
             ("cmd--", "decrease_font_size"),
@@ -328,6 +347,9 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("ctrl-shift-f", "find"),
             ("f3", "find_next"),
             ("shift-f3", "find_previous"),
+            ("ctrl-shift-up", "previous_prompt"),
+            ("ctrl-shift-down", "next_prompt"),
+            ("ctrl-alt-shift-a", "select_last_output"),
             ("ctrl-=", "increase_font_size"),
             ("ctrl-+", "increase_font_size"),
             ("ctrl--", "decrease_font_size"),

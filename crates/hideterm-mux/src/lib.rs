@@ -7,7 +7,9 @@
 mod layout;
 mod pane;
 mod pty;
+mod shell;
 
 pub use layout::{Axis, Direction, Divider, Layout, PaneId, Rect};
 pub use pane::{Pane, PaneEvent};
 pub use pty::{Pty, PtySize, PtyWriter, SpawnOptions};
+pub use shell::install_shell_integration;

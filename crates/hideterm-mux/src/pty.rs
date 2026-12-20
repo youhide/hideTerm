@@ -36,6 +36,10 @@ pub struct SpawnOptions {
     pub working_directory: Option<PathBuf>,
     /// Variables added to the environment the program inherits.
     pub env: Vec<(String, String)>,
+    /// Where the shell integration scripts are (see
+    /// [`install_shell_integration`](crate::install_shell_integration)), to
+    /// load them into the shell; `None` leaves the shell alone.
+    pub shell_integration: Option<PathBuf>,
 }
 
 impl SpawnOptions {
@@ -84,11 +88,17 @@ impl Pty {
             .openpty(size.into())
             .context("failed to open a PTY")?;
 
-        let mut command = match &options.command {
-            Some(argv) if !argv.is_empty() => {
+        let argv = options.command.as_deref().filter(|argv| !argv.is_empty());
+        let integrated = options
+            .shell_integration
+            .as_deref()
+            .and_then(|dir| crate::shell::integrate(argv, dir));
+        let mut command = match (integrated, argv) {
+            (Some(command), _) => command,
+            (None, Some(argv)) => {
                 CommandBuilder::from_argv(argv.iter().map(OsString::from).collect())
             }
-            _ => CommandBuilder::new_default_prog(),
+            (None, None) => CommandBuilder::new_default_prog(),
         };
         let cwd = options
             .working_directory

@@ -56,16 +56,41 @@ option_as_meta = false     # macOS: Option sends ESC + key
 command = ["/bin/zsh", "--login"]   # defaults to your shell
 working_directory = "~/code"        # defaults to your home folder
 inherit_directory = true   # new tabs and splits start where the current pane is
+shell_integration = true   # load the shell integration into bash, zsh and fish
 env = { EDITOR = "vim" }
 ```
 
 With `inherit_directory`, a new tab or split of the same profile starts in
 the directory of the pane in focus. hideTerm knows it when the shell reports
-it (OSC 7, which fish and many zsh and bash setups do); on Linux it also asks
-the system, so it works with any shell.
+it (OSC 7, which hideTerm's [shell integration](#shell-integration) makes
+bash, zsh and fish do); on Linux it also asks the system, so it works with
+any shell.
 
 Programs can still change the cursor and colors; they go back to these
 settings when the program resets them or the terminal is reset.
+
+## Shell integration
+
+With `shell_integration` on (the default), hideTerm loads a small script
+into bash, zsh and fish when it starts them, without touching your startup
+files: those still run as usual. The shell then tells hideTerm where each
+prompt is, when each command runs and how it ended (OSC 133), and which
+directory it is in (OSC 7). With that:
+
+- A dot beside each prompt shows how its command ended: green when it
+  succeeded, red when it failed. It goes in the window's padding, so it needs
+  some.
+- **Jump to Previous Command** and **Jump to Next Command** scroll from
+  prompt to prompt.
+- **Copy Last Command's Output** selects and copies what the last command
+  printed (passing over commands that printed nothing).
+- New tabs and splits know which directory to open in, on every system.
+
+The scripts are in [`shell-integration/`](../shell-integration). To use them
+where hideTerm cannot load them itself, such as on a server you reach over
+ssh, source the one for your shell at the end of its startup file; each
+script explains how. bash needs version 4.4 or later to mark when commands
+start (macOS ships 3.2); with older versions only the prompts are marked.
 
 ## Themes
 
@@ -170,6 +195,9 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Find | `find` | `cmd-f` | `ctrl-shift-f` |
 | Find Next (Older) | `find_next` | `cmd-g` | `f3` |
 | Find Previous (Newer) | `find_previous` | `cmd-shift-g` | `shift-f3` |
+| Jump to Previous Command | `previous_prompt` | `cmd-shift-up` | `ctrl-shift-up` |
+| Jump to Next Command | `next_prompt` | `cmd-shift-down` | `ctrl-shift-down` |
+| Copy Last Command's Output | `select_last_output` | `cmd-shift-a` | `ctrl-alt-shift-a` |
 | Make Text Bigger | `increase_font_size` | `cmd-=`, `cmd-+` | `ctrl-=`, `ctrl-+` |
 | Make Text Smaller | `decrease_font_size` | `cmd--` | `ctrl--` |
 | Reset Text Size | `reset_font_size` | `cmd-0` | `ctrl-0` |

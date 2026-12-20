@@ -94,6 +94,14 @@ output), WASM plugins and optional AI.
 <td><sub>Settings: pick a theme from the gallery, for light and dark mode.</sub></td>
 <td><sub>Fonts, with a live preview. Every change is saved to <code>config.toml</code>.</sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/assets/shell-integration.png" alt="Commands in bash, each prompt marked with a green dot when it succeeded and a red one when it failed"></td>
+<td width="50%"></td>
+</tr>
+<tr>
+<td><sub>Shell integration: each command marked by how it ended. Jump between them, or copy one's output.</sub></td>
+<td></td>
+</tr>
 </table>
 
 | | Feature | Milestone |
@@ -116,7 +124,8 @@ output), WASM plugins and optional AI.
 | 🗓️ | Smooth scrolling, tabs in the title bar, background image | M3 |
 | ✅ | Search the scrollback; new tabs and splits open where you are | M4 |
 | ✅ | Clickable links: URLs in the text and hyperlinks programs make (OSC 8) | M4 |
-| 🗓️ | Hotkey window, triggers, shell integration | M4 |
+| ✅ | Shell integration: marks by each command's exit status, jump between commands, copy a command's output | M4 |
+| 🗓️ | Hotkey window and triggers | M4 |
 | 🗓️ | Inline images (iTerm, kitty and sixel protocols) | M4 |
 | 🗓️ | `tmux -CC` integration and instant replay | M4 |
 | 🗓️ | Command blocks and persistent sessions | M5 |

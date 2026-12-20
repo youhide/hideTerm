@@ -2,6 +2,7 @@
 //! change, and turned into what each terminal view needs.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use gpui::{App, Font, FontFallbacks, FontFeatures, Global, Pixels, WindowAppearance, font, px};
 use hideterm_config::{Config, CursorStyle, Settings, Theme};
@@ -14,6 +15,21 @@ const MIN_FONT_SIZE: f32 = 6.;
 const MAX_FONT_SIZE: f32 = 72.;
 /// The theme used when the one asked for does not exist.
 const FALLBACK_THEME: &str = "Dracula";
+
+/// Where the shell integration scripts are, written there the first time
+/// they are needed. `None` if they could not be.
+fn shell_integration_dir() -> Option<PathBuf> {
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = dirs::data_local_dir()?
+            .join("hideterm")
+            .join("shell-integration");
+        hideterm_mux::install_shell_integration(&dir)
+            .inspect_err(|error| log::warn!("no shell integration: {error:#}"))
+            .ok()
+    })
+    .clone()
+}
 
 /// The application's configuration, shared by every window.
 pub struct AppState {
@@ -144,6 +160,10 @@ impl AppState {
                 .iter()
                 .map(|(name, value)| (name.clone(), value.clone()))
                 .collect(),
+            shell_integration: terminal
+                .shell_integration
+                .then(shell_integration_dir)
+                .flatten(),
         }
     }
 

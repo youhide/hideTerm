@@ -15,14 +15,17 @@ use gpui::{
     WeakEntity, Window, canvas, div, fill, outline, point, prelude::*, px, size,
 };
 use hideterm_core::{
-    Cell, Color, CursorShape, Flags, Link, Modes, MouseAction, MouseMode, MouseReport, Palette,
-    Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal, Width,
+    Cell, Color, CommandState, CursorShape, Flags, Link, Mark, Modes, MouseAction, MouseMode,
+    MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
 use crate::app_state::ViewSettings;
 use crate::input::{KeyOptions, key_to_bytes};
-use crate::keys::{ClearScrollback, Copy, Find, FindNext, FindPrevious, Paste, SelectAll};
+use crate::keys::{
+    ClearScrollback, Copy, Find, FindNext, FindPrevious, NextPrompt, Paste, PreviousPrompt,
+    SelectAll, SelectLastOutput,
+};
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
 
 /// How much of the text color dim (faint) text keeps.
@@ -638,6 +641,27 @@ impl TerminalView {
         cx.notify();
     }
 
+    fn previous_prompt(&mut self, _: &PreviousPrompt, _: &mut Window, cx: &mut Context<Self>) {
+        if self.pane.terminal().jump_to_prompt(true) {
+            cx.notify();
+        }
+    }
+
+    fn next_prompt(&mut self, _: &NextPrompt, _: &mut Window, cx: &mut Context<Self>) {
+        if self.pane.terminal().jump_to_prompt(false) {
+            cx.notify();
+        }
+    }
+
+    fn select_last_output(&mut self, _: &SelectLastOutput, _: &mut Window, cx: &mut Context<Self>) {
+        let text = self.pane.terminal().select_last_output();
+        if let Some(text) = text {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            self.copy_selection_on_select(cx);
+            cx.notify();
+        }
+    }
+
     fn clear_scrollback(&mut self, _: &ClearScrollback, _: &mut Window, cx: &mut Context<Self>) {
         self.pane.terminal().clear_scrollback();
         cx.notify();
@@ -1002,6 +1026,7 @@ impl Render for TerminalView {
         let echoed = self.echoed.clone();
         let (matches, current) = self.visible_matches();
         let hovered_link = self.hovered_link.clone();
+        let padding = self.settings.padding;
         let link = hovered_link.clone();
         let search_bar = self.render_search_bar(cx);
 
@@ -1015,6 +1040,9 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::find))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::find_previous))
+            .on_action(cx.listener(Self::previous_prompt))
+            .on_action(cx.listener(Self::next_prompt))
+            .on_action(cx.listener(Self::select_last_output))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
@@ -1062,6 +1090,7 @@ impl Render for TerminalView {
                             matches: &matches,
                             current,
                             link: link.as_ref(),
+                            gutter: padding,
                         };
                         painter.paint(focused, cursor_on, marked_text.as_deref(), window, cx);
                         if let Some(sent) = echoed.take() {
@@ -1225,6 +1254,8 @@ struct Painter<'a> {
     current: Option<SearchMatch>,
     /// The link under the mouse, underlined.
     link: Option<&'a Link>,
+    /// The width of the margin left of the grid, where prompt marks go.
+    gutter: Pixels,
 }
 
 impl Painter<'_> {
@@ -1239,6 +1270,9 @@ impl Painter<'_> {
         let selection = to_hsla(self.palette.selection);
         for y in 0..self.terminal.rows() {
             let row = self.terminal.visible_row(y);
+            if let Some(Mark::Prompt(state)) = row.mark() {
+                self.paint_prompt_mark(state, y, window);
+            }
             self.paint_backgrounds(row, y, window);
             self.paint_matches(y, window);
             let selected = self.terminal.selected_columns(y);
@@ -1314,6 +1348,28 @@ impl Painter<'_> {
         {
             log::warn!("failed to draw composed text: {error:#}");
         }
+    }
+
+    /// A dot in the margin beside a prompt, colored by how its command went,
+    /// when shell integration reports prompts. Needs a margin to go in.
+    fn paint_prompt_mark(&self, state: CommandState, y: usize, window: &mut Window) {
+        let diameter = px(6.).min(self.gutter * 0.6).min(self.cell.height * 0.4);
+        if diameter < px(2.) {
+            return;
+        }
+        let color = match state {
+            CommandState::Succeeded => to_hsla(self.palette.colors[2]),
+            CommandState::Failed(_) => to_hsla(self.palette.colors[1]),
+            CommandState::Waiting | CommandState::Running => {
+                to_hsla(self.palette.foreground).opacity(0.3)
+            }
+        };
+        let center = self.cell_origin(0, y) + point(-self.gutter / 2., self.cell.height / 2.);
+        let bounds = Bounds::new(
+            center - point(diameter / 2., diameter / 2.),
+            size(diameter, diameter),
+        );
+        window.paint_quad(fill(bounds, color).corner_radii(diameter / 2.));
     }
 
     /// Underlines the link under the mouse.
