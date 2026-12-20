@@ -212,6 +212,9 @@ fn shell_integration_reports_prompts_and_directories() {
     // The user's own startup files still run: each sets the prompt.
     std::fs::write(home.join(".bashrc"), "PS1='rc-ok$ '\n").expect("write a .bashrc");
     std::fs::write(home.join(".zshrc"), "PROMPT='rc-ok%# '\n").expect("write a .zshrc");
+    // Ubuntu's global zshrc runs compinit, which can stop to ask about
+    // directories CI machines leave writable.
+    std::fs::write(home.join(".zshenv"), "skip_global_compinit=1\n").expect("write a .zshenv");
     let fish_config = home.join(".config/fish");
     std::fs::create_dir_all(&fish_config).expect("create fish's config directory");
     std::fs::write(
