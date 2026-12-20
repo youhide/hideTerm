@@ -1,21 +1,21 @@
-# 0005. Licença MIT ou Apache 2.0
+# 0005. MIT or Apache-2.0 license
 
-- **Status:** Aceito
-- **Data:** 2026-12-20
+- **Status:** Accepted
+- **Date:** 2026-12-20
 
-## Contexto
+## Context
 
-O projeto é open source e depende de crates com licenças permissivas
-(GPUI: Apache-2.0; `vte`: Apache-2.0 ou MIT; `portable-pty`: MIT).
+The project is open source and depends on permissively licensed crates
+(GPUI: Apache-2.0; `vte`: Apache-2.0 or MIT; `portable-pty`: MIT).
 
-## Decisão
+## Decision
 
-Licenciar o hideTerm sob MIT **ou** Apache-2.0, à escolha de quem usa. É a
-convenção do ecossistema Rust.
+License hideTerm under MIT **or** Apache-2.0, at the user's option. This is the
+convention in the Rust ecosystem.
 
-## Consequências
+## Consequences
 
-- Compatível com as dependências atuais.
-- **Não é possível copiar código GPL**, como os crates `terminal` e
-  `terminal_view` do Zed. Estudar é permitido; copiar não.
-- Antes de adicionar uma dependência, conferir se a licença é compatível.
+- Compatible with the current dependencies.
+- **GPL code cannot be copied in**, such as Zed's `terminal` and `terminal_view`
+  crates. Studying them is fine; copying is not.
+- Check a dependency's license before adding it.

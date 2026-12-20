@@ -1,20 +1,20 @@
-# 0001. Registrar decisões em ADRs
+# 0001. Record decisions in ADRs
 
-- **Status:** Aceito
-- **Data:** 2026-12-20
+- **Status:** Accepted
+- **Date:** 2026-12-20
 
-## Contexto
+## Context
 
-Um terminal tem muitas decisões difíceis de desfazer: framework de interface,
-modelo de threads, formato de configuração. Sem registro, o motivo de cada uma
-se perde e as mesmas discussões voltam.
+A terminal involves many decisions that are hard to undo: the UI framework, the
+threading model, the configuration format. Without a record, the reasons behind
+them get lost and the same discussions come back.
 
-## Decisão
+## Decision
 
-Registrar cada decisão importante como um ADR curto em `docs/adr/`, numerado,
-seguindo o modelo do [índice](README.md).
+Record every significant decision as a short, numbered ADR in `docs/adr/`,
+following the template in the [index](README.md).
 
-## Consequências
+## Consequences
 
-- Escrever um ADR custa alguns minutos; reabrir uma discussão sem contexto custa mais.
-- O `docs/ARCHITECTURE.md` descreve como o código *é*; os ADRs explicam *por quê*.
+- Writing an ADR takes a few minutes; reopening a discussion without context takes longer.
+- `docs/ARCHITECTURE.md` describes how the code *is*; ADRs explain *why*.

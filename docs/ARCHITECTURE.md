@@ -1,46 +1,48 @@
-# Arquitetura
+# Architecture
 
-Este documento descreve como o hideTerm está organizado. Ele muda junto com o
-código: se uma mudança contradiz algo aqui, atualize este arquivo no mesmo commit.
-As decisões grandes, e o porquê delas, ficam nos [ADRs](adr/README.md).
+This document describes how hideTerm is organized. It changes together with the
+code: if a change contradicts something here, update this file in the same
+commit. Major decisions, and the reasons for them, live in the [ADRs](adr/README.md).
 
-## Princípio central
+## Core principle
 
-**O núcleo do terminal não sabe nada de janela, GPU ou processo.** Ele recebe
-bytes e mantém uma grade de células. Tudo o que é de plataforma fica em volta dele.
+**The terminal core knows nothing about windows, GPUs or processes.** It takes
+bytes in and maintains a grid of cells. Everything platform-specific lives
+around it.
 
-Isso traz três coisas:
+This buys three things:
 
-- **Testes rápidos e determinísticos.** Cada teste é "envie estes bytes, confira
-  esta tela", sem abrir janela nem iniciar processo.
-- **Interface trocável.** O GPUI ainda está antes da 1.0. Se ele deixar de servir,
-  só o crate de interface precisa ser reescrito.
-- **Portabilidade.** O mesmo núcleo serve para um modo headless, um servidor de
-  multiplexação (como o tmux) ou testes de desempenho.
+- **Fast, deterministic tests.** Every test is "send these bytes, check this
+  screen", with no window to open and no process to start.
+- **A replaceable UI.** GPUI is still pre-1.0. If it stops serving us, only the
+  UI crate has to be rewritten.
+- **Portability.** The same core can serve a headless mode, a multiplexer server
+  (like tmux) or benchmarks.
 
-## Pensado para o que vem depois
+## Designed for what comes next
 
-Algumas metas do [roadmap](ROADMAP.md) mudam a arquitetura desde já, mesmo
-sendo implementadas só depois:
+Some goals in the [roadmap](ROADMAP.md) shape the architecture today, even
+though they are implemented later:
 
-- **Sessões persistentes (M5):** os shells devem sobreviver ao fechar a janela.
-  Por isso o `hideterm-mux` conversa com a interface por **comandos e eventos**
-  (abrir aba, escrever bytes, "a tela mudou"), não por estado compartilhado
-  solto. Assim, mais tarde, o mux pode ir para um processo separado e a
-  interface passa a falar com ele por um socket, sem reescrever os dois lados.
-- **Fluidez:** a thread de leitura nunca espera a interface, e a interface nunca
-  espera a leitura. A interface desenha a partir de um retrato da tela,
-  no máximo uma vez por frame.
-- **Personalização (M3):** cores, fontes e espaçamentos vêm de um tema/perfil,
-  nunca de constantes no código de desenho. As constantes de hoje são provisórias.
+- **Persistent sessions (M5):** shells must survive closing the window. So
+  `hideterm-mux` talks to the UI through **commands and events** (open a tab,
+  write bytes, "the screen changed"), not through loosely shared state. Later,
+  the mux can move into a separate process and the UI can talk to it over a
+  socket without rewriting either side.
+- **Fluidity:** the reader thread never waits for the UI, and the UI never waits
+  for the reader. The UI draws from a snapshot of the screen, at most once per
+  frame.
+- **Customization (M3):** colors, fonts and spacing come from a theme or
+  profile, never from constants in the drawing code. Today's constants are
+  placeholders.
 
 ## Crates
 
 ```mermaid
 graph TD
-    ui["hideterm-ui<br/><i>binário hideterm</i><br/>janelas, abas, desenho, teclado"]
-    mux["hideterm-mux<br/>sessões, abas, panes, PTYs"]
-    core["hideterm-core<br/>parser VT, grade, cursor"]
+    ui["hideterm-ui<br/><i>hideterm binary</i><br/>windows, tabs, drawing, keyboard"]
+    mux["hideterm-mux<br/>sessions, tabs, panes, PTYs"]
+    core["hideterm-core<br/>VT parser, grid, cursor"]
     gpui(["gpui"])
     pty(["portable-pty"])
     vte(["vte"])
@@ -53,82 +55,87 @@ graph TD
     core --> vte
 ```
 
-| Crate | Responsabilidade | Pode depender de |
+| Crate | Responsibility | May depend on |
 |---|---|---|
-| `hideterm-core` | Interpreta a saída dos programas (sequências VT/ANSI) e mantém a grade, o cursor, o scrollback e os modos do terminal. | `vte`. Nada de I/O, threads ou GUI. |
-| `hideterm-mux` | Inicia processos em PTYs, lê a saída deles e organiza janelas, abas e splits numa árvore. | `hideterm-core`, `portable-pty`. Nada de GUI. |
-| `hideterm-ui` | A aplicação: janelas, abas, desenho da grade, teclado, mouse, menus e preferências. | Tudo acima, mais `gpui`. |
+| `hideterm-core` | Interprets program output (VT/ANSI sequences) and maintains the grid, cursor, scrollback and terminal modes. | `vte`. No I/O, threads or GUI. |
+| `hideterm-mux` | Starts processes in PTYs, reads their output and organizes windows, tabs and splits as a tree. | `hideterm-core`, `portable-pty`. No GUI. |
+| `hideterm-ui` | The application: windows, tabs, grid drawing, keyboard, mouse, menus and preferences. | All of the above, plus `gpui`. |
 
-Crates previstos para quando a necessidade aparecer:
+Crates planned for when the need arrives:
 
-- `hideterm-config`: perfis, temas e atalhos em TOML, com recarga automática (M3).
+- `hideterm-config`: profiles, themes and key bindings in TOML, with live reload (M3).
 
-Não crie crates antes de ter código para eles. Separe quando a fronteira já
-estiver clara dentro de um crate existente.
+Do not create crates before there is code for them. Split one out when the
+boundary is already clear inside an existing crate.
 
-## Fluxo de dados
+## Data flow
 
 ```mermaid
 sequenceDiagram
-    participant K as Teclado (GPUI)
+    participant K as Keyboard (GPUI)
     participant UI as hideterm-ui
     participant P as PTY (hideterm-mux)
     participant S as Shell
-    participant R as Thread de leitura
+    participant R as Reader thread
     participant C as hideterm-core
 
-    K->>UI: tecla pressionada
-    UI->>P: bytes (ex.: "ls\r", "\x1b[A")
+    K->>UI: key pressed
+    UI->>P: bytes (e.g. "ls\r", "\x1b[A")
     P->>S: stdin
     S->>R: stdout/stderr
     R->>C: Terminal::advance(bytes)
-    C-->>UI: grade mudou (notifica)
-    UI->>UI: desenha no próximo frame
+    C-->>UI: grid changed (notify)
+    UI->>UI: draw on the next frame
 ```
 
-**Entrada:** o `hideterm-ui` traduz a tecla para a sequência que o programa
-espera (ex.: seta para cima vira `ESC [ A`) e escreve no PTY.
+**Input:** `hideterm-ui` translates the key into the sequence the program
+expects (e.g. the up arrow becomes `ESC [ A`) and writes it to the PTY.
 
-**Saída:** cada PTY tem uma thread que lê a saída do processo e a entrega ao
-`Terminal` do `hideterm-core`. A interface é avisada e redesenha no próximo
-frame, uma vez só, por mais bytes que tenham chegado no meio.
+**Output:** every PTY has a thread that reads the process output and hands it
+to `hideterm-core`'s `Terminal`. The UI is notified and redraws on the next
+frame, once, however many bytes arrived in between.
+
+**Answers:** some output is a question, such as "where is the cursor?"
+(`ESC [ 6 n`). The `Terminal` queues the answer, and whoever feeds it bytes
+must collect it with `Terminal::take_responses` and write it back to the PTY.
+Windows' ConPTY may wait for that answer before it sends any output.
 
 ## Threads
 
-- **Thread principal:** o loop de eventos do GPUI. Teclado, mouse e desenho.
-- **Uma thread de leitura por PTY:** bloqueia em `read()` e entrega os bytes.
+- **Main thread:** GPUI's event loop. Keyboard, mouse and drawing.
+- **One reader thread per PTY:** blocks on `read()` and hands the bytes over.
 
-Sem runtime async por enquanto: a leitura de PTY é bloqueante por natureza e
-threads simples são mais fáceis de entender. O estado do `Terminal` é
-compartilhado entre a thread de leitura e a de desenho; como isso é feito
-(mutex, troca de buffers) será decidido no M1, num ADR.
+No async runtime for now: reading a PTY is blocking by nature, and plain
+threads are easier to reason about. The `Terminal` state is shared between the
+reader thread and the drawing thread; how (mutex, double buffering) is decided
+in M1, in an ADR.
 
-## Desempenho
+## Performance
 
-As metas, que serão medidas a partir do M2:
+Targets, measured from M2 on:
 
-- **Vazão:** `cat` de um arquivo grande não deve travar a interface. O parsing
-  acontece fora da thread principal e o desenho limita-se a um por frame.
-- **Latência:** do pressionar da tecla até o caractere na tela, no mesmo nível
-  dos terminais rápidos (Alacritty, Ghostty).
+- **Throughput:** `cat` of a large file must not freeze the UI. Parsing happens
+  off the main thread and drawing is capped at once per frame.
+- **Latency:** from key press to glyph on screen, on par with the fast
+  terminals (Alacritty, Ghostty).
 
-## Testes
+## Testing
 
-- `hideterm-core`: testes unitários "bytes entram, tela sai". Mais tarde,
-  snapshots com `insta`, fuzzing do parser e o `vttest`.
-- `hideterm-mux`: testes de integração que rodam processos reais num PTY, em
-  todos os sistemas (no Windows, via ConPTY).
-- `hideterm-ui`: o mínimo possível de lógica aqui; o que puder ser testado sem
-  janela deve morar nos outros crates.
+- `hideterm-core`: "bytes in, screen out" unit tests. Later, snapshots with
+  `insta`, parser fuzzing and `vttest`.
+- `hideterm-mux`: integration tests that run real processes in a PTY on every
+  platform (ConPTY on Windows).
+- `hideterm-ui`: as little logic as possible; whatever can be tested without a
+  window belongs in the other crates.
 
-## Referências
+## References
 
-Projetos para estudar. Atenção às licenças antes de copiar qualquer código.
+Projects worth studying. Check licenses before copying any code.
 
-- [Alacritty](https://github.com/alacritty/alacritty) (Apache-2.0): o `vte` e o `alacritty_terminal`.
-- [WezTerm](https://github.com/wezterm/wezterm) (MIT): o `portable-pty`, multiplexador, imagens inline.
-- [Zed](https://github.com/zed-industries/zed): terminal feito em GPUI. **Os crates
-  `terminal` e `terminal_view` são GPL-3.0**: dá para estudar, mas copiar código
-  obrigaria o hideTerm a virar GPL.
-- [Ghostty](https://github.com/ghostty-org/ghostty) (MIT): ótima documentação sobre o comportamento de terminais.
-- [XTerm Control Sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html): a referência das sequências.
+- [Alacritty](https://github.com/alacritty/alacritty) (Apache-2.0): `vte` and `alacritty_terminal`.
+- [WezTerm](https://github.com/wezterm/wezterm) (MIT): `portable-pty`, multiplexer, inline images.
+- [Zed](https://github.com/zed-industries/zed): a terminal built on GPUI. **Its
+  `terminal` and `terminal_view` crates are GPL-3.0**: fine to study, but copying
+  code would force hideTerm to become GPL.
+- [Ghostty](https://github.com/ghostty-org/ghostty) (MIT): excellent documentation on terminal behavior.
+- [XTerm Control Sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html): the reference for escape sequences.

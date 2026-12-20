@@ -1,47 +1,46 @@
-# Decisões de arquitetura (ADRs)
+# Architecture Decision Records (ADRs)
 
-Um ADR registra uma decisão importante: o contexto, o que foi decidido e as
-consequências. Ele não é apagado quando a decisão muda; um ADR novo o
-substitui e o antigo passa a status "Substituído por NNNN".
+An ADR records one significant decision: its context, what was decided and what
+follows from it. ADRs are never deleted when a decision changes; a new ADR
+supersedes the old one, whose status becomes "Superseded by NNNN".
 
-Escreva um ADR quando a decisão for difícil de desfazer ou quando alguém daqui
-a seis meses vá perguntar "por que é assim?". Exemplos: escolher uma
-dependência central, mudar a fronteira entre crates, definir um formato de
-arquivo.
+Write an ADR when a decision is hard to undo, or when someone six months from
+now will ask "why is it like this?". For example: choosing a core dependency,
+moving the boundary between crates, or defining a file format.
 
-## Índice
+## Index
 
-| Nº | Título | Status |
+| No. | Title | Status |
 |---|---|---|
-| [0001](0001-registrar-decisoes-em-adrs.md) | Registrar decisões em ADRs | Aceito |
-| [0002](0002-gpui-para-a-interface.md) | GPUI para a interface | Aceito |
-| [0003](0003-nucleo-proprio-com-vte.md) | Núcleo VT próprio sobre o `vte` | Aceito |
-| [0004](0004-portable-pty.md) | `portable-pty` para os PTYs | Aceito |
-| [0005](0005-licenca-mit-ou-apache.md) | Licença MIT ou Apache 2.0 | Aceito |
+| [0001](0001-record-decisions-in-adrs.md) | Record decisions in ADRs | Accepted |
+| [0002](0002-gpui-for-the-ui.md) | GPUI for the user interface | Accepted |
+| [0003](0003-own-vt-core-on-vte.md) | Our own VT core on top of `vte` | Accepted |
+| [0004](0004-portable-pty.md) | `portable-pty` for PTYs | Accepted |
+| [0005](0005-mit-or-apache-license.md) | MIT or Apache-2.0 license | Accepted |
 
-## Modelo
+## Template
 
-Copie para `NNNN-titulo-curto.md`, com o próximo número livre:
+Copy it to `NNNN-short-title.md`, using the next free number:
 
 ```markdown
-# NNNN. Título
+# NNNN. Title
 
-- **Status:** Proposto | Aceito | Substituído por NNNN
-- **Data:** AAAA-MM-DD
+- **Status:** Proposed | Accepted | Superseded by NNNN
+- **Date:** YYYY-MM-DD
 
-## Contexto
+## Context
 
-Qual problema existe e quais forças estão em jogo.
+What problem exists and which forces are at play.
 
-## Decisão
+## Decision
 
-O que foi decidido, em uma ou duas frases diretas.
+What was decided, in one or two direct sentences.
 
-## Alternativas consideradas
+## Alternatives considered
 
-O que mais foi avaliado e por que não foi escolhido.
+What else was evaluated and why it was not chosen.
 
-## Consequências
+## Consequences
 
-O que fica mais fácil, o que fica mais difícil, e o que precisa ser vigiado.
+What becomes easier, what becomes harder, and what needs watching.
 ```

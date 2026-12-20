@@ -1,34 +1,34 @@
-# 0003. Núcleo VT próprio sobre o `vte`
+# 0003. Our own VT core on top of `vte`
 
-- **Status:** Aceito
-- **Data:** 2026-12-20
+- **Status:** Accepted
+- **Date:** 2026-12-20
 
-## Contexto
+## Context
 
-O núcleo de um terminal tem duas partes: o *parser*, que separa a saída dos
-programas em texto e sequências de controle, e o *estado*, que aplica essas
-sequências a uma grade de células.
+A terminal core has two parts: the *parser*, which splits program output into
+text and control sequences, and the *state*, which applies those sequences to a
+grid of cells.
 
-## Decisão
+## Decision
 
-Usar o crate [`vte`](https://crates.io/crates/vte) como parser e escrever o
-estado (grade, cursor, scrollback, modos) no `hideterm-core`.
+Use the [`vte`](https://crates.io/crates/vte) crate as the parser and write the
+state (grid, cursor, scrollback, modes) in `hideterm-core`.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **`alacritty_terminal` inteiro:** daria um terminal correto muito mais rápido
-  (é o que o Zed usa). Mas os recursos que diferenciam o iTerm (imagens inline,
-  marcas de prompt, triggers, metadados por linha) exigem controle sobre a
-  grade, e o modelo dele não foi feito para isso.
-- **Parser próprio:** o `vte` já implementa a máquina de estados do DEC
-  corretamente e é bem testado. Não há ganho em refazer.
-- **`termwiz` / `wezterm-term`:** suportam imagens, mas não são publicados de
-  forma estável para uso fora do WezTerm.
+- **All of `alacritty_terminal`:** would give a correct terminal much sooner
+  (Zed uses it). But the features that set iTerm apart (inline images, prompt
+  marks, triggers, per-line metadata) need control over the grid, and its model
+  was not designed for them.
+- **Our own parser:** `vte` already implements the DEC state machine correctly
+  and is well tested. Nothing to gain by redoing it.
+- **`termwiz` / `wezterm-term`:** support images, but are not published in a
+  stable form for use outside WezTerm.
 
-## Consequências
+## Consequences
 
-- O M2 (terminal correto) dá mais trabalho: cada sequência é implementada aqui,
-  com testes. O `vttest` e a documentação do xterm guiam o que falta.
-- Liberdade para modelar a grade do jeito que os recursos do M4 precisarem.
-- Se o M2 se mostrar lento demais, migrar para o `alacritty_terminal` continua
-  possível, porque a interface pública do `hideterm-core` é pequena.
+- M2 (a correct terminal) takes more work: every sequence is implemented here,
+  with tests. `vttest` and the xterm documentation guide what is missing.
+- We are free to shape the grid however the M4 features need.
+- If M2 proves too slow, moving to `alacritty_terminal` remains possible,
+  because `hideterm-core`'s public API is small.

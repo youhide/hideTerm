@@ -1,27 +1,27 @@
-# 0004. `portable-pty` para os PTYs
+# 0004. `portable-pty` for PTYs
 
-- **Status:** Aceito
-- **Data:** 2026-12-20
+- **Status:** Accepted
+- **Date:** 2026-12-20
 
-## Contexto
+## Context
 
-Cada aba ou split roda um processo (normalmente um shell) conectado a um
-pseudo-terminal. A API é diferente em cada sistema: `openpty`/`forkpty` no
-Unix e ConPTY no Windows.
+Every tab or split runs a process (usually a shell) attached to a
+pseudo-terminal. The API differs per platform: `openpty`/`forkpty` on Unix and
+ConPTY on Windows.
 
-## Decisão
+## Decision
 
-Usar o [`portable-pty`](https://crates.io/crates/portable-pty), do WezTerm,
-escondido atrás do tipo `Pty` do `hideterm-mux`.
+Use [`portable-pty`](https://crates.io/crates/portable-pty), from WezTerm,
+hidden behind the `Pty` type in `hideterm-mux`.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **Implementação própria com `rustix`/`nix` e `windows-sys`:** controle total,
-  mas o ConPTY tem várias peculiaridades que o WezTerm já resolveu.
+- **Our own implementation on `rustix`/`nix` and `windows-sys`:** full control,
+  but ConPTY has many quirks that WezTerm has already solved.
 
-## Consequências
+## Consequences
 
-- Um teste de integração roda um processo real num PTY nos três sistemas, para
-  pegar problemas de plataforma (sobretudo ConPTY) cedo.
-- Os tipos do `portable-pty` não aparecem na API pública do `hideterm-mux`,
-  então trocar de implementação continua barato.
+- An integration test runs a real process in a PTY on all three platforms, to
+  catch platform problems (ConPTY above all) early.
+- `portable-pty` types do not appear in `hideterm-mux`'s public API, so swapping
+  the implementation stays cheap.

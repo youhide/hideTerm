@@ -1,57 +1,147 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" width="112" alt="hideTerm logo">
+
 # hideTerm
 
-Um terminal estilo iTerm2, escrito em Rust, que roda em macOS, Windows e Linux,
-desenhado na GPU com o [GPUI](https://gpui.rs).
+**The fluidity and features of iTerm2, on macOS, Windows and Linux.**
 
-> **Status:** M0, a fundação. Por enquanto a janela abre e mostra uma tela do
-> núcleo do terminal; ainda não roda o seu shell. Veja o [roadmap](docs/ROADMAP.md).
+A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
-## Objetivo
+[![CI](https://github.com/youhide/hideTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/youhide/hideTerm/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
+[![Rust](https://img.shields.io/badge/rust-stable-orange?logo=rust)](https://www.rust-lang.org)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
+![Status](https://img.shields.io/badge/status-early%20development-yellow)
 
-A fluidez e os recursos do iTerm2, nos três sistemas, mais o que os terminais
-modernos trouxeram depois dele. Quatro pilares guiam as prioridades:
+<img src="docs/assets/screenshot.png" width="760" alt="hideTerm window showing the terminal grid">
 
-1. **Fluidez.** Digitação sem atraso, rolagem suave, 120 Hz onde a tela permite.
-   Desempenho é recurso: é medido e não pode regredir.
-2. **Os recursos do iTerm, em todo lugar.** Abas, splits e perfis; hotkey window;
-   integração com o tmux (`tmux -CC`); shell integration; triggers; busca;
-   instant replay; clique em caminhos de arquivo para abrir no editor.
-3. **Bonito e personalizável.** Temas, fontes com ligaduras, transparência e
-   desfoque, cursor animado, abas e barra de título com cara de app nativo.
-   Tudo ajustável, por arquivo de configuração ou pela janela de preferências.
-4. **O que há de moderno.** Comandos como blocos, paleta de comandos, sessões que
-   sobrevivem ao fechar a janela, protocolos novos (kitty keyboard e graphics,
-   synchronized output), plugins em WASM e IA opcional.
+<sub>Milestone M0 on Linux: the window, the GPU renderer and the terminal core, wired together.</sub>
 
-A lista completa, com a ordem, está no [roadmap](docs/ROADMAP.md).
+</div>
 
-## Compilar e rodar
+> [!NOTE]
+> hideTerm is in early development and does not run your shell yet. That
+> arrives in milestone M1. Follow along in the [roadmap](docs/ROADMAP.md).
 
-Pré-requisitos:
+## Why hideTerm
 
-- **Rust stable mais recente.** O GPUI acompanha a última versão estável e não
-  promete suporte a versões antigas. O `rust-toolchain.toml` já cuida disso.
-- **Linux:** as bibliotecas de sistema listadas em
-  [CONTRIBUTING.md](CONTRIBUTING.md#linux).
+iTerm2 is wonderful, but it only exists on macOS. hideTerm brings what makes it
+great to every platform, plus what modern terminals have added since.
+Four pillars drive every decision:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ⚡ Fluid
+No input lag, smooth scrolling, 120 Hz where the display allows it.
+Performance is a feature: it is measured, and it must not regress.
+
+</td>
+<td width="50%" valign="top">
+
+### 🧰 iTerm's features, everywhere
+Tabs, splits and profiles. Hotkey window. `tmux -CC` integration. Shell
+integration, triggers, search, instant replay, and clickable file paths.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🎨 Beautiful and customizable
+Themes, ligatures, transparency and blur, an animated cursor, native-looking
+tabs and title bar. Everything adjustable, from a config file or the
+preferences window.
+
+</td>
+<td width="50%" valign="top">
+
+### ✨ Modern
+Commands as blocks, a command palette, sessions that survive closing the
+window, the newest protocols (kitty keyboard and graphics, synchronized
+output), WASM plugins and optional AI.
+
+</td>
+</tr>
+</table>
+
+## Features
+
+| | Feature | Milestone |
+|---|---|---|
+| ✅ | GPU-rendered window on macOS, Windows and Linux | M0 |
+| ✅ | Cross-platform PTY (ConPTY on Windows) | M0 |
+| 🚧 | Runs your shell, with keyboard input and a cursor | M1 |
+| 🗓️ | Full VT support: colors, truecolor, alternate screen, mouse, scrollback | M2 |
+| 🗓️ | Wide characters, emoji and IME | M2 |
+| 🗓️ | Tabs, splits, profiles and themes (including `.itermcolors` import) | M3 |
+| 🗓️ | Command palette, smooth scrolling, transparency and blur | M3 |
+| 🗓️ | Hotkey window, search, triggers, shell integration | M4 |
+| 🗓️ | Inline images (iTerm, kitty and sixel protocols) | M4 |
+| 🗓️ | `tmux -CC` integration and instant replay | M4 |
+| 🗓️ | Command blocks and persistent sessions | M5 |
+| 🗓️ | WASM plugins and optional AI | M5 |
+
+✅ done · 🚧 in progress · 🗓️ planned. The full list is in the [roadmap](docs/ROADMAP.md).
+
+## Getting started
+
+hideTerm is not packaged yet; build it from source.
+
+**Prerequisites**
+
+- **Rust:** the latest stable release, through [rustup](https://rustup.rs).
+  `rust-toolchain.toml` takes care of the version.
+- **Linux:** a few system libraries, listed in [CONTRIBUTING.md](CONTRIBUTING.md#linux).
 - **macOS:** Xcode Command Line Tools (`xcode-select --install`).
-- **Windows:** Visual Studio Build Tools com o componente "Desktop development with C++".
+- **Windows:** Visual Studio Build Tools with "Desktop development with C++".
+
+**Run it**
 
 ```bash
-cargo run -p hideterm-ui
+git clone https://github.com/youhide/hideTerm.git
 ```
+
+```bash
+cd hideTerm && cargo run -p hideterm-ui
+```
+
+**Test it**
 
 ```bash
 cargo test --workspace
 ```
 
-## Documentação
+## How it's built
 
-- [Arquitetura](docs/ARCHITECTURE.md): como o código está dividido e como os dados fluem.
-- [Roadmap](docs/ROADMAP.md): os marcos, do M0 ao primeiro release.
-- [Decisões de arquitetura (ADRs)](docs/adr/README.md): o porquê de cada escolha grande.
-- [Como contribuir](CONTRIBUTING.md).
+```
+crates/
+├── hideterm-core   VT parser and terminal grid. No I/O, no GUI.
+├── hideterm-mux    Sessions, tabs, panes and the PTYs behind them.
+└── hideterm-ui     The app: windows, drawing and input, on GPUI.
+```
 
-## Licença
+The terminal core knows nothing about windows, GPUs or processes: bytes go in,
+a grid of cells comes out. That keeps it fast to test and lets the UI change
+without touching it. Details in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Distribuído sob a licença MIT ou a Apache 2.0, à sua escolha. Veja
-[LICENSE-MIT](LICENSE-MIT) e [LICENSE-APACHE](LICENSE-APACHE).
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md): how the code is split and how data flows.
+- [Roadmap](docs/ROADMAP.md): milestones, from M0 to the first release.
+- [Architecture Decision Records](docs/adr/README.md): the reasoning behind each major choice.
+- [Contributing](CONTRIBUTING.md): setup, checks and code rules.
+
+## Acknowledgements
+
+hideTerm stands on the shoulders of [GPUI](https://gpui.rs) from the Zed team,
+[`vte`](https://github.com/alacritty/vte) from Alacritty and
+[`portable-pty`](https://github.com/wezterm/wezterm) from WezTerm, and is
+inspired by [iTerm2](https://iterm2.com).
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT), at your option.

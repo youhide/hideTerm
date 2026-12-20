@@ -1,13 +1,13 @@
-# Como contribuir
+# Contributing
 
-## Preparar o ambiente
+## Setting up
 
-Instale o Rust pelo [rustup](https://rustup.rs). O `rust-toolchain.toml`
-seleciona o stable mais recente, com `rustfmt` e `clippy`.
+Install Rust with [rustup](https://rustup.rs). `rust-toolchain.toml` selects the
+latest stable release, with `rustfmt` and `clippy`.
 
 ### Linux
 
-O GPUI precisa de algumas bibliotecas de sistema. No Debian e no Ubuntu:
+GPUI needs a few system libraries. On Debian and Ubuntu:
 
 ```bash
 sudo apt-get install -y libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev libvulkan1
@@ -21,12 +21,12 @@ xcode-select --install
 
 ### Windows
 
-Instale o [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-com o componente "Desktop development with C++".
+Install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+with the "Desktop development with C++" workload.
 
-## Antes de enviar
+## Before you push
 
-A CI roda exatamente isto nos três sistemas:
+CI runs exactly this on all three platforms:
 
 ```bash
 cargo fmt --all --check
@@ -40,21 +40,22 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-## Regras do código
+## Code rules
 
-- **Fronteiras entre crates** (ver [ARCHITECTURE.md](docs/ARCHITECTURE.md)):
-  `hideterm-core` não faz I/O nem depende de GUI; `hideterm-mux` não depende de GUI.
-- **Teste junto com o código.** Comportamento novo no `hideterm-core` vem com um
-  teste "bytes entram, tela sai".
-- **Decisão grande vira ADR.** Nova dependência central, mudança de fronteira
-  entre crates ou de formato de arquivo: escreva um [ADR](docs/adr/README.md).
-- **`TODO(Mn)`** marca trabalho previsto para o marco `Mn` do [roadmap](docs/ROADMAP.md).
-- **Código e comentários em inglês; documentação do projeto em português.**
-- **Licenças:** só dependências compatíveis com MIT/Apache-2.0. Nada de copiar
-  código GPL (ver [ADR 0005](docs/adr/0005-licenca-mit-ou-apache.md)).
+- **Crate boundaries** (see [ARCHITECTURE.md](docs/ARCHITECTURE.md)):
+  `hideterm-core` does no I/O and has no GUI dependency; `hideterm-mux` has no
+  GUI dependency.
+- **Tests come with the code.** New behavior in `hideterm-core` comes with a
+  "bytes in, screen out" test.
+- **Big decisions get an ADR.** A new core dependency, a change to crate
+  boundaries or to a file format: write an [ADR](docs/adr/README.md).
+- **`TODO(Mn)`** marks work planned for milestone `Mn` of the [roadmap](docs/ROADMAP.md).
+- **Everything in English:** code, comments, docs and commit messages.
+- **Licenses:** only dependencies compatible with MIT/Apache-2.0. Never copy GPL
+  code (see [ADR 0005](docs/adr/0005-mit-or-apache-license.md)).
 
-## Atualizar o GPUI
+## Upgrading GPUI
 
-O GPUI está fixado numa versão exata porque muda a API entre releases. Para
-atualizar, faça um commit só com a atualização e as correções que ela exigir,
-e rode o app nos três sistemas antes.
+GPUI is pinned to an exact version because its API changes between releases.
+To upgrade, make a commit with only the upgrade and the fixes it requires, and
+run the app on all three platforms first.
