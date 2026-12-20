@@ -16,13 +16,13 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
 <img src="docs/assets/screenshot.png" width="760" alt="hideTerm window showing the terminal grid">
 
-<sub>Milestone M1 on Linux: a real shell, keyboard input, a cursor, and UTF-8 throughout.</sub>
+<sub>On Linux: <code>vim</code> with syntax highlighting, running in hideTerm.</sub>
 
 </div>
 
 > [!NOTE]
-> hideTerm is in early development. It runs your shell, but colors, scrollback,
-> full-screen apps like `vim` and copy/paste arrive in milestone M2. Follow
+> hideTerm is in early development. It runs your shell, colors and full-screen
+> apps like `vim`; copy and paste, mouse support and reflow are next. Follow
 > along in the [roadmap](docs/ROADMAP.md).
 
 ## Why hideTerm
@@ -70,13 +70,18 @@ output), WASM plugins and optional AI.
 
 ## Features
 
+<p align="center">
+  <img src="docs/assets/colors.png" width="640" alt="hideTerm showing text styles, the 256-color palette, a truecolor gradient, box drawing, Japanese text, emoji and colored ls output">
+</p>
+
 | | Feature | Milestone |
 |---|---|---|
 | ✅ | GPU-rendered window on macOS, Windows and Linux | M0 |
 | ✅ | Cross-platform PTY (ConPTY on Windows) | M0 |
 | ✅ | Runs your shell, with keyboard input and a cursor | M1 |
-| 🚧 | Full VT support: colors, truecolor, alternate screen, mouse, scrollback | M2 |
-| 🗓️ | Wide characters, emoji and IME | M2 |
+| ✅ | Colors, truecolor, text styles, alternate screen and scrollback | M2 |
+| ✅ | Wide characters, emoji and combining marks | M2 |
+| 🚧 | Selection, copy and paste, mouse reporting, reflow, IME | M2 |
 | 🗓️ | Tabs, splits, profiles and themes (including `.itermcolors` import) | M3 |
 | 🗓️ | Command palette, smooth scrolling, transparency and blur | M3 |
 | 🗓️ | Hotkey window, search, triggers, shell integration | M4 |

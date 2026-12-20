@@ -7,14 +7,19 @@ use gpui::Modifiers;
 ///
 /// `key` is GPUI's key name ("a", "enter", "up"...); `key_char` is the
 /// character the key would type, with the current layout and modifiers.
-// TODO(M2): application cursor keys mode, Option as Meta on macOS, and
-// the kitty keyboard protocol (M5).
-pub fn key_to_bytes(key: &str, key_char: Option<&str>, modifiers: Modifiers) -> Option<Vec<u8>> {
+/// `app_cursor` is the terminal's application cursor keys mode (DECCKM).
+// TODO(M2): Option as Meta on macOS. TODO(M5): the kitty keyboard protocol.
+pub fn key_to_bytes(
+    key: &str,
+    key_char: Option<&str>,
+    modifiers: Modifiers,
+    app_cursor: bool,
+) -> Option<Vec<u8>> {
     if modifiers.platform {
         return None;
     }
 
-    if let Some(bytes) = named_key(key, modifiers) {
+    if let Some(bytes) = named_key(key, modifiers, app_cursor) {
         return Some(bytes);
     }
 
@@ -38,7 +43,7 @@ pub fn key_to_bytes(key: &str, key_char: Option<&str>, modifiers: Modifiers) -> 
 }
 
 /// Keys that send fixed sequences rather than the text they type.
-fn named_key(key: &str, modifiers: Modifiers) -> Option<Vec<u8>> {
+fn named_key(key: &str, modifiers: Modifiers, app_cursor: bool) -> Option<Vec<u8>> {
     // xterm encodes modifiers on special keys as a parameter: 1 + Shift(1) +
     // Alt(2) + Ctrl(4).
     let modifier_param = 1
@@ -46,10 +51,12 @@ fn named_key(key: &str, modifiers: Modifiers) -> Option<Vec<u8>> {
         + 2 * u8::from(modifiers.alt)
         + 4 * u8::from(modifiers.control);
 
-    // Cursor keys and Home/End: ESC [ X, or ESC [ 1 ; m X with modifiers.
+    // Cursor keys and Home/End: ESC [ X (ESC O X in application mode), or
+    // ESC [ 1 ; m X with modifiers.
     let cursor = |letter: char| {
         if modifier_param == 1 {
-            format!("\x1b[{letter}").into_bytes()
+            let intro = if app_cursor { 'O' } else { '[' };
+            format!("\x1b{intro}{letter}").into_bytes()
         } else {
             format!("\x1b[1;{modifier_param}{letter}").into_bytes()
         }
@@ -150,7 +157,7 @@ mod tests {
     }
 
     fn bytes(key: &str, key_char: Option<&str>, modifiers: Modifiers) -> Option<Vec<u8>> {
-        key_to_bytes(key, key_char, modifiers)
+        key_to_bytes(key, key_char, modifiers, false)
     }
 
     #[test]
@@ -188,6 +195,23 @@ mod tests {
         assert_eq!(bytes("pageup", None, none()), Some(b"\x1b[5~".to_vec()));
         assert_eq!(bytes("f1", None, none()), Some(b"\x1bOP".to_vec()));
         assert_eq!(bytes("f5", None, ctrl()), Some(b"\x1b[15;5~".to_vec()));
+    }
+
+    #[test]
+    fn application_cursor_keys() {
+        assert_eq!(
+            key_to_bytes("up", None, none(), true),
+            Some(b"\x1bOA".to_vec())
+        );
+        assert_eq!(
+            key_to_bytes("home", None, none(), true),
+            Some(b"\x1bOH".to_vec())
+        );
+        // With modifiers, the CSI form is used either way.
+        assert_eq!(
+            key_to_bytes("up", None, ctrl(), true),
+            Some(b"\x1b[1;5A".to_vec())
+        );
     }
 
     #[test]

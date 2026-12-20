@@ -1,18 +1,30 @@
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use hideterm_core::Terminal;
+use hideterm_core::{Modes, Terminal, TerminalEvent};
 
 use crate::pty::{Pty, PtySize, PtyWriter};
 
 /// What a [`Pane`] reports to whoever displays it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PaneEvent {
     /// The screen changed and should be redrawn.
     Changed,
+    /// The program set a new title.
+    TitleChanged(String),
+    /// The program wants this text on the clipboard.
+    ClipboardStore(String),
+    /// The program rang the bell.
+    Bell,
     /// The process exited; the pane will not change any more.
     Exited,
 }
+
+/// How long a program may hold off redraws with synchronized output before
+/// the screen is shown anyway, so a program that forgets to end its frame
+/// cannot freeze the display.
+const SYNC_OUTPUT_TIMEOUT: Duration = Duration::from_millis(150);
 
 /// A terminal session: a process in a PTY and the screen it draws.
 ///
@@ -46,15 +58,38 @@ impl Pane {
             let terminal = terminal.clone();
             let writer = writer.clone();
             let on_event = on_event.clone();
+            let mut sync_started: Option<Instant> = None;
             move |bytes| {
-                let responses = {
+                let (responses, events, syncing, title) = {
                     let mut terminal = lock(&terminal);
                     terminal.advance(bytes);
-                    terminal.take_responses()
+                    (
+                        terminal.take_responses(),
+                        terminal.take_events(),
+                        terminal.modes().contains(Modes::SYNC_OUTPUT),
+                        terminal.title().to_owned(),
+                    )
                 };
                 if !responses.is_empty() {
                     let _ = writer.write(&responses);
                 }
+                for event in events {
+                    on_event(match event {
+                        TerminalEvent::TitleChanged => PaneEvent::TitleChanged(title.clone()),
+                        TerminalEvent::ClipboardStore(text) => PaneEvent::ClipboardStore(text),
+                        TerminalEvent::Bell => PaneEvent::Bell,
+                        TerminalEvent::PaletteChanged => PaneEvent::Changed,
+                    });
+                }
+                // While the program draws a synchronized frame, wait for its
+                // end before redrawing, unless it takes too long.
+                if syncing {
+                    let started = *sync_started.get_or_insert_with(Instant::now);
+                    if started.elapsed() < SYNC_OUTPUT_TIMEOUT {
+                        return;
+                    }
+                }
+                sync_started = None;
                 on_event(PaneEvent::Changed);
             }
         })?;
@@ -86,8 +121,8 @@ impl Pane {
         self.pty.resize(size)
     }
 
-    /// Locks the screen for reading. Hold the lock briefly: the reader thread
-    /// waits for it.
+    /// Locks the screen, to read it or to scroll the view. Hold the lock
+    /// briefly: the reader thread waits for it.
     pub fn terminal(&self) -> MutexGuard<'_, Terminal> {
         lock(&self.terminal)
     }

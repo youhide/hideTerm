@@ -17,6 +17,17 @@ fn echo(text: &str) -> Vec<&str> {
     vec!["cmd.exe", "/C", "echo", text]
 }
 
+/// A command that sets the title to `hideterm-title` with OSC 2.
+#[cfg(unix)]
+const SET_TITLE: &[&str] = &["printf", "\\033]2;hideterm-title\\007"];
+#[cfg(windows)]
+const SET_TITLE: &[&str] = &[
+    "powershell.exe",
+    "-NoProfile",
+    "-Command",
+    "Write-Host -NoNewline \"`e]2;hideterm-title`a\"",
+];
+
 /// Waits until `pane`'s screen contains `text`, or fails with what it shows.
 fn wait_for_text(pane: &Pane, events: &mpsc::Receiver<PaneEvent>, text: &str) {
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -65,6 +76,24 @@ fn reports_exit() {
         }
     }
     panic!("the pane never reported that the process exited");
+}
+
+#[test]
+fn reports_title_changes() {
+    let (tx, rx) = mpsc::channel();
+    let _pane = Pane::spawn(Some(SET_TITLE), SIZE, move |event| {
+        let _ = tx.send(event);
+    })
+    .expect("spawn printf in a pane");
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if let Ok(PaneEvent::TitleChanged(title)) = rx.recv_timeout(Duration::from_millis(100)) {
+            assert_eq!(title, "hideterm-title");
+            return;
+        }
+    }
+    panic!("the pane never reported the title");
 }
 
 #[cfg(unix)]

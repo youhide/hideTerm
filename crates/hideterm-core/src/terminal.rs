@@ -1,6 +1,9 @@
-use vte::{Params, Parser, Perform};
+use vte::Parser;
 
-use crate::grid::{Cell, Grid};
+use crate::grid::{Grid, Row};
+use crate::modes::{CursorShape, Modes, MouseEncoding, MouseMode};
+use crate::palette::Palette;
+use crate::state::State;
 
 /// Where the next printed character goes. `x` is the column, `y` the line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -9,17 +12,26 @@ pub struct Cursor {
     pub y: usize,
 }
 
+/// Something the program asked for that the front end must act on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TerminalEvent {
+    /// The window title changed; read it with [`Terminal::title`].
+    TitleChanged,
+    /// The program rang the bell.
+    Bell,
+    /// The program wants this text on the clipboard (OSC 52).
+    ClipboardStore(String),
+    /// The program changed the palette; redraw everything.
+    PaletteChanged,
+}
+
 /// A terminal screen driven by the bytes a program writes to it.
 ///
-/// Today it understands printable text, the basic control characters
-/// (CR, LF, BS, HT), cursor movement, erasing, and the status queries programs
-/// send on startup: enough for a shell prompt and line editing. Other escape
-/// sequences are parsed and skipped; colors, scroll regions, the alternate
-/// screen and the rest come in milestone M2 (see `docs/ROADMAP.md`).
-///
-/// Some sequences are questions (e.g. "where is the cursor?"). The answers
-/// accumulate until [`Terminal::take_responses`] collects them; the caller
-/// must write them back to the program.
+/// Feed program output to [`Terminal::advance`], then:
+/// - collect answers to the program's queries with [`Terminal::take_responses`]
+///   and write them back to it;
+/// - handle requests such as title changes from [`Terminal::take_events`];
+/// - draw [`Terminal::visible_row`] for each line of the screen.
 pub struct Terminal {
     parser: Parser,
     state: State,
@@ -29,12 +41,7 @@ impl Terminal {
     pub fn new(cols: usize, rows: usize) -> Self {
         Self {
             parser: Parser::new(),
-            state: State {
-                grid: Grid::new(cols, rows),
-                cursor: Cursor::default(),
-                wrap_pending: false,
-                responses: Vec::new(),
-            },
+            state: State::new(cols, rows),
         }
     }
 
@@ -43,214 +50,137 @@ impl Terminal {
         self.parser.advance(&mut self.state, bytes);
     }
 
+    /// Takes the answers to queries the program sent, to be written back to it.
+    pub fn take_responses(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.state.responses)
+    }
+
+    /// Takes the requests the program made since the last call.
+    pub fn take_events(&mut self) -> Vec<TerminalEvent> {
+        std::mem::take(&mut self.state.events)
+    }
+
+    pub fn resize(&mut self, cols: usize, rows: usize) {
+        self.state.resize(cols, rows);
+    }
+
+    /// The active screen: the primary one or, for full-screen programs, the
+    /// alternate one.
     pub fn grid(&self) -> &Grid {
-        &self.state.grid
+        self.state.grid()
+    }
+
+    pub fn cols(&self) -> usize {
+        self.grid().cols()
+    }
+
+    pub fn rows(&self) -> usize {
+        self.grid().rows()
     }
 
     pub fn cursor(&self) -> Cursor {
         self.state.cursor
     }
 
-    /// Takes the answers to queries the program sent, to be written back to it.
-    pub fn take_responses(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.state.responses)
+    /// Whether to draw the cursor: the program has not hidden it and the view
+    /// is not scrolled back.
+    pub fn cursor_visible(&self) -> bool {
+        self.state.modes.contains(Modes::CURSOR_VISIBLE) && self.state.display_offset == 0
     }
 
-    pub fn resize(&mut self, cols: usize, rows: usize) {
-        let state = &mut self.state;
-        state.grid.resize(cols, rows);
-        state.cursor.x = state.cursor.x.min(state.grid.cols() - 1);
-        state.cursor.y = state.cursor.y.min(state.grid.rows() - 1);
-        state.wrap_pending = false;
+    pub fn cursor_shape(&self) -> CursorShape {
+        self.state.cursor_shape
     }
 
-    /// Every line of the screen as text, without trailing blanks.
+    pub fn modes(&self) -> Modes {
+        self.state.modes
+    }
+
+    pub fn mouse_mode(&self) -> MouseMode {
+        self.state.mouse_mode
+    }
+
+    pub fn mouse_encoding(&self) -> MouseEncoding {
+        self.state.mouse_encoding
+    }
+
+    pub fn is_alternate_screen(&self) -> bool {
+        self.state.alt_active
+    }
+
+    /// The window title the program set, or `""`.
+    pub fn title(&self) -> &str {
+        &self.state.title
+    }
+
+    pub fn palette(&self) -> &Palette {
+        &self.state.palette
+    }
+
+    pub fn set_palette(&mut self, palette: Palette) {
+        self.state.palette = palette;
+    }
+
+    // ----- Viewing the scrollback -----
+
+    /// How many lines the view is scrolled back. `0` shows the live screen.
+    pub fn display_offset(&self) -> usize {
+        self.state.display_offset
+    }
+
+    /// Scrolls the view by `lines`: positive goes back into the scrollback,
+    /// negative toward the live screen.
+    pub fn scroll_display(&mut self, lines: isize) {
+        let max = self.grid().scrollback_len();
+        let offset = self.state.display_offset.saturating_add_signed(lines);
+        self.state.display_offset = offset.min(max);
+    }
+
+    pub fn scroll_to_bottom(&mut self) {
+        self.state.display_offset = 0;
+    }
+
+    /// Line `y` of the view, taking the scrollback offset into account.
+    pub fn visible_row(&self, y: usize) -> &Row {
+        let grid = self.grid();
+        let offset = self.state.display_offset;
+        if y < offset {
+            grid.scrollback_row(offset - 1 - y)
+        } else {
+            grid.row(y - offset)
+        }
+    }
+
+    /// Every line of the active screen as text, without trailing blanks.
     pub fn screen_lines(&self) -> Vec<String> {
         let grid = self.grid();
         (0..grid.rows()).map(|y| grid.row_text(y)).collect()
     }
-}
 
-/// Everything the parser changes. Kept apart from [`Parser`] so that the
-/// parser can borrow it mutably while it runs.
-struct State {
-    grid: Grid,
-    cursor: Cursor,
-    /// Set after printing in the last column: like xterm, the cursor stays
-    /// there and the line wraps only when the next character arrives.
-    wrap_pending: bool,
-    /// Answers to queries, waiting for [`Terminal::take_responses`].
-    responses: Vec<u8>,
-}
-
-impl State {
-    fn carriage_return(&mut self) {
-        self.cursor.x = 0;
-        self.wrap_pending = false;
-    }
-
-    fn move_to(&mut self, x: usize, y: usize) {
-        self.cursor.x = x.min(self.grid.cols() - 1);
-        self.cursor.y = y.min(self.grid.rows() - 1);
-        self.wrap_pending = false;
-    }
-
-    /// Blanks cells `from..to` of line `y`.
-    fn erase_cells(&mut self, y: usize, from: usize, to: usize) {
-        for x in from..to.min(self.grid.cols()) {
-            *self.grid.cell_mut(x, y) = Cell::default();
-        }
-    }
-
-    fn erase_lines(&mut self, from: usize, to: usize) {
-        for y in from..to.min(self.grid.rows()) {
-            self.erase_cells(y, 0, self.grid.cols());
-        }
-    }
-
-    fn line_feed(&mut self) {
-        if self.cursor.y + 1 == self.grid.rows() {
-            self.grid.scroll_up(1);
-        } else {
-            self.cursor.y += 1;
-        }
-        self.wrap_pending = false;
-    }
-}
-
-const TAB_WIDTH: usize = 8;
-
-impl Perform for State {
-    // TODO(M2): give wide characters (CJK, emoji) two cells.
-    fn print(&mut self, c: char) {
-        if self.wrap_pending {
-            self.carriage_return();
-            self.line_feed();
-        }
-        let Cursor { x, y } = self.cursor;
-        self.grid.cell_mut(x, y).c = c;
-        if x + 1 == self.grid.cols() {
-            self.wrap_pending = true;
-        } else {
-            self.cursor.x += 1;
-        }
-    }
-
-    fn execute(&mut self, byte: u8) {
-        match byte {
-            // BS
-            0x08 => {
-                self.cursor.x = self.cursor.x.saturating_sub(1);
-                self.wrap_pending = false;
-            }
-            // HT
-            0x09 => {
-                let next_stop = (self.cursor.x / TAB_WIDTH + 1) * TAB_WIDTH;
-                self.cursor.x = next_stop.min(self.grid.cols() - 1);
-            }
-            // LF, VT, FF
-            0x0a..=0x0c => self.line_feed(),
-            // CR
-            0x0d => self.carriage_return(),
-            _ => {}
-        }
-    }
-
-    // TODO(M2): SGR, scroll regions, insert/delete lines, modes.
-    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
-        let mut values = params.iter().map(|p| p.first().copied().unwrap_or(0));
-        let first = values.next();
-        let second = values.next();
-        // Counts and 1-based positions treat a missing or zero value as 1.
-        let count = usize::from(first.unwrap_or(0).max(1));
-        let Cursor { x, y } = self.cursor;
-        let (cols, rows) = (self.grid.cols(), self.grid.rows());
-
-        match (action, intermediates) {
-            // CUU, CUD, CUF, CUB: move the cursor.
-            ('A', []) => self.move_to(x, y.saturating_sub(count)),
-            ('B', []) => self.move_to(x, y + count),
-            ('C', []) => self.move_to(x + count, y),
-            ('D', []) => self.move_to(x.saturating_sub(count), y),
-            // CNL, CPL: move to the start of a following or preceding line.
-            ('E', []) => self.move_to(0, y + count),
-            ('F', []) => self.move_to(0, y.saturating_sub(count)),
-            // CHA: move to a column. VPA: move to a line.
-            ('G' | '`', []) => self.move_to(count - 1, y),
-            ('d', []) => self.move_to(x, count - 1),
-            // CUP: move to line;column.
-            ('H' | 'f', []) => {
-                let column = usize::from(second.unwrap_or(0).max(1));
-                self.move_to(column - 1, count - 1);
-            }
-            // ED: erase in display.
-            ('J', []) => match first.unwrap_or(0) {
-                0 => {
-                    self.erase_cells(y, x, cols);
-                    self.erase_lines(y + 1, rows);
-                }
-                1 => {
-                    self.erase_lines(0, y);
-                    self.erase_cells(y, 0, x + 1);
-                }
-                // TODO(M2): 3 also clears the scrollback.
-                2 | 3 => self.erase_lines(0, rows),
-                _ => {}
-            },
-            // EL: erase in line.
-            ('K', []) => match first.unwrap_or(0) {
-                0 => self.erase_cells(y, x, cols),
-                1 => self.erase_cells(y, 0, x + 1),
-                2 => self.erase_cells(y, 0, cols),
-                _ => {}
-            },
-            // ECH: erase characters, without moving the rest of the line.
-            ('X', []) => self.erase_cells(y, x, x + count),
-            // DCH: delete characters, pulling the rest of the line left.
-            ('P', []) => {
-                let count = count.min(cols - x);
-                for column in x..cols - count {
-                    *self.grid.cell_mut(column, y) = self.grid.row(y)[column + count];
-                }
-                self.erase_cells(y, cols - count, cols);
-            }
-            // ICH: insert blank characters, pushing the rest of the line right.
-            ('@', []) => {
-                let count = count.min(cols - x);
-                for column in (x + count..cols).rev() {
-                    *self.grid.cell_mut(column, y) = self.grid.row(y)[column - count];
-                }
-                self.erase_cells(y, x, x + count);
-            }
-            // DSR: device status report. Windows' ConPTY, among others, asks
-            // for the cursor position on startup.
-            ('n', []) => match first {
-                Some(5) => self.responses.extend_from_slice(b"\x1b[0n"),
-                Some(6) => {
-                    let report = format!("\x1b[{};{}R", y + 1, x + 1);
-                    self.responses.extend_from_slice(report.as_bytes());
-                }
-                _ => {}
-            },
-            // DA1: primary device attributes. Answer like a VT220 with ANSI
-            // color, as xterm does.
-            ('c', []) if matches!(first, None | Some(0)) => {
-                self.responses.extend_from_slice(b"\x1b[?62;22c");
-            }
-            _ => {}
-        }
+    /// Every line of the view as text, without trailing blanks.
+    pub fn visible_lines(&self) -> Vec<String> {
+        (0..self.rows())
+            .map(|y| self.visible_row(y).text())
+            .collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cell::{Color, Flags, Width};
 
     fn run(cols: usize, rows: usize, input: &str) -> Terminal {
         let mut term = Terminal::new(cols, rows);
         term.advance(input.as_bytes());
         term
     }
+
+    fn style_at(term: &Terminal, x: usize, y: usize) -> crate::Style {
+        term.grid().row(y)[x].style
+    }
+
+    // ----- Text and control characters -----
 
     #[test]
     fn prints_text_and_moves_cursor() {
@@ -271,24 +201,29 @@ mod tests {
         assert_eq!(term.cursor(), Cursor { x: 2, y: 0 });
         term.advance(b"d");
         assert_eq!(term.screen_lines(), ["abc", "d"]);
+        assert!(term.grid().row(0).is_wrapped());
     }
 
     #[test]
-    fn scrolls_when_line_feed_hits_bottom() {
+    fn autowrap_off_overwrites_last_column() {
+        let term = run(3, 2, "\x1b[?7labcd");
+        assert_eq!(term.screen_lines(), ["abd", ""]);
+    }
+
+    #[test]
+    fn scrolls_into_scrollback() {
         let term = run(5, 2, "one\r\ntwo\r\nthree");
         assert_eq!(term.screen_lines(), ["two", "three"]);
+        assert_eq!(term.grid().scrollback_len(), 1);
+        assert_eq!(term.grid().scrollback_row(0).text(), "one");
     }
 
     #[test]
-    fn backspace_and_tab() {
+    fn backspace_and_tabs() {
         let term = run(20, 1, "abc\x08X\tY");
         assert_eq!(term.screen_lines(), ["abX     Y"]);
-    }
-
-    #[test]
-    fn escape_sequences_are_not_printed() {
-        let term = run(10, 1, "\x1b[1;31mred\x1b[0m");
-        assert_eq!(term.screen_lines(), ["red"]);
+        let term = run(20, 1, "\x1b[3g\x1b[4G\x1bH\r\tZ");
+        assert_eq!(term.screen_lines(), ["   Z"]);
     }
 
     #[test]
@@ -301,17 +236,12 @@ mod tests {
     }
 
     #[test]
-    fn answers_cursor_position_report() {
-        let mut term = run(10, 5, "\r\nab\x1b[6n");
-        assert_eq!(term.take_responses(), b"\x1b[2;3R");
-        assert!(term.take_responses().is_empty());
+    fn line_drawing_charset() {
+        let term = run(10, 1, "\x1b(0lqk\x1b(Bq");
+        assert_eq!(term.screen_lines(), ["┌─┐q"]);
     }
 
-    #[test]
-    fn answers_status_and_device_attributes() {
-        let mut term = run(10, 1, "\x1b[5n\x1b[c");
-        assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;22c");
-    }
+    // ----- Cursor movement and erasing -----
 
     #[test]
     fn cursor_movement() {
@@ -348,6 +278,12 @@ mod tests {
     }
 
     #[test]
+    fn erase_keeps_background_color() {
+        let term = run(4, 1, "\x1b[44m\x1b[2K");
+        assert_eq!(style_at(&term, 3, 0).bg, Color::Indexed(4));
+    }
+
+    #[test]
     fn delete_insert_and_erase_characters() {
         let term = run(10, 1, "abcdef\x1b[2G\x1b[2P");
         assert_eq!(term.screen_lines(), ["adef"]);
@@ -358,16 +294,285 @@ mod tests {
     }
 
     #[test]
+    fn insert_mode() {
+        let term = run(10, 1, "abc\x1b[2G\x1b[4hX");
+        assert_eq!(term.screen_lines(), ["aXbc"]);
+    }
+
+    #[test]
+    fn repeat_last_character() {
+        let term = run(10, 1, "a\x1b[3b");
+        assert_eq!(term.screen_lines(), ["aaaa"]);
+    }
+
+    #[test]
     fn shell_line_editing() {
         // What bash sends to delete the last character typed: BS, then erase.
         let term = run(20, 1, "$ lss\x08\x1b[K");
         assert_eq!(term.screen_lines(), ["$ ls"]);
     }
 
+    // ----- Scroll regions and line editing -----
+
+    #[test]
+    fn scroll_region_limits_scrolling() {
+        let term = run(3, 4, "a\r\nb\r\nc\r\nd\x1b[2;3r\x1b[3;1H\nX");
+        assert_eq!(term.screen_lines(), ["a", "c", "X", "d"]);
+        assert_eq!(term.grid().scrollback_len(), 0);
+    }
+
+    #[test]
+    fn reverse_index_scrolls_down_at_top() {
+        let term = run(3, 3, "a\r\nb\r\nc\x1b[H\x1bM");
+        assert_eq!(term.screen_lines(), ["", "a", "b"]);
+    }
+
+    #[test]
+    fn insert_and_delete_lines() {
+        let term = run(3, 4, "a\r\nb\r\nc\r\nd\x1b[2;1H\x1b[L");
+        assert_eq!(term.screen_lines(), ["a", "", "b", "c"]);
+        let term = run(3, 4, "a\r\nb\r\nc\r\nd\x1b[2;1H\x1b[2M");
+        assert_eq!(term.screen_lines(), ["a", "d", "", ""]);
+    }
+
+    #[test]
+    fn scroll_up_and_down_sequences() {
+        let term = run(3, 3, "a\r\nb\r\nc\x1b[S");
+        assert_eq!(term.screen_lines(), ["b", "c", ""]);
+        let term = run(3, 3, "a\r\nb\r\nc\x1b[T");
+        assert_eq!(term.screen_lines(), ["", "a", "b"]);
+    }
+
+    #[test]
+    fn origin_mode_positions_relative_to_region() {
+        let term = run(5, 5, "\x1b[2;4r\x1b[?6h\x1b[1;1HX\x1b[9;1HY");
+        assert_eq!(term.screen_lines(), ["", "X", "", "Y", ""]);
+    }
+
+    #[test]
+    fn save_and_restore_cursor() {
+        let term = run(10, 3, "\x1b[2;3H\x1b[31m\x1b7\x1b[H\x1b[0m\x1b8X");
+        assert_eq!(term.screen_lines(), ["", "  X", ""]);
+        assert_eq!(style_at(&term, 2, 1).fg, Color::Indexed(1));
+    }
+
+    // ----- Colors and attributes -----
+
+    #[test]
+    fn basic_colors_and_attributes() {
+        let term = run(10, 1, "\x1b[1;3;31;42mA\x1b[0mB");
+        let a = style_at(&term, 0, 0);
+        assert_eq!(a.fg, Color::Indexed(1));
+        assert_eq!(a.bg, Color::Indexed(2));
+        assert!(a.flags.contains(Flags::BOLD | Flags::ITALIC));
+        assert_eq!(style_at(&term, 1, 0), crate::Style::default());
+    }
+
+    #[test]
+    fn bright_256_and_truecolor() {
+        let term = run(
+            10,
+            1,
+            "\x1b[91mA\x1b[38;5;208mB\x1b[48;2;1;2;3mC\x1b[38:2::4:5:6mD\x1b[38:5:99mE",
+        );
+        assert_eq!(style_at(&term, 0, 0).fg, Color::Indexed(9));
+        assert_eq!(style_at(&term, 1, 0).fg, Color::Indexed(208));
+        assert_eq!(style_at(&term, 2, 0).bg, Color::Rgb(1, 2, 3));
+        assert_eq!(style_at(&term, 3, 0).fg, Color::Rgb(4, 5, 6));
+        assert_eq!(style_at(&term, 4, 0).fg, Color::Indexed(99));
+    }
+
+    #[test]
+    fn underline_styles_and_color() {
+        let term = run(10, 1, "\x1b[4:3;58:2::255:0:0mA\x1b[24mB\x1b[21mC");
+        let a = style_at(&term, 0, 0);
+        assert!(a.flags.contains(Flags::CURLY_UNDERLINE));
+        assert_eq!(a.underline_color, Color::Rgb(255, 0, 0));
+        assert!(
+            !style_at(&term, 1, 0)
+                .flags
+                .intersects(Flags::ALL_UNDERLINES)
+        );
+        assert!(
+            style_at(&term, 2, 0)
+                .flags
+                .contains(Flags::DOUBLE_UNDERLINE)
+        );
+    }
+
+    #[test]
+    fn attribute_resets() {
+        let term = run(10, 1, "\x1b[1;2;7;9m\x1b[22;27;29mA");
+        assert!(style_at(&term, 0, 0).flags.is_empty());
+    }
+
+    // ----- Alternate screen and scrollback -----
+
+    #[test]
+    fn alternate_screen_saves_and_restores() {
+        let mut term = run(5, 2, "main\x1b[?1049h");
+        assert!(term.is_alternate_screen());
+        assert_eq!(term.screen_lines(), ["", ""]);
+        term.advance(b"full\x1b[?1049l");
+        assert!(!term.is_alternate_screen());
+        assert_eq!(term.screen_lines(), ["main", ""]);
+        assert_eq!(term.cursor(), Cursor { x: 4, y: 0 });
+    }
+
+    #[test]
+    fn alternate_screen_has_no_scrollback() {
+        let term = run(3, 2, "\x1b[?1049ha\r\nb\r\nc");
+        assert_eq!(term.grid().scrollback_len(), 0);
+    }
+
+    #[test]
+    fn scrolling_the_view() {
+        let mut term = run(5, 2, "1\r\n2\r\n3\r\n4");
+        assert_eq!(term.visible_lines(), ["3", "4"]);
+        term.scroll_display(1);
+        assert_eq!(term.visible_lines(), ["2", "3"]);
+        assert!(!term.cursor_visible());
+        term.scroll_display(99);
+        assert_eq!(term.visible_lines(), ["1", "2"]);
+        // New output does not move a view that is scrolled back.
+        term.advance(b"\r\n5");
+        assert_eq!(term.visible_lines(), ["1", "2"]);
+        term.scroll_to_bottom();
+        assert_eq!(term.visible_lines(), ["4", "5"]);
+    }
+
+    #[test]
+    fn erase_scrollback() {
+        let term = run(5, 2, "1\r\n2\r\n3\x1b[3J");
+        assert_eq!(term.grid().scrollback_len(), 0);
+    }
+
+    // ----- Wide and combining characters -----
+
+    #[test]
+    fn wide_characters_take_two_cells() {
+        let term = run(10, 1, "a日b");
+        let row = term.grid().row(0);
+        assert_eq!(row[1].width, Width::Wide);
+        assert_eq!(row[2].width, Width::Spacer);
+        assert_eq!(row[3].c, 'b');
+        assert_eq!(term.cursor().x, 4);
+        assert_eq!(term.screen_lines(), ["a日b"]);
+    }
+
+    #[test]
+    fn wide_character_wraps_whole() {
+        let term = run(3, 2, "ab日");
+        assert_eq!(term.screen_lines(), ["ab", "日"]);
+    }
+
+    #[test]
+    fn overwriting_half_a_wide_character_clears_the_other_half() {
+        let term = run(4, 1, "日\x1b[2GX");
+        assert_eq!(term.screen_lines(), [" X"]);
+    }
+
+    #[test]
+    fn combining_marks_attach_to_previous_character() {
+        let term = run(5, 1, "e\u{301}x");
+        assert_eq!(term.grid().row(0)[0].zerowidth(), ['\u{301}']);
+        assert_eq!(term.screen_lines(), ["e\u{301}x"]);
+        assert_eq!(term.cursor().x, 2);
+    }
+
+    // ----- Modes -----
+
+    #[test]
+    fn private_modes() {
+        let term = run(
+            5,
+            1,
+            "\x1b[?1h\x1b[?2004h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[5 q",
+        );
+        assert!(
+            term.modes()
+                .contains(Modes::APP_CURSOR | Modes::BRACKETED_PASTE)
+        );
+        assert!(!term.cursor_visible());
+        assert_eq!(term.mouse_mode(), MouseMode::Drag);
+        assert_eq!(term.mouse_encoding(), MouseEncoding::Sgr);
+        assert_eq!(term.cursor_shape(), CursorShape::Bar);
+    }
+
+    #[test]
+    fn reports_mode_state() {
+        let mut term = run(5, 1, "\x1b[?2026h\x1b[?2026$p\x1b[?9999$p");
+        assert_eq!(term.take_responses(), b"\x1b[?2026;1$y\x1b[?9999;0$y");
+    }
+
+    // ----- Queries and OSC -----
+
+    #[test]
+    fn answers_cursor_position_report() {
+        let mut term = run(10, 5, "\r\nab\x1b[6n");
+        assert_eq!(term.take_responses(), b"\x1b[2;3R");
+        assert!(term.take_responses().is_empty());
+    }
+
+    #[test]
+    fn answers_status_and_device_attributes() {
+        let mut term = run(10, 1, "\x1b[5n\x1b[c");
+        assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;22c");
+    }
+
+    #[test]
+    fn sets_title() {
+        let mut term = run(10, 1, "\x1b]2;hello; world\x07");
+        assert_eq!(term.title(), "hello; world");
+        assert_eq!(term.take_events(), [TerminalEvent::TitleChanged]);
+    }
+
+    #[test]
+    fn answers_color_queries() {
+        let mut term = run(10, 1, "\x1b]11;?\x1b\\");
+        assert_eq!(term.take_responses(), b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\");
+        term.advance(b"\x1b]4;1;#010203\x07\x1b]4;1;?\x07");
+        assert_eq!(term.take_responses(), b"\x1b]4;1;rgb:0101/0202/0303\x07");
+    }
+
+    #[test]
+    fn clipboard_store() {
+        let mut term = run(10, 1, "\x1b]52;c;aGVsbG8=\x07\x1b]52;c;?\x07");
+        assert_eq!(
+            term.take_events(),
+            [TerminalEvent::ClipboardStore("hello".into())]
+        );
+        assert!(term.take_responses().is_empty());
+    }
+
+    #[test]
+    fn bell() {
+        let mut term = run(10, 1, "\x07");
+        assert_eq!(term.take_events(), [TerminalEvent::Bell]);
+    }
+
+    #[test]
+    fn full_reset() {
+        let term = run(10, 2, "\x1b[31mabc\x1b[?25l\x1bc");
+        assert_eq!(term.screen_lines(), ["", ""]);
+        assert!(term.cursor_visible());
+    }
+
+    // ----- Resizing -----
+
     #[test]
     fn resize_clamps_cursor() {
         let mut term = run(10, 5, "\n\n\n\n0123456789");
         term.resize(4, 2);
         assert_eq!(term.cursor(), Cursor { x: 3, y: 1 });
+    }
+
+    #[test]
+    fn shrinking_keeps_the_cursor_line_on_screen() {
+        let mut term = run(5, 4, "a\r\nb\r\nc\r\nd");
+        term.resize(5, 2);
+        assert_eq!(term.screen_lines(), ["c", "d"]);
+        term.resize(5, 4);
+        assert_eq!(term.screen_lines(), ["a", "b", "c", "d"]);
     }
 }

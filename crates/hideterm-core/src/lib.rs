@@ -1,12 +1,20 @@
 //! Terminal state for hideTerm.
 //!
 //! This crate turns the bytes a program writes to its terminal into a grid of
-//! cells. It does no I/O and knows nothing about windows or GPUs: feed it bytes
-//! with [`Terminal::advance`] and read the result back from [`Terminal::grid`].
-//! That keeps it fast to test and free to move between front ends.
+//! styled cells. It does no I/O and knows nothing about windows or GPUs: feed
+//! it bytes with [`Terminal::advance`] and read the result back from
+//! [`Terminal::visible_row`]. That keeps it fast to test and free to move
+//! between front ends.
 
+mod cell;
 mod grid;
+mod modes;
+mod palette;
+mod state;
 mod terminal;
 
-pub use grid::{Cell, Grid};
-pub use terminal::{Cursor, Terminal};
+pub use cell::{Cell, Color, Flags, Style, Width};
+pub use grid::{Grid, Row};
+pub use modes::{CursorShape, Modes, MouseEncoding, MouseMode};
+pub use palette::{Palette, Rgb};
+pub use terminal::{Cursor, Terminal, TerminalEvent};

@@ -33,15 +33,20 @@ The first real terminal, still rough.
 
 Enough to use `vim`, `htop`, `less` and `git` without surprises.
 
-- [ ] CSI sequences: insert and delete lines, scroll regions, save and restore the cursor.
-- [ ] Colors: 16, 256 and truecolor; bold, italic, underline, inverse.
-- [ ] Alternate screen, scrollback and mouse-wheel scrolling.
-- [ ] Wide characters (CJK, emoji) and grapheme clusters.
-- [ ] Modes: bracketed paste, application cursor keys, mouse reporting.
+- [x] CSI sequences: insert and delete lines, scroll regions, save and restore the cursor,
+      tab stops, repeat, soft and full reset.
+- [x] Colors: 16, 256 and truecolor; bold, dim, italic, underline, inverse, hidden, strikethrough.
+- [x] Alternate screen, scrollback and mouse-wheel scrolling.
+- [x] Wide characters (CJK, emoji) and combining marks.
+- [ ] Emoji sequences joined with ZWJ (👩‍💻) drawn as one character.
+- [x] DEC line-drawing characters (borders in `tmux`, `htop`, `dialog`).
+- [x] Modes: application cursor keys, cursor visibility and shape, autowrap, origin, insert.
+- [ ] Modes: bracketed paste and mouse reporting, used by the UI.
 - [ ] Mouse selection, copy and paste.
 - [ ] Reflow lines on resize.
 - [ ] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS.
-- [ ] Synchronized output (mode 2026), curly and colored underlines, OSC 52 (clipboard).
+- [x] Synchronized output (mode 2026), curly and colored underlines, OSC 52 (clipboard).
+- [x] Window title (OSC 0/2), palette queries and changes (OSC 4/10/11/12).
 - [ ] Run `vttest`; snapshots with `insta`; parser fuzzing.
 - [ ] First throughput and latency measurements, run in CI to catch regressions.
 
