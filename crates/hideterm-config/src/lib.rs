@@ -39,7 +39,7 @@ pub use edit::{ConfigFile, Setting};
 pub use settings::{
     BlurMaterial, CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, ImageFit,
     NotificationSettings, Settings, TerminalSettings, ThemeChoice, TriggerAction, TriggerSettings,
-    WindowSettings, default_font_family,
+    UpdateSettings, WindowSettings, default_font_family,
 };
 pub use theme::{Theme, builtin as builtin_theme, builtin_names as builtin_theme_names, parse_hex};
 pub use watch::{ConfigWatcher, watch};
@@ -78,6 +78,7 @@ pub struct Config {
     /// `"none"` to remove a default binding.
     pub keys: BTreeMap<String, String>,
     pub hotkey_window: HotkeyWindowSettings,
+    pub updates: UpdateSettings,
     themes: BTreeMap<String, Theme>,
 }
 
@@ -94,6 +95,8 @@ struct RawConfig {
     keys: BTreeMap<String, String>,
     #[serde(default)]
     hotkey_window: HotkeyWindowSettings,
+    #[serde(default)]
+    updates: UpdateSettings,
     #[serde(default)]
     themes: BTreeMap<String, Theme>,
     #[serde(default)]
@@ -148,6 +151,7 @@ impl Config {
             "profiles",
             "keys",
             "hotkey_window",
+            "updates",
             "themes",
         ] {
             base_table.remove(key);
@@ -168,6 +172,7 @@ impl Config {
             profiles,
             keys: raw.keys,
             hotkey_window: raw.hotkey_window,
+            updates: raw.updates,
             themes: raw.themes,
         };
         for (name, settings) in std::iter::once((DEFAULT_PROFILE, &config.base))

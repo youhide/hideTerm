@@ -327,6 +327,32 @@ lines under them. An image wider than the terminal is scaled down to fit,
 and images larger than 8192 pixels on a side are refused. Programs can ask
 for the size of a cell in pixels (`CSI 16 t`) to size their pictures.
 
+## Updates
+
+hideTerm looks for a new version on its
+[GitHub releases](https://github.com/youhide/hideTerm/releases) ten seconds
+after it starts and then once a day. When there is one, a notice in the corner
+of the window shows the version, a link to what changed, and **Install**.
+Install downloads the package for your system, puts the new version in place of
+the running one and offers to restart; your tabs keep running until you do.
+**×** hides the notice until the next version.
+
+```toml
+[updates]
+check = true   # false: never look on its own
+```
+
+**Check for Updates…** (`check_for_updates`, in the command palette, the macOS
+menu and the Updates page of the settings window) looks right away and always
+answers, even when you are up to date.
+
+hideTerm installs in place only where it can replace itself: the macOS `.app`,
+and the Windows and Linux binaries from the `.zip` and `.tar.gz` when their
+folder is writable. A copy installed by a package manager (the `.deb`, for
+example) shows **Download** instead and leaves the update to that package
+manager. Only GitHub is contacted, and only to read the latest release and to
+download it.
+
 ## Themes
 
 `theme` is one theme name, or one for light mode and one for dark mode:
@@ -442,6 +468,7 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Settings | `open_settings` | `cmd-,` | `ctrl-,` |
 | Open Settings File | `open_config` | — | — |
 | Reload Settings | `reload_config` | — | — |
+| Check for Updates | `check_for_updates` | — | — |
 | Quit hideTerm | `quit` | `cmd-q` | — |
 
 Panes are split with a 1-pixel divider you can drag. "Move Divider" moves the

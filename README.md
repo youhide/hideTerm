@@ -171,6 +171,7 @@ output), WASM plugins and optional AI.
 | ✅ | Quick select: label every URL, path and hash on screen and copy one with a keystroke | M5 |
 | ✅ | Kitty keyboard protocol: programs like Neovim and Helix tell every key apart, releases included | M5 |
 | ✅ | Command blocks: each command and its output as a unit, with its status, time, copy and rerun | M5 |
+| ✅ | Releases for macOS, Windows and Linux, and updates from inside the app | M6 |
 | 🗓️ | Persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |
 

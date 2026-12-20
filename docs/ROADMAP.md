@@ -124,6 +124,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
   `.zip`, a Linux `.deb` and `.tar.gz`, with checksums.
 - [ ] Signing and notarization (Apple Developer ID, Windows code signing), an
   `.msi` and an AppImage.
-- [ ] Auto-update.
+- [x] Auto-update: check the GitHub releases, download and replace in place,
+  offer to restart.
 - [ ] Performance: profile and optimize based on the M2 measurements.
 - [ ] Website and user documentation.

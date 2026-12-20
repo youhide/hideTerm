@@ -95,10 +95,11 @@ enum Section {
     Notifications,
     Keys,
     Hotkey,
+    Updates,
 }
 
 impl Section {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Appearance,
         Self::Text,
         Self::Window,
@@ -107,6 +108,7 @@ impl Section {
         Self::Notifications,
         Self::Keys,
         Self::Hotkey,
+        Self::Updates,
     ];
 
     fn title(self) -> &'static str {
@@ -119,6 +121,7 @@ impl Section {
             Self::Notifications => "Notifications",
             Self::Keys => "Keys",
             Self::Hotkey => "Hotkey Window",
+            Self::Updates => "Updates",
         }
     }
 
@@ -132,6 +135,7 @@ impl Section {
             Self::Notifications => "◉",
             Self::Keys => "⌘",
             Self::Hotkey => "⇣",
+            Self::Updates => "↻",
         }
     }
 
@@ -147,12 +151,13 @@ impl Section {
             }
             Self::Keys => "Click a shortcut, then press the keys you want for it.",
             Self::Hotkey => "A terminal that drops down from the top of the screen, from any app.",
+            Self::Updates => "New versions of hideTerm, from its GitHub releases.",
         }
     }
 
     /// Whether the section's settings belong to a profile.
     fn per_profile(self) -> bool {
-        !matches!(self, Self::Keys | Self::Hotkey)
+        !matches!(self, Self::Keys | Self::Hotkey | Self::Updates)
     }
 }
 
@@ -632,6 +637,63 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         self.change(window, cx, |file, _| file.remove(DEFAULT_PROFILE, key));
+    }
+
+    fn render_updates(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let colors = self.colors;
+        let check = cx.global::<AppState>().config.updates.check;
+        let defaults = hideterm_config::UpdateSettings::default();
+        vec![
+            row(
+                "Version",
+                Some("The one running now."),
+                div()
+                    .text_sm()
+                    .child(format!("hideTerm {}", crate::update::current_version()))
+                    .into_any_element(),
+                None::<fn(&ClickEvent, &mut Window, &mut App)>,
+                colors,
+            ),
+            row(
+                "Check for updates",
+                Some(
+                    "Look for a new version at start and once a day; when there is one, a notice offers to install it.",
+                ),
+                toggle(
+                    "updates-check",
+                    check,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set_app(&["updates", "check"], Setting::Bool(*on), window, cx);
+                    }),
+                )
+                .into_any_element(),
+                (check != defaults.check).then(|| {
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.reset_app(&["updates", "check"], window, cx);
+                    })
+                }),
+                colors,
+            ),
+            row(
+                "Look now",
+                Some("The answer shows in the terminal windows."),
+                button("updates-check-now", "Check for Updates", colors)
+                    .on_click(|_, _, cx| crate::update::check_now(cx))
+                    .into_any_element(),
+                None::<fn(&ClickEvent, &mut Window, &mut App)>,
+                colors,
+            ),
+            row(
+                "Release notes",
+                Some("Every version and what changed in it."),
+                button("updates-releases", "Open Releases", colors)
+                    .on_click(|_, _, cx| cx.open_url(crate::update::RELEASES_PAGE))
+                    .into_any_element(),
+                None::<fn(&ClickEvent, &mut Window, &mut App)>,
+                colors,
+            ),
+        ]
     }
 
     fn render_hotkey(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -2569,6 +2631,7 @@ impl Render for SettingsWindow {
             Section::Notifications => self.render_notifications(&settings, &base, cx),
             Section::Keys => self.render_keys(cx),
             Section::Hotkey => self.render_hotkey(cx),
+            Section::Updates => self.render_updates(cx),
         };
 
         div()

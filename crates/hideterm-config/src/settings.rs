@@ -131,6 +131,20 @@ impl Default for HotkeyWindowSettings {
     }
 }
 
+/// Updates from hideTerm's GitHub releases.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdateSettings {
+    /// Look for a new release at start and once a day.
+    pub check: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self { check: true }
+    }
+}
+
 /// A theme by name, or one for light mode and one for dark mode, following
 /// the system.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

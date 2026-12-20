@@ -1142,12 +1142,175 @@ impl Workspace {
     }
 }
 
+impl Workspace {
+    /// News of an update, in the bottom right corner.
+    fn render_update_notice(
+        &self,
+        chrome: Chrome,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        use crate::update::{self, UpdateState, Updater};
+        let updater = cx.global::<Updater>();
+        if let UpdateState::Available(release) | UpdateState::Installed(release) = &updater.state
+            && updater.dismissed.as_ref() == Some(&release.version)
+        {
+            return None;
+        }
+        let button = |id: &'static str, label: &'static str, primary: bool| {
+            div()
+                .id(id)
+                .px_2()
+                .py_0p5()
+                .rounded_sm()
+                .cursor_pointer()
+                .when(primary, |button| {
+                    button
+                        .bg(chrome.accent)
+                        .text_color(chrome.background.opacity(1.))
+                })
+                .when(!primary, |button| {
+                    button.hover(|style| style.bg(chrome.hover))
+                })
+                .child(label)
+        };
+        let dismiss = |id: &'static str| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded_sm()
+                .text_color(chrome.muted_text)
+                .cursor_pointer()
+                .hover(|button| button.bg(chrome.hover).text_color(chrome.text))
+                .child("×")
+        };
+        let set_idle = |cx: &mut App| {
+            cx.update_global::<Updater, _>(|updater, _| updater.state = UpdateState::Idle);
+            cx.refresh_windows();
+        };
+        let open_page =
+            |page: String| move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.open_url(&page);
+
+        let (message, actions): (String, Vec<gpui::AnyElement>) = match updater.state.clone() {
+            UpdateState::Idle => return None,
+            UpdateState::Checking => ("Looking for a new version…".into(), Vec::new()),
+            UpdateState::UpToDate => (
+                format!(
+                    "hideTerm {} is the latest version.",
+                    update::current_version()
+                ),
+                vec![
+                    dismiss("update-dismiss")
+                        .on_click(move |_, _, cx| set_idle(cx))
+                        .into_any_element(),
+                ],
+            ),
+            UpdateState::Available(release) => {
+                let version = release.version.clone();
+                let page = release.page.clone();
+                let title = format!("hideTerm {} is out.", release.version);
+                let mut actions = vec![
+                    button("update-notes", "What's New", false)
+                        .on_click(open_page(release.page.clone()))
+                        .into_any_element(),
+                ];
+                if release.package.is_some() && update::can_install_in_place() {
+                    actions.push(
+                        button("update-install", "Install", true)
+                            .on_click(move |_, _, cx| update::install(release.clone(), cx))
+                            .into_any_element(),
+                    );
+                } else {
+                    actions.push(
+                        button("update-download", "Download", true)
+                            .on_click(open_page(page))
+                            .into_any_element(),
+                    );
+                }
+                actions.push(
+                    dismiss("update-dismiss")
+                        .on_click(move |_, _, cx| {
+                            cx.update_global::<Updater, _>(|updater, _| {
+                                updater.dismissed = Some(version.clone());
+                            });
+                            cx.refresh_windows();
+                        })
+                        .into_any_element(),
+                );
+                (title, actions)
+            }
+            UpdateState::Installing(release) => (
+                format!("Installing hideTerm {}…", release.version),
+                Vec::new(),
+            ),
+            UpdateState::Installed(release) => {
+                let version = release.version.clone();
+                (
+                    format!(
+                        "hideTerm {} is installed. Restart to use it; open tabs will close.",
+                        release.version
+                    ),
+                    vec![
+                        button("update-later", "Later", false)
+                            .on_click(move |_, _, cx| {
+                                cx.update_global::<Updater, _>(|updater, _| {
+                                    updater.dismissed = Some(version.clone());
+                                });
+                                cx.refresh_windows();
+                            })
+                            .into_any_element(),
+                        button("update-restart", "Restart Now", true)
+                            .on_click(|_, _, cx| update::restart(cx))
+                            .into_any_element(),
+                    ],
+                )
+            }
+            UpdateState::Failed(release, error) => (
+                if release.version == update::current_version() {
+                    format!("Could not look for updates: {error}")
+                } else {
+                    format!("Could not install hideTerm {}: {error}", release.version)
+                },
+                vec![
+                    button("update-download", "Download", false)
+                        .on_click(open_page(release.page.clone()))
+                        .into_any_element(),
+                    dismiss("update-dismiss")
+                        .on_click(move |_, _, cx| set_idle(cx))
+                        .into_any_element(),
+                ],
+            ),
+        };
+        Some(
+            div()
+                .absolute()
+                .bottom_3()
+                .right_3()
+                .max_w(px(460.))
+                .flex()
+                .items_center()
+                .gap_2()
+                .p_2()
+                .pl_3()
+                .rounded_md()
+                .border_1()
+                .border_color(chrome.divider)
+                .bg(chrome.bar)
+                .text_color(chrome.text)
+                .text_sm()
+                .shadow_lg()
+                .child(div().flex_1().min_w_0().child(message))
+                .children(actions),
+        )
+    }
+}
+
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let chrome = self.chrome(cx);
         let tab_bar = (self.tab_bar_height() > 0.).then(|| self.render_tab_bar(chrome, window, cx));
         let panes = self.render_panes(chrome, window, cx);
         let notice = self.render_notice(chrome, cx);
+        let update_notice = self.render_update_notice(chrome, cx);
         let palette = self.palette.as_ref().map(|(palette, _)| palette.clone());
 
         div()
@@ -1231,6 +1394,7 @@ impl Render for Workspace {
             .children(tab_bar)
             .child(panes)
             .children(notice)
+            .children(update_notice)
             .children(palette)
     }
 }

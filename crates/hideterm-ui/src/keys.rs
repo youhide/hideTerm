@@ -16,6 +16,7 @@ actions!(
         OpenSettings,
         OpenConfig,
         ReloadConfig,
+        CheckForUpdates,
         IncreaseFontSize,
         DecreaseFontSize,
         ResetFontSize,
@@ -252,6 +253,12 @@ pub const COMMANDS: &[Command] = &[
     command!("open_settings", "Settings", App, OpenSettings),
     command!("open_config", "Open Settings File", App, OpenConfig),
     command!("reload_config", "Reload Settings", App, ReloadConfig),
+    command!(
+        "check_for_updates",
+        "Check for Updates",
+        App,
+        CheckForUpdates
+    ),
     command!("quit", "Quit hideTerm", App, Quit),
 ];
 

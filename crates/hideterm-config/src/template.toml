@@ -137,6 +137,12 @@
 ## Hide it when you click another window.
 # hide_on_focus_loss = true
 
+## New versions of hideTerm, from its GitHub releases.
+[updates]
+## Look for one at start and once a day; when there is one, a notice offers
+## to install it.
+# check = true
+
 ## Your own themes. Missing colors are worked out from the others.
 # [themes."My Theme"]
 # foreground = "#c0caf5"

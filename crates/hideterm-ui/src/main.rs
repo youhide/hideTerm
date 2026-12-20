@@ -18,6 +18,7 @@ mod settings_window;
 mod terminal_view;
 mod text_field;
 mod triggers;
+mod update;
 mod workspace;
 
 use futures::StreamExt;
@@ -49,8 +50,10 @@ fn main() {
         watch_config(cx);
         hotkey::init(cx);
         apply_hotkey(cx);
+        update::init(cx);
 
         cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &CheckForUpdates, cx| update::check_now(cx));
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
         cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
         cx.on_action(|_: &OpenConfig, cx| open_config(cx));
@@ -64,6 +67,7 @@ fn main() {
             Menu::new("hideTerm").items([
                 MenuItem::action("Settings…", OpenSettings),
                 MenuItem::action("Open Settings File", OpenConfig),
+                MenuItem::action("Check for Updates…", CheckForUpdates),
                 MenuItem::separator(),
                 MenuItem::action("Quit hideTerm", Quit),
             ]),
