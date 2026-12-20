@@ -38,6 +38,10 @@ jobs:
           check = false
           [sessions]
           persistent = false
+          [window]
+          opacity = 0.9
+          blur = true
+          blur_radius = 15
           EOF
           RUST_LOG=info ./target/debug/hideterm > shots/hideterm.log 2>&1 &
           sleep 25

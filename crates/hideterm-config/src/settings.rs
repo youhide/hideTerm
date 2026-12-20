@@ -247,6 +247,8 @@ pub struct WindowSettings {
     pub blur: bool,
     /// On Windows, the material the blur is.
     pub blur_material: BlurMaterial,
+    /// On macOS, how far the blur spreads, in points (0 to 64).
+    pub blur_radius: u8,
     /// The size of new windows, in cells.
     pub columns: u16,
     pub rows: u16,
@@ -267,6 +269,7 @@ impl Default for WindowSettings {
             opacity: 1.,
             blur: false,
             blur_material: BlurMaterial::Acrylic,
+            blur_radius: 20,
             columns: 100,
             rows: 30,
             background_image: None,

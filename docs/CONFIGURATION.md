@@ -43,6 +43,7 @@ padding = 8                # pixels around the text
 opacity = 1.0              # 0 is clear, 1 is opaque
 blur = false               # blur what shows through, where the system can
 blur_material = "acrylic"  # Windows: "acrylic", "mica" or "mica_alt"
+blur_radius = 20           # macOS: how far the blur spreads, 0 to 64
 columns = 100              # size of new windows, in characters
 rows = 30
 background_image = "~/Pictures/wallpaper.jpg"   # a picture behind the text
@@ -81,8 +82,9 @@ Programs can still change the cursor and colors; they go back to these
 settings when the program resets them or the terminal is reset.
 
 A see-through window (`opacity` below 1) with `blur` shows what is behind
-it blurred: macOS's vibrancy, an acrylic blur on Windows, or Windows 11's
-Mica with `blur_material`. On Linux it depends on the compositor.
+it blurred: on macOS as much as `blur_radius` says, like iTerm2's "Blur
+radius"; an acrylic blur on Windows, or Windows 11's Mica with
+`blur_material`. On Linux it depends on the compositor.
 
 The background picture sits under the text of every pane, blended into the
 theme's background so the text stays readable: `background_image_opacity`

@@ -32,6 +32,8 @@
 # blur = false
 ## On Windows, what the blur is: "acrylic", "mica" or "mica_alt" (Windows 11).
 # blur_material = "acrylic"
+## On macOS, how far the blur spreads, from 0 to 64 (iTerm2's "Blur radius").
+# blur_radius = 20
 ## The size of new windows, in characters.
 # columns = 100
 # rows = 30

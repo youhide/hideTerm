@@ -140,6 +140,9 @@ pub struct Workspace {
     palette: Option<(Entity<CommandPalette>, Subscription)>,
     /// A message hidden by the user, so it is not shown again until it changes.
     dismissed_notice: Option<String>,
+    /// The blur radius last given to macOS for this window.
+    #[cfg(target_os = "macos")]
+    blur_radius: Option<u8>,
     /// Why the last pane could not be started, if it failed.
     spawn_error: Option<String>,
     /// The tab bar is the window's title bar.
@@ -378,6 +381,8 @@ impl Workspace {
             dragging: None,
             palette: None,
             dismissed_notice: None,
+            #[cfg(target_os = "macos")]
+            blur_radius: None,
             spawn_error: None,
             titlebar_tabs: false,
             session_key: None,
@@ -1478,6 +1483,14 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        {
+            let radius = cx.global::<AppState>().blur_radius();
+            if self.blur_radius != Some(radius) {
+                crate::macos::set_blur_radius(window, radius);
+                self.blur_radius = Some(radius);
+            }
+        }
         let chrome = self.chrome(cx);
         let tab_bar = (self.tab_bar_height() > 0.).then(|| self.render_tab_bar(chrome, window, cx));
         let panes = self.render_panes(chrome, window, cx);
@@ -1562,7 +1575,9 @@ impl Render for Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .bg(chrome.background)
+            // Panes paint their own translucent background; painting one here
+            // too would stack the two and all but hide what is behind.
+            .when(chrome.background.a >= 1., |root| root.bg(chrome.background))
             .children(tab_bar)
             .child(panes)
             .children(notice)

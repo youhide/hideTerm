@@ -1322,6 +1322,24 @@ impl SettingsWindow {
                 .then(|| self.reset_listener(&["window", "blur"], cx)),
             colors,
         ));
+        if cfg!(target_os = "macos") && s.window.blur {
+            let radius = i64::from(s.window.blur_radius);
+            out.push(row(
+                "Blur radius",
+                Some("How far the blur spreads. Lower shows more of what is behind."),
+                stepper(
+                    "blur-radius",
+                    s.window.blur_radius.to_string(),
+                    colors,
+                    self.int_step_listener(&["window", "blur_radius"], radius, -1, 0, 64, cx),
+                    self.int_step_listener(&["window", "blur_radius"], radius, 1, 0, 64, cx),
+                )
+                .into_any_element(),
+                (s.window.blur_radius != base.window.blur_radius)
+                    .then(|| self.reset_listener(&["window", "blur_radius"], cx)),
+                colors,
+            ));
+        }
         if cfg!(target_os = "windows") && s.window.blur {
             const MATERIALS: [(BlurMaterial, &str); 3] = [
                 (BlurMaterial::Acrylic, "acrylic"),

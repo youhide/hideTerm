@@ -12,6 +12,8 @@ mod images;
 mod input;
 mod keys;
 mod kitty_keys;
+#[cfg(target_os = "macos")]
+mod macos;
 mod notification;
 mod open_file;
 mod sessions;

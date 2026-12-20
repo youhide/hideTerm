@@ -227,7 +227,10 @@ impl AppState {
         let window = &self.config.settings().window;
         if window.opacity >= 1. {
             WindowBackgroundAppearance::Opaque
-        } else if !window.blur {
+        } else if !window.blur || cfg!(target_os = "macos") {
+            // macOS blurs with `blur_radius` instead (`macos::set_blur_radius`):
+            // the system's vibrancy has a fixed radius so wide that what is
+            // behind turns into one flat color.
             WindowBackgroundAppearance::Transparent
         } else if cfg!(target_os = "windows") {
             match window.blur_material {
@@ -237,6 +240,17 @@ impl AppState {
             }
         } else {
             WindowBackgroundAppearance::Blurred
+        }
+    }
+
+    /// How far macOS blurs what is behind windows; 0 for no blur.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn blur_radius(&self) -> u8 {
+        let window = &self.config.settings().window;
+        if window.opacity < 1. && window.blur {
+            window.blur_radius.min(64)
+        } else {
+            0
         }
     }
 
