@@ -1,0 +1,4 @@
+[toolchain]
+# GPUI tracks the latest stable Rust and promises no MSRV.
+channel = "stable"
+components = ["rustfmt", "clippy"]

@@ -1,0 +1,18 @@
+[package]
+name = "hideterm-mux"
+description = "Sessions, tabs and panes for hideTerm, and the PTYs that back them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+portable-pty.workspace = true
+
+[dev-dependencies]
+hideterm-core.workspace = true
+
+[lints]
+workspace = true

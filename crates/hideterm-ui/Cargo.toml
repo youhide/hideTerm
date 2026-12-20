@@ -1,0 +1,21 @@
+[package]
+name = "hideterm-ui"
+description = "The hideTerm application: windows, tabs and terminal rendering on GPUI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hideterm"
+path = "src/main.rs"
+
+[dependencies]
+env_logger.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+hideterm-core.workspace = true
+
+[lints]
+workspace = true
