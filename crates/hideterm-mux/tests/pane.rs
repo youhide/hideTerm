@@ -187,10 +187,13 @@ fn wait_for_prompts(pane: &Pane, events: &mpsc::Receiver<PaneEvent>, count: usiz
             return;
         }
     }
+    // One lock: the guards of two `terminal()` calls in one statement would
+    // deadlock.
+    let terminal = pane.terminal();
     panic!(
         "{shell}: {count} prompts never came; saw {:?} on {:#?}",
-        pane.terminal().prompts(),
-        pane.terminal().screen_lines()
+        terminal.prompts(),
+        terminal.screen_lines()
     );
 }
 
@@ -245,20 +248,22 @@ fn shell_integration_reports_prompts_and_directories() {
                 .expect("type a command");
             wait_for_prompts(&pane, &rx, i + 2, shell);
         }
-        let states: Vec<_> = pane
-            .terminal()
-            .prompts()
-            .into_iter()
-            .map(|(_, state)| state)
-            .collect();
+        let (states, screen): (Vec<_>, _) = {
+            let terminal = pane.terminal();
+            let states = terminal
+                .prompts()
+                .into_iter()
+                .map(|(_, state)| state)
+                .collect();
+            (states, terminal.screen_lines())
+        };
         // bash before 4.4 cannot say when a command starts, so its prompts
         // stay waiting.
         if states[0] != Waiting || shell != "bash" {
             assert_eq!(
                 states,
                 [Succeeded, Failed(1), Succeeded, Waiting],
-                "{shell}: {:#?}",
-                pane.terminal().screen_lines()
+                "{shell}: {screen:#?}"
             );
         }
         let reported = pane.working_directory().expect("a working directory");
