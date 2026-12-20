@@ -110,7 +110,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
       closing the window; reopening reconnects (like tmux, without tmux).
 - [ ] Remote tabs over SSH using the same mux.
 - [ ] Kitty keyboard protocol.
-- [ ] Quick select: select visible URLs, hashes and paths from the keyboard.
+- [x] Quick select: select visible URLs, hashes and paths from the keyboard.
 - [ ] Sandboxed WASM plugins.
 - [ ] Optional AI, off by default: explain an error, suggest a command. With the
       user's own API key or a local model; nothing leaves the machine without consent.

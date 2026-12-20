@@ -58,10 +58,10 @@ const SCHEMES: &[&str] = &[
 
 /// One character of a logical line: the cell it came from, its width and
 /// its link id.
-struct Char {
-    c: char,
-    point: Point,
-    width: usize,
+pub(crate) struct Char {
+    pub(crate) c: char,
+    pub(crate) point: Point,
+    pub(crate) width: usize,
     link: u32,
 }
 
@@ -108,7 +108,7 @@ fn span(chars: &[Char], range: Range<usize>, target: String, kind: LinkKind) -> 
 }
 
 /// The characters of the line `line` is part of, wrapped rows joined.
-fn logical_line(grid: &Grid, line: usize) -> Vec<Char> {
+pub(crate) fn logical_line(grid: &Grid, line: usize) -> Vec<Char> {
     let mut first = line;
     while first > grid.first_line() && grid.line(first - 1).is_some_and(|row| row.is_wrapped()) {
         first -= 1;
@@ -230,7 +230,7 @@ fn file_at(text: &[char], index: usize) -> Option<(Range<usize>, String, LinkKin
 }
 
 /// Characters that end a path in running text.
-fn ends_path(c: char) -> bool {
+pub(crate) fn ends_path(c: char) -> bool {
     c.is_whitespace()
         || c.is_control()
         || matches!(
@@ -254,7 +254,7 @@ fn ends_path(c: char) -> bool {
 }
 
 /// The length of `path` without the punctuation that ends a sentence.
-fn trim_path_end(path: &[char]) -> usize {
+pub(crate) fn trim_path_end(path: &[char]) -> usize {
     path.iter()
         .rposition(|c| !matches!(c, '.' | '!' | '?'))
         .map_or(0, |i| i + 1)
@@ -262,7 +262,7 @@ fn trim_path_end(path: &[char]) -> usize {
 
 /// Whether `path` could name a file: it has a directory in it, starts at
 /// home, or has an extension.
-fn looks_like_path(path: &str) -> bool {
+pub(crate) fn looks_like_path(path: &str) -> bool {
     if path.is_empty() || path.contains("://") {
         return false;
     }

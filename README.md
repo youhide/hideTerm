@@ -120,11 +120,11 @@ output), WASM plugins and optional AI.
 </tr>
 <tr>
 <td width="50%"><img src="docs/assets/tmux.png" alt="A tmux session attached with tmux -CC: its windows are tabs and its two panes a native split"></td>
-<td width="50%"></td>
+<td width="50%"><img src="docs/assets/quick-select.png" alt="Quick select's labels over git hashes, a URL, a UUID, an address and a file path"></td>
 </tr>
 <tr>
 <td><sub><code>tmux -CC</code>: a tmux session's windows as tabs and its panes as splits, here or over ssh.</sub></td>
-<td></td>
+<td><sub>Quick select: a label on everything worth copying; type it to copy, with Shift to open.</sub></td>
 </tr>
 </table>
 
@@ -160,6 +160,7 @@ output), WASM plugins and optional AI.
 | ✅ | Triggers: a pattern in the output highlights, notifies, rings or runs a command | M4 |
 | ✅ | Instant replay: see the screen as it was seconds or minutes ago | M4 |
 | ✅ | `tmux -CC` integration: tmux windows and panes as native tabs and splits | M4 |
+| ✅ | Quick select: label every URL, path and hash on screen and copy one with a keystroke | M5 |
 | 🗓️ | Command blocks and persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |
 

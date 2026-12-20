@@ -428,6 +428,13 @@ impl Terminal {
         }
     }
 
+    /// What quick select offers on the screen as it is shown: URLs, paths,
+    /// hashes and more, top to bottom.
+    pub fn quick_select_candidates(&self) -> Vec<crate::Candidate> {
+        let first = self.line_of_view_row(0);
+        crate::quick_select::candidates(self.grid(), first..first + self.rows())
+    }
+
     /// The line number (see [`Grid::line`]) of line `y` of the view.
     pub fn line_of_view_row(&self, y: usize) -> usize {
         self.grid().line_of_row(y) - self.state.display_offset

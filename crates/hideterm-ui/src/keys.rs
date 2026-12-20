@@ -70,7 +70,8 @@ actions!(
         PreviousPrompt,
         NextPrompt,
         SelectLastOutput,
-        InstantReplay
+        InstantReplay,
+        QuickSelect
     ]
 );
 
@@ -222,6 +223,7 @@ pub const COMMANDS: &[Command] = &[
         SelectLastOutput
     ),
     command!("instant_replay", "Instant Replay", Terminal, InstantReplay),
+    command!("quick_select", "Quick Select", Terminal, QuickSelect),
     command!(
         "clear_scrollback",
         "Clear Scrollback",
@@ -299,6 +301,7 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("cmd-shift-down", "next_prompt"),
             ("cmd-shift-a", "select_last_output"),
             ("cmd-alt-b", "instant_replay"),
+            ("cmd-shift-space", "quick_select"),
             ("cmd-=", "increase_font_size"),
             ("cmd-+", "increase_font_size"),
             ("cmd--", "decrease_font_size"),
@@ -354,6 +357,7 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("ctrl-shift-down", "next_prompt"),
             ("ctrl-alt-shift-a", "select_last_output"),
             ("ctrl-shift-b", "instant_replay"),
+            ("ctrl-shift-space", "quick_select"),
             ("ctrl-=", "increase_font_size"),
             ("ctrl-+", "increase_font_size"),
             ("ctrl--", "decrease_font_size"),

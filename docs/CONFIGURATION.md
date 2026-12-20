@@ -231,6 +231,23 @@ first:
 instant_replay_memory = 8  # Megabytes per pane; 0 turns it off.
 ```
 
+## Quick select
+
+Quick select copies what is on screen without the mouse, as kitty's hints
+and WezTerm's quick select do. Press Cmd-Shift-Space (Ctrl-Shift-Space on
+Linux and Windows) and every URL, file path, git hash, UUID, IP address and
+long number in view gets a label of one or two letters; the ones nearest the
+bottom get the shortest to reach.
+
+| Key | Does |
+|---|---|
+| A label | Copies that text |
+| A label with Shift | Opens a URL in the browser or a file in your [editor](#opening-files); types anything else at the prompt |
+| Backspace | Takes back a letter of a two-letter label |
+| Esc, or any other key | Puts the labels away |
+
+![Quick select's labels over git hashes, a URL, a UUID, an address and a file path](assets/quick-select.png)
+
 ## tmux integration
 
 Run tmux with `-CC` and hideTerm shows its windows as tabs and its panes as
@@ -407,6 +424,8 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Jump to Previous Command | `previous_prompt` | `cmd-shift-up` | `ctrl-shift-up` |
 | Jump to Next Command | `next_prompt` | `cmd-shift-down` | `ctrl-shift-down` |
 | Copy Last Command's Output | `select_last_output` | `cmd-shift-a` | `ctrl-alt-shift-a` |
+| Instant Replay | `instant_replay` | `cmd-alt-b` | `ctrl-shift-b` |
+| Quick Select | `quick_select` | `cmd-shift-space` | `ctrl-shift-space` |
 | Make Text Bigger | `increase_font_size` | `cmd-=`, `cmd-+` | `ctrl-=`, `ctrl-+` |
 | Make Text Smaller | `decrease_font_size` | `cmd--` | `ctrl--` |
 | Reset Text Size | `reset_font_size` | `cmd-0` | `ctrl-0` |

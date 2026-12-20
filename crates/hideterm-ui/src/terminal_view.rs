@@ -18,9 +18,9 @@ use gpui::{
 };
 use hideterm_config::TriggerAction;
 use hideterm_core::{
-    Cell, Color, CommandState, CursorShape, Flags, Link, LinkKind, Mark, Modes, MouseAction,
-    MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal,
-    Triggered, Width,
+    Candidate, CandidateKind, Cell, Color, CommandState, CursorShape, Flags, Link, LinkKind, Mark,
+    Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind,
+    Side, Style, Terminal, Triggered, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize, Replay, Tmux, TmuxEvent};
 
@@ -30,7 +30,8 @@ use crate::images::ImageCache;
 use crate::input::{KeyOptions, key_to_bytes};
 use crate::keys::{
     ClearScrollback, Copy, Find, FindNext, FindPrevious, InstantReplay, NewTab, NextPrompt,
-    OpenSettings, Paste, PreviousPrompt, SelectAll, SelectLastOutput, SplitDown, SplitRight,
+    OpenSettings, Paste, PreviousPrompt, QuickSelect, SelectAll, SelectLastOutput, SplitDown,
+    SplitRight,
 };
 use crate::notification;
 use crate::open_file;
@@ -226,6 +227,8 @@ pub struct TerminalView {
     search: Option<Search>,
     /// Instant replay, while the user looks back in time.
     replay: Option<ReplayState>,
+    /// Quick select's labels, while they are up.
+    quick_select: Option<QuickSelectState>,
     /// Where the replay timeline was drawn, to turn clicks into moments.
     replay_track: Rc<StdCell<Option<Bounds<Pixels>>>>,
     replay_dragging: bool,
@@ -252,6 +255,36 @@ struct Search {
     current: Option<usize>,
     searched_at: Instant,
     _subscription: Subscription,
+}
+
+/// The letters quick select labels with, the easiest to reach first.
+const HINT_ALPHABET: &str = "asdfqwerzxcvjklmiuopghtybn";
+
+/// Quick select's labels and what has been typed of one.
+struct QuickSelectState {
+    hints: Vec<Hint>,
+    typed: String,
+}
+
+/// Something on screen to pick, and the letters that pick it.
+#[derive(Clone)]
+struct Hint {
+    candidate: Candidate,
+    label: String,
+}
+
+/// Labels for `count` things: one letter each while the alphabet lasts,
+/// two each past that, so no label starts another.
+fn hint_labels(count: usize) -> Vec<String> {
+    let letters: Vec<char> = HINT_ALPHABET.chars().collect();
+    let n = letters.len();
+    if count <= n {
+        letters[..count].iter().map(char::to_string).collect()
+    } else {
+        (0..count.min(n * n))
+            .map(|i| [letters[i / n], letters[i % n]].iter().collect())
+            .collect()
+    }
 }
 
 /// Where the grid is in the window.
@@ -447,6 +480,7 @@ impl TerminalView {
             marked_text: None,
             search: None,
             replay: None,
+            quick_select: None,
             replay_track: Rc::default(),
             replay_dragging: false,
             context_menu: None,
@@ -668,6 +702,11 @@ impl TerminalView {
             cx.stop_propagation();
             return;
         }
+        if self.quick_select.is_some() {
+            self.quick_select_key(keystroke, cx);
+            cx.stop_propagation();
+            return;
+        }
         // Running tmux in control mode, this pane talks to tmux: keys would
         // be commands. Esc detaches.
         if let Some(tmux) = self.live_tmux() {
@@ -723,6 +762,103 @@ impl TerminalView {
     }
 
     // ----- Search -----
+
+    // ----- Quick select -----
+
+    fn quick_select(&mut self, _: &QuickSelect, _: &mut Window, cx: &mut Context<Self>) {
+        if self.quick_select.take().is_some() {
+            cx.notify();
+            return;
+        }
+        let candidates = self.pane.terminal().quick_select_candidates();
+        if candidates.is_empty() {
+            return;
+        }
+        // The nearest the bottom, where the latest output is, get the
+        // first labels.
+        let mut order: Vec<usize> = (0..candidates.len()).collect();
+        order.sort_by_key(|&i| {
+            std::cmp::Reverse((candidates[i].start.line, candidates[i].start.col))
+        });
+        let labels = hint_labels(candidates.len());
+        let mut hints: Vec<Hint> = order
+            .into_iter()
+            .zip(labels)
+            .map(|(i, label)| Hint {
+                candidate: candidates[i].clone(),
+                label,
+            })
+            .collect();
+        hints.sort_by_key(|hint| (hint.candidate.start.line, hint.candidate.start.col));
+        self.quick_select = Some(QuickSelectState {
+            hints,
+            typed: String::new(),
+        });
+        self.context_menu = None;
+        cx.notify();
+    }
+
+    /// A key while the labels are up: letters pick, Backspace takes one
+    /// back, anything else puts the labels away.
+    fn quick_select_key(&mut self, keystroke: &gpui::Keystroke, cx: &mut Context<Self>) {
+        let Some(state) = &mut self.quick_select else {
+            return;
+        };
+        cx.notify();
+        let modifiers = keystroke.modifiers;
+        let letter = keystroke
+            .key
+            .chars()
+            .next()
+            .filter(|c| keystroke.key.len() == 1 && HINT_ALPHABET.contains(*c));
+        match (keystroke.key.as_str(), letter) {
+            ("backspace", _) => {
+                if state.typed.pop().is_none() {
+                    self.quick_select = None;
+                }
+            }
+            // Pressing a modifier on its own is still picking.
+            ("shift" | "control" | "alt" | "platform" | "function", _) => {}
+            (_, Some(letter)) if !modifiers.control && !modifiers.alt && !modifiers.platform => {
+                let typed = format!("{}{letter}", state.typed);
+                if let Some(hint) = state.hints.iter().find(|hint| hint.label == typed) {
+                    let candidate = hint.candidate.clone();
+                    self.quick_select = None;
+                    self.pick(&candidate, modifiers.shift, cx);
+                } else if state
+                    .hints
+                    .iter()
+                    .any(|hint| hint.label.starts_with(&typed))
+                {
+                    state.typed = typed;
+                }
+            }
+            _ => self.quick_select = None,
+        }
+    }
+
+    /// Copies what was picked; with Shift, opens a URL or a file, or types
+    /// anything else at the prompt.
+    fn pick(&mut self, candidate: &Candidate, shift: bool, cx: &mut Context<Self>) {
+        if !shift {
+            cx.write_to_clipboard(ClipboardItem::new_string(candidate.text.clone()));
+            return;
+        }
+        let link = matches!(candidate.kind, CandidateKind::Url | CandidateKind::Path)
+            .then(|| {
+                let terminal = self.pane.terminal();
+                let top = terminal.line_of_view_row(0);
+                let y = candidate.start.line.checked_sub(top)?;
+                terminal.link_at(candidate.start.col, y)
+            })
+            .flatten();
+        if let Some(link) = link
+            && self.open_link(&link, cx)
+        {
+            return;
+        }
+        self.paste_text(&candidate.text, cx);
+    }
 
     // ----- Instant replay -----
 
@@ -1052,6 +1188,7 @@ impl TerminalView {
                 Box::new(InstantReplay),
                 true,
             ),
+            action("Quick Select", "quick_select", Box::new(QuickSelect), true),
             MenuItem::Separator,
             action("Split Right", "split_right", Box::new(SplitRight), true),
             action("Split Down", "split_down", Box::new(SplitDown), true),
@@ -1904,6 +2041,9 @@ impl EntityInputHandler for TerminalView {
         cx: &mut Context<Self>,
     ) {
         self.marked_text = None;
+        if self.quick_select.is_some() {
+            return;
+        }
         if !text.is_empty() {
             self.send_input(text.as_bytes(), cx);
         }
@@ -1972,6 +2112,10 @@ impl Render for TerminalView {
         let marked_text = self.marked_text.clone();
         let echoed = self.echoed.clone();
         let (matches, current) = self.visible_matches();
+        let hints = self
+            .quick_select
+            .as_ref()
+            .map(|state| (state.hints.clone(), state.typed.clone()));
         let hovered_link = self.hovered_link.clone();
         let padding = self.settings.padding;
         let link = hovered_link.clone();
@@ -2029,6 +2173,7 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::next_prompt))
             .on_action(cx.listener(Self::select_last_output))
             .on_action(cx.listener(Self::instant_replay))
+            .on_action(cx.listener(Self::quick_select))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
@@ -2103,6 +2248,9 @@ impl Render for TerminalView {
                             gutter: padding,
                             images: &images,
                             cursor_at: gliding,
+                            hints: hints
+                                .as_ref()
+                                .map(|(hints, typed)| (&hints[..], &typed[..])),
                         };
                         let paint = |window: &mut Window, cx: &mut App| {
                             if let Some(row) = above.filter(|_| shift > px(0.)) {
@@ -2342,6 +2490,8 @@ struct Painter<'a> {
     /// Where the cursor is drawn while it glides, in cells; None when it is
     /// in its cell.
     cursor_at: Option<(f32, f32)>,
+    /// Quick select's labels and what has been typed, while they are up.
+    hints: Option<(&'a [Hint], &'a str)>,
 }
 
 impl Painter<'_> {
@@ -2396,10 +2546,105 @@ impl Painter<'_> {
         if let Some(link) = self.link {
             self.paint_link(link, window);
         }
+        if let Some((hints, typed)) = self.hints {
+            self.paint_hints(hints, typed, window, cx);
+            return;
+        }
         if let Some(marked) = marked {
             self.paint_marked_text(marked, window, cx);
         } else if self.terminal.cursor_visible() && (cursor_on || !focused) {
             self.paint_cursor(focused, window, cx);
+        }
+    }
+
+    /// Quick select: the screen dimmed, what can be picked lit, and each
+    /// one's label over its start, less what has been typed of it.
+    fn paint_hints(&self, hints: &[Hint], typed: &str, window: &mut Window, cx: &mut gpui::App) {
+        let palette = self.palette;
+        let cols = self.terminal.cols();
+        let rows = self.terminal.rows();
+        let top = self.terminal.line_of_view_row(0);
+        window.paint_quad(fill(
+            Bounds::new(
+                self.cell_origin(0, 0),
+                size(
+                    self.cell.width * cols as f32,
+                    self.cell.height * rows as f32,
+                ),
+            ),
+            to_hsla(palette.background).opacity(0.6),
+        ));
+        let lit = to_hsla(palette.colors[2]);
+        let badge = to_hsla(palette.colors[3]);
+        let live: Vec<&Hint> = hints
+            .iter()
+            .filter(|hint| hint.label.starts_with(typed))
+            .collect();
+        for hint in &live {
+            for y in 0..rows {
+                let Some(columns) = hint.candidate.columns(top + y, cols) else {
+                    continue;
+                };
+                let row = self.terminal.visible_row(y);
+                let cells = row.cells();
+                let end = columns.end.min(cells.len());
+                let start = columns.start.min(end);
+                let bounds = Bounds::new(
+                    self.cell_origin(start, y),
+                    size(self.cell.width * (end - start) as f32, self.cell.height),
+                );
+                window.paint_quad(fill(bounds, to_hsla(palette.background)));
+                window.paint_quad(fill(bounds, lit.opacity(0.18)));
+                let recolored: Vec<Cell> = cells[start..end]
+                    .iter()
+                    .map(|cell| {
+                        let mut cell = cell.clone();
+                        cell.style.fg = Color::Rgb(
+                            palette.foreground.r,
+                            palette.foreground.g,
+                            palette.foreground.b,
+                        );
+                        cell.style.bg = Color::Default;
+                        cell.style.flags.remove(Flags::INVERSE | Flags::DIM);
+                        cell
+                    })
+                    .collect();
+                self.paint_text(&recolored, start, y, window, cx);
+            }
+        }
+        for hint in live {
+            let start = hint.candidate.start;
+            let Some(y) = start.line.checked_sub(top).filter(|&y| y < rows) else {
+                continue;
+            };
+            let label = &hint.label[typed.len()..];
+            let mut font = self.style.font.clone();
+            font.weight = FontWeight::BOLD;
+            let run = TextRun {
+                len: label.len(),
+                font,
+                color: to_hsla(palette.background),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let line = window.text_system().shape_line(
+                label.to_owned().into(),
+                self.style.font_size,
+                &[run],
+                Some(self.cell.width),
+            );
+            let origin = self.cell_origin(start.col, y);
+            let width = self.cell.width * label.chars().count() as f32;
+            window.paint_quad(
+                fill(Bounds::new(origin, size(width, self.cell.height)), badge)
+                    .corner_radii(px(3.)),
+            );
+            if let Err(error) =
+                line.paint(origin, self.cell.height, TextAlign::Left, None, window, cx)
+            {
+                log::warn!("failed to draw a quick select label: {error:#}");
+            }
         }
     }
 
@@ -2741,4 +2986,26 @@ fn same_look(a: &TextRun, b: &TextRun) -> bool {
         && a.color == b.color
         && a.underline == b.underline
         && a.strikethrough == b.strikethrough
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hint_labels_never_start_one_another() {
+        assert_eq!(hint_labels(3), ["a", "s", "d"]);
+        for count in [1, 26, 27, 400] {
+            let labels = hint_labels(count);
+            assert_eq!(labels.len(), count);
+            for a in &labels {
+                assert_eq!(
+                    labels.iter().filter(|b| b.starts_with(a.as_str())).count(),
+                    1
+                );
+            }
+        }
+        assert_eq!(hint_labels(27)[..2], ["aa", "as"]);
+        assert_eq!(hint_labels(10_000).len(), 26 * 26);
+    }
 }
