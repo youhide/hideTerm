@@ -71,7 +71,7 @@ pub enum TerminalEvent {
 /// - draw [`Terminal::visible_row`] for each line of the screen.
 pub struct Terminal {
     parser: Parser,
-    state: State,
+    pub(crate) state: State,
     /// vte drops APC strings, which kitty's graphics protocol uses, so they
     /// are taken out of the stream before it: this is the one being read.
     apc: Option<Vec<u8>>,
@@ -121,6 +121,15 @@ impl Terminal {
             tmux: None,
             tmux_ended: false,
         }
+    }
+
+    /// Bytes that rebuild this terminal when fed to a fresh one of the same
+    /// size: the scrollback and both screens, the cursor, the modes programs
+    /// set, the title, the directory and shell integration's marks. Images
+    /// are left out. Events the rebuilding raises (commands that start and
+    /// end again) are better discarded.
+    pub fn dump(&self) -> Vec<u8> {
+        self.state.dump()
     }
 
     /// Feeds output from the program. Sequences may be split across calls.

@@ -27,9 +27,9 @@ const MAX_LINK_LENGTH: usize = 2048;
 
 /// What DECSC saves and DECRC restores.
 #[derive(Clone, Debug, Default)]
-struct SavedCursor {
-    cursor: Cursor,
-    pen: Style,
+pub(crate) struct SavedCursor {
+    pub(crate) cursor: Cursor,
+    pub(crate) pen: Style,
     wrap_pending: bool,
     origin: bool,
     charsets: [Charset; 4],
@@ -47,24 +47,24 @@ const KEYBOARD_FLAGS_KNOWN: u8 = crate::KeyboardFlags::all().bits();
 
 pub(crate) struct State {
     pub(crate) primary: Grid,
-    alternate: Grid,
+    pub(crate) alternate: Grid,
     pub(crate) alt_active: bool,
     /// The kitty keyboard protocol's flags pushed by programs: one stack
     /// for each screen, the top in use.
-    keyboard_flags: [Vec<u8>; 2],
+    pub(crate) keyboard_flags: [Vec<u8>; 2],
 
     pub(crate) cursor: Cursor,
     /// The style printed characters get.
-    pen: Style,
+    pub(crate) pen: Style,
     /// Set after printing in the last column: like xterm, the cursor stays
     /// there and the line wraps only when the next character arrives.
-    wrap_pending: bool,
-    saved_primary: SavedCursor,
+    pub(crate) wrap_pending: bool,
+    pub(crate) saved_primary: SavedCursor,
     saved_alternate: SavedCursor,
 
     /// The scroll region: lines `scroll_top..scroll_bottom`.
-    scroll_top: usize,
-    scroll_bottom: usize,
+    pub(crate) scroll_top: usize,
+    pub(crate) scroll_bottom: usize,
 
     pub(crate) modes: Modes,
     pub(crate) mouse_mode: MouseMode,
@@ -83,7 +83,7 @@ pub(crate) struct State {
     pub(crate) working_directory: Option<String>,
     /// The shell said a command started (OSC 133 C) and not yet that it
     /// ended. Kept apart from the marks, which `clear` can erase.
-    command_running: bool,
+    pub(crate) command_running: bool,
     /// Every hyperlink URL programs have used (OSC 8); a cell's link id is
     /// its index plus one.
     pub(crate) links: Vec<String>,
@@ -1717,7 +1717,15 @@ impl State {
                         CommandState::Failed(status)
                     }));
                     if let Some(info) = &mut prompt.command {
-                        info.duration = Some(info.started.elapsed());
+                        // hideTerm's own dumps say how long it ran.
+                        let restored = params
+                            .get(3..)
+                            .unwrap_or_default()
+                            .iter()
+                            .filter_map(|param| param.strip_prefix(b"hideterm_duration_ms="))
+                            .find_map(|ms| std::str::from_utf8(ms).ok()?.parse::<u64>().ok())
+                            .map(std::time::Duration::from_millis);
+                        info.duration = Some(restored.unwrap_or_else(|| info.started.elapsed()));
                     }
                 }
                 if std::mem::take(&mut self.command_running) {

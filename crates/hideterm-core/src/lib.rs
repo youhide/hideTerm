@@ -8,6 +8,7 @@
 //! between front ends.
 
 mod cell;
+mod dump;
 mod grid;
 mod image;
 mod kitty;

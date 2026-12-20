@@ -99,4 +99,26 @@ proptest! {
             check(&term);
         }
     }
+
+    #[test]
+    fn a_dump_rebuilds_the_screen(steps in prop::collection::vec(step(), 1..20)) {
+        let mut term = Terminal::new(40, 12);
+        for step in steps {
+            match step {
+                Step::Output(bytes) => term.advance(&bytes),
+                Step::Resize(cols, rows) => term.resize(cols, rows),
+                Step::Scroll(_) | Step::Select(..) => {}
+            }
+        }
+        let _ = term.take_responses();
+        // Between sequences, as a server dumps.
+        term.advance(b"\x1b\\\x18");
+        let mut copy = Terminal::new(term.cols(), term.rows());
+        copy.advance(&term.dump());
+        check(&copy);
+        prop_assert_eq!(term.screen_lines(), copy.screen_lines());
+        prop_assert_eq!(term.cursor(), copy.cursor());
+        prop_assert_eq!(term.is_alternate_screen(), copy.is_alternate_screen());
+        prop_assert_eq!(term.modes(), copy.modes());
+    }
 }
