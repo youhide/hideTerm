@@ -65,7 +65,7 @@ preferences window.
 ### ✨ Modern
 Commands as blocks, a command palette, sessions that survive closing the
 window, the newest protocols (kitty keyboard and graphics, synchronized
-output), WASM plugins and optional AI.
+output) and WASM plugins.
 
 </td>
 </tr>
@@ -175,7 +175,7 @@ output), WASM plugins and optional AI.
 | ✅ | Command blocks: each command and its output as a unit, with its status, time, copy and rerun | M5 |
 | ✅ | Releases for macOS, Windows and Linux, and updates from inside the app | M6 |
 | 🗓️ | Persistent sessions | M5 |
-| 🗓️ | WASM plugins and optional AI | M5 |
+| 🗓️ | WASM plugins | M5 |
 
 ✅ done · 🚧 in progress · 🗓️ planned. The full list is in the [roadmap](docs/ROADMAP.md).
 
