@@ -11,9 +11,14 @@ pub struct Cursor {
 
 /// A terminal screen driven by the bytes a program writes to it.
 ///
-/// Today it understands printable text and the basic control characters
-/// (CR, LF, BS, HT). Escape sequences are parsed and skipped; colors, cursor
-/// movement and the rest come in milestone M2 (see `docs/ROADMAP.md`).
+/// Today it understands printable text, the basic control characters
+/// (CR, LF, BS, HT) and the status queries programs send on startup. Other
+/// escape sequences are parsed and skipped; colors, cursor movement and the
+/// rest come in milestone M2 (see `docs/ROADMAP.md`).
+///
+/// Some sequences are questions (e.g. "where is the cursor?"). The answers
+/// accumulate until [`Terminal::take_responses`] collects them; the caller
+/// must write them back to the program.
 pub struct Terminal {
     parser: Parser,
     state: State,
@@ -27,6 +32,7 @@ impl Terminal {
                 grid: Grid::new(cols, rows),
                 cursor: Cursor::default(),
                 wrap_pending: false,
+                responses: Vec::new(),
             },
         }
     }
@@ -42,6 +48,11 @@ impl Terminal {
 
     pub fn cursor(&self) -> Cursor {
         self.state.cursor
+    }
+
+    /// Takes the answers to queries the program sent, to be written back to it.
+    pub fn take_responses(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.state.responses)
     }
 
     pub fn resize(&mut self, cols: usize, rows: usize) {
@@ -67,6 +78,8 @@ struct State {
     /// Set after printing in the last column: like xterm, the cursor stays
     /// there and the line wraps only when the next character arrives.
     wrap_pending: bool,
+    /// Answers to queries, waiting for [`Terminal::take_responses`].
+    responses: Vec<u8>,
 }
 
 impl State {
@@ -124,13 +137,27 @@ impl Perform for State {
     }
 
     // TODO(M2): SGR, cursor movement, erase, scroll regions, modes.
-    fn csi_dispatch(
-        &mut self,
-        _params: &Params,
-        _intermediates: &[u8],
-        _ignore: bool,
-        _action: char,
-    ) {
+    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
+        let first_param = params.iter().next().and_then(|p| p.first().copied());
+        match (action, intermediates) {
+            // DSR: device status report. Windows' ConPTY, among others, asks
+            // for the cursor position on startup.
+            ('n', []) => match first_param {
+                Some(5) => self.responses.extend_from_slice(b"\x1b[0n"),
+                Some(6) => {
+                    let Cursor { x, y } = self.cursor;
+                    let report = format!("\x1b[{};{}R", y + 1, x + 1);
+                    self.responses.extend_from_slice(report.as_bytes());
+                }
+                _ => {}
+            },
+            // DA1: primary device attributes. Answer like a VT220 with ANSI
+            // color, as xterm does.
+            ('c', []) if matches!(first_param, None | Some(0)) => {
+                self.responses.extend_from_slice(b"\x1b[?62;22c");
+            }
+            _ => {}
+        }
     }
 }
 
@@ -190,6 +217,19 @@ mod tests {
         term.advance(&bytes[..1]);
         term.advance(&bytes[1..]);
         assert_eq!(term.screen_lines(), ["çã"]);
+    }
+
+    #[test]
+    fn answers_cursor_position_report() {
+        let mut term = run(10, 5, "\r\nab\x1b[6n");
+        assert_eq!(term.take_responses(), b"\x1b[2;3R");
+        assert!(term.take_responses().is_empty());
+    }
+
+    #[test]
+    fn answers_status_and_device_attributes() {
+        let mut term = run(10, 1, "\x1b[5n\x1b[c");
+        assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;22c");
     }
 
     #[test]

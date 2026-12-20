@@ -19,9 +19,11 @@ portable-pty = "0.9"
 vte = "0.15"
 
 # GPUI is pre-1.0 and breaks its API between releases: pin the exact version
-# and upgrade on purpose (see docs/adr/0002-gpui-para-a-interface.md).
+# and upgrade on purpose (see docs/adr/0002-gpui-for-the-ui.md).
 gpui = "=0.3.0"
-gpui_platform = "=0.3.0"
+# The X11 and Wayland backends are opt-in: without them, Linux builds start
+# headless and never open a window.
+gpui_platform = { version = "=0.3.0", features = ["x11", "wayland"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
