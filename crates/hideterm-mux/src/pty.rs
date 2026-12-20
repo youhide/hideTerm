@@ -74,6 +74,7 @@ pub struct Pty {
     child: Option<Box<dyn Child + Send + Sync>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
     exited: Arc<AtomicBool>,
+    pid: Option<u32>,
 }
 
 impl Pty {
@@ -113,7 +114,9 @@ impl Pty {
         drop(pair.slave);
 
         let writer = PtyWriter(Arc::new(Mutex::new(pair.master.take_writer()?)));
+        let pid = child.process_id();
         Ok(Self {
+            pid,
             master: pair.master,
             writer,
             killer: child.clone_killer(),
@@ -177,6 +180,11 @@ impl Pty {
     }
 
     /// Whether the process has exited.
+    /// The process's id, if the system gives one.
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
     pub fn has_exited(&mut self) -> bool {
         match &mut self.child {
             Some(child) => !matches!(child.try_wait(), Ok(None)),

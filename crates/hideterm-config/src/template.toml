@@ -50,6 +50,8 @@
 # command = ["/bin/zsh", "--login"]
 ## Where it starts. Defaults to your home folder.
 # working_directory = "~/code"
+## New tabs and splits start in the directory of the pane they come from.
+# inherit_directory = true
 
 [terminal.env]
 ## Extra environment variables.

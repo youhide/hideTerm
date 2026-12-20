@@ -81,6 +81,28 @@ fn processes_get_the_environment_and_directory_asked_for() {
     let _ = std::fs::remove_dir(&dir);
 }
 
+#[cfg(unix)]
+#[test]
+fn the_working_directory_is_known() {
+    let dir = std::env::temp_dir().join(format!("hideterm-osc7-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create a directory to start in");
+    // Reports a directory with OSC 7, then waits to be asked about it.
+    let script = format!(
+        "printf '\\033]7;file://host%s\\007ready' '{}'; sleep 5",
+        dir.display()
+    );
+    let options = SpawnOptions::command(&["sh", "-c", script.as_str()]);
+    let (tx, rx) = mpsc::channel();
+    let pane = Pane::spawn(&options, SIZE, move |event| {
+        let _ = tx.send(event);
+    })
+    .expect("spawn a shell in a pane");
+    wait_for_text(&pane, &rx, "ready");
+    assert_eq!(pane.working_directory(), Some(dir.clone()));
+    drop(pane);
+    let _ = std::fs::remove_dir(&dir);
+}
+
 #[test]
 fn process_output_reaches_the_screen() {
     let (tx, rx) = mpsc::channel();

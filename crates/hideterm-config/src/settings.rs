@@ -158,6 +158,9 @@ pub struct TerminalSettings {
     pub command: Option<Vec<String>>,
     /// Where it starts. `~` is the home directory, the default.
     pub working_directory: Option<PathBuf>,
+    /// New tabs and splits start in the directory of the pane they come
+    /// from, rather than in `working_directory`.
+    pub inherit_directory: bool,
     /// Extra environment variables for it.
     pub env: BTreeMap<String, String>,
 }
@@ -170,6 +173,7 @@ impl Default for TerminalSettings {
             option_as_meta: false,
             command: None,
             working_directory: None,
+            inherit_directory: true,
             env: BTreeMap::new(),
         }
     }

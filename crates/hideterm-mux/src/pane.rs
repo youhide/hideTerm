@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -79,6 +80,8 @@ impl Pane {
                         TerminalEvent::ClipboardStore(text) => PaneEvent::ClipboardStore(text),
                         TerminalEvent::Bell => PaneEvent::Bell,
                         TerminalEvent::PaletteChanged => PaneEvent::Changed,
+                        // Read when needed, with `Pane::working_directory`.
+                        TerminalEvent::WorkingDirectoryChanged => continue,
                     });
                 }
                 // While the program draws a synchronized frame, wait for its
@@ -121,6 +124,15 @@ impl Pane {
         self.pty.resize(size)
     }
 
+    /// The directory the shell is in: what it last reported (OSC 7), or on
+    /// Linux, the process's own. `None` if neither is known.
+    pub fn working_directory(&self) -> Option<PathBuf> {
+        let reported = self.terminal().working_directory().map(PathBuf::from);
+        reported
+            .filter(|dir| dir.is_dir())
+            .or_else(|| process_directory(self.pty.pid()?))
+    }
+
     /// Locks the screen, to read it or to scroll the view. Hold the lock
     /// briefly: the reader thread waits for it.
     pub fn terminal(&self) -> MutexGuard<'_, Terminal> {
@@ -132,4 +144,13 @@ impl Pane {
 /// state usable, if possibly incomplete.
 fn lock(mutex: &Mutex<Terminal>) -> MutexGuard<'_, Terminal> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The working directory of process `pid`, where the system tells.
+fn process_directory(pid: u32) -> Option<PathBuf> {
+    if cfg!(target_os = "linux") {
+        std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+    } else {
+        None
+    }
 }

@@ -221,6 +221,11 @@ impl TerminalView {
         &self.settings
     }
 
+    /// The directory the pane's shell is in, if known.
+    pub fn working_directory(&self) -> Option<std::path::PathBuf> {
+        self.pane.working_directory()
+    }
+
     pub fn profile(&self) -> &str {
         &self.profile
     }

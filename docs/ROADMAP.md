@@ -88,7 +88,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [ ] Semantic history: clicking a file path opens it in the editor.
 - [ ] Instant replay: go back in time and see the screen as it was.
 - [ ] tmux integration (`tmux -CC`): tmux windows and panes become native tabs and splits.
-- [ ] Preferences window, writing to the same TOML file.
+- [x] Preferences window, writing to the same TOML file (done in M3).
+- [x] New tabs and splits open in the current pane's directory (OSC 7, and
+      the process's own directory on Linux).
 
 ## M5: modern
 

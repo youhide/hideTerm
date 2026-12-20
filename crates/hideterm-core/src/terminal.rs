@@ -25,6 +25,9 @@ pub enum TerminalEvent {
     ClipboardStore(String),
     /// The program changed the palette; redraw everything.
     PaletteChanged,
+    /// The shell reported a new working directory; read it with
+    /// [`Terminal::working_directory`].
+    WorkingDirectoryChanged,
 }
 
 /// A terminal screen driven by the bytes a program writes to it.
@@ -113,6 +116,11 @@ impl Terminal {
     /// The window title the program set, or `""`.
     pub fn title(&self) -> &str {
         &self.state.title
+    }
+
+    /// The directory the shell last reported (OSC 7), if it reports it.
+    pub fn working_directory(&self) -> Option<&str> {
+        self.state.working_directory.as_deref()
     }
 
     pub fn palette(&self) -> &Palette {
@@ -641,6 +649,28 @@ mod tests {
     fn answers_status_and_device_attributes() {
         let mut term = run(10, 1, "\x1b[5n\x1b[c");
         assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;22c");
+    }
+
+    #[test]
+    fn reports_the_working_directory() {
+        let mut term = Terminal::new(20, 2);
+        assert_eq!(term.working_directory(), None);
+        term.advance(b"\x1b]7;file://box/home/me/my%20dir\x07");
+        assert_eq!(term.working_directory(), Some("/home/me/my dir"));
+        assert!(matches!(
+            term.take_events().as_slice(),
+            [TerminalEvent::WorkingDirectoryChanged]
+        ));
+        // The same directory again is not news.
+        term.advance(b"\x1b]7;file://box/home/me/my%20dir\x1b\\");
+        assert!(term.take_events().is_empty());
+        term.advance(b"\x1b]7;kitty-shell-cwd://box/tmp\x07");
+        assert_eq!(term.working_directory(), Some("/tmp"));
+        term.advance(b"\x1b]7;file:///C:/Users/me\x07");
+        assert_eq!(term.working_directory(), Some("C:/Users/me"));
+        // Not a file URL: ignored.
+        term.advance(b"\x1b]7;/etc\x07");
+        assert_eq!(term.working_directory(), Some("C:/Users/me"));
     }
 
     #[test]

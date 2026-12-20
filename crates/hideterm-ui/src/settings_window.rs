@@ -1486,6 +1486,27 @@ impl SettingsWindow {
                 colors,
             ),
             row(
+                "Open new tabs where you are",
+                Some("New tabs and splits start in the current pane's folder."),
+                toggle(
+                    "inherit-directory",
+                    s.terminal.inherit_directory,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set(
+                            &["terminal", "inherit_directory"],
+                            Setting::Bool(*on),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (s.terminal.inherit_directory != base.terminal.inherit_directory)
+                    .then(|| self.reset_listener(&["terminal", "inherit_directory"], cx)),
+                colors,
+            ),
+            row(
                 "Scrollback",
                 Some(if selected.is_none() {
                     "Lines kept above the screen. Yours is set in the file."

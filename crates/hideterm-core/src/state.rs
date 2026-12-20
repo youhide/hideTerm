@@ -58,6 +58,8 @@ pub(crate) struct State {
     last_printed: Option<char>,
 
     pub(crate) title: String,
+    /// The directory the shell reported with OSC 7.
+    pub(crate) working_directory: Option<String>,
     pub(crate) palette: Palette,
     /// The colors the user chose, which programs return to with OSC 104,
     /// 110, 111 and 112.
@@ -97,6 +99,7 @@ impl State {
             active_charset: 0,
             last_printed: None,
             title: String::new(),
+            working_directory: None,
             palette: Palette::default(),
             base_palette: Palette::default(),
             display_offset: 0,
@@ -714,7 +717,10 @@ impl State {
         let palette = std::mem::take(&mut self.base_palette);
         let scrollback = self.primary.max_scrollback();
         let default_cursor = self.default_cursor;
+        // `reset` does not move the shell: its directory still holds.
+        let working_directory = self.working_directory.take();
         *self = Self::new(cols, rows);
+        self.working_directory = working_directory;
         self.primary.set_max_scrollback(scrollback);
         self.palette = palette.clone();
         self.base_palette = palette;
@@ -1188,8 +1194,52 @@ impl Perform for State {
             Some(b"4" | b"10" | b"11" | b"12") => self.color_osc(params, terminator),
             Some(b"104" | b"110" | b"111" | b"112") => self.reset_color_osc(params),
             Some(b"52") => self.clipboard_osc(params),
-            // TODO(M4): OSC 7 (working directory), 8 (hyperlinks), 133 (prompt marks).
+            // The working directory, as a `file://host/path` URL.
+            Some(b"7") => {
+                let url = params[1..]
+                    .iter()
+                    .map(|part| String::from_utf8_lossy(part))
+                    .collect::<Vec<_>>()
+                    .join(";");
+                if let Some(path) = path_of_file_url(&url)
+                    && self.working_directory.as_deref() != Some(path.as_str())
+                {
+                    self.working_directory = Some(path);
+                    self.events.push(TerminalEvent::WorkingDirectoryChanged);
+                }
+            }
+            // TODO(M4): OSC 8 (hyperlinks), 133 (prompt marks).
             _ => {}
         }
     }
+}
+
+/// `file://host/some%20dir` → `/some dir`. The host is dropped: whether the
+/// path is on this machine is for the caller to find out. Also takes kitty's
+/// `kitty-shell-cwd://` URLs.
+fn path_of_file_url(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("file://")
+        .or_else(|| url.strip_prefix("kitty-shell-cwd://"))?;
+    let path = &rest[rest.find('/')?..];
+    let mut bytes = Vec::with_capacity(path.len());
+    let mut iter = path.bytes();
+    while let Some(byte) = iter.next() {
+        if byte == b'%' {
+            let hex = [iter.next()?, iter.next()?];
+            let hex = std::str::from_utf8(&hex).ok()?;
+            bytes.push(u8::from_str_radix(hex, 16).ok()?);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    let path = String::from_utf8(bytes).ok()?;
+    // `/C:/Users/me` on Windows is `C:/Users/me`.
+    let windows_drive =
+        path.len() >= 3 && path.as_bytes()[2] == b':' && path.as_bytes()[1].is_ascii_alphabetic();
+    Some(if windows_drive {
+        path[1..].to_owned()
+    } else {
+        path
+    })
 }

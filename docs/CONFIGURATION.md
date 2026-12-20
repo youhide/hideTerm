@@ -55,8 +55,14 @@ copy_on_select = true
 option_as_meta = false     # macOS: Option sends ESC + key
 command = ["/bin/zsh", "--login"]   # defaults to your shell
 working_directory = "~/code"        # defaults to your home folder
+inherit_directory = true   # new tabs and splits start where the current pane is
 env = { EDITOR = "vim" }
 ```
+
+With `inherit_directory`, a new tab or split of the same profile starts in
+the directory of the pane in focus. hideTerm knows it when the shell reports
+it (OSC 7, which fish and many zsh and bash setups do); on Linux it also asks
+the system, so it works with any shell.
 
 Programs can still change the cursor and colors; they go back to these
 settings when the program resets them or the terminal is reset.

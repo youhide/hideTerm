@@ -128,8 +128,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(PaneId, PaneView)> {
+        let directory = self.inherited_directory(profile, cx);
         let state = cx.global::<AppState>();
-        let options = state.spawn_options(profile);
+        let mut options = state.spawn_options(profile);
+        if directory.is_some() {
+            options.working_directory = directory;
+        }
         let settings = state.view_settings(profile, window.appearance());
         let (tx, rx) = futures::channel::mpsc::unbounded();
         let pane = match Pane::spawn(&options, INITIAL_SIZE, move |event| {
@@ -159,6 +163,19 @@ impl Workspace {
                 _subscription: subscription,
             },
         ))
+    }
+
+    /// Where a new pane of `profile` starts, when it follows the pane in
+    /// focus: same profile, and the profile asks for it.
+    fn inherited_directory(&self, profile: &str, cx: &App) -> Option<std::path::PathBuf> {
+        let state = cx.global::<AppState>();
+        if !state.config.profile(profile).terminal.inherit_directory {
+            return None;
+        }
+        let view = self.tabs.get(self.active)?.focused_view().read(cx);
+        (view.profile() == profile)
+            .then(|| view.working_directory())
+            .flatten()
     }
 
     fn on_terminal_event(
