@@ -64,6 +64,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Configurable fonts, ligatures and fallback.
 - [x] Configurable key bindings.
 - [x] Command palette: every action searchable by name, plus themes and profiles.
+- [x] Settings window: theme gallery, fonts with a live preview, profiles and
+      shortcut recording, written to `config.toml` without losing its comments.
 - [ ] Smooth scrolling and 120 Hz frame pacing.
 - [x] Measure input latency (key press to the program's answer on screen).
 - [ ] Track input latency over time, in CI.

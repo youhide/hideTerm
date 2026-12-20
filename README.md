@@ -86,6 +86,14 @@ output), WASM plugins and optional AI.
 <tr>
 <td colspan="2"><sub>In light mode, hideTerm switches to Alucard, Dracula's light variant.</sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/assets/settings.png" alt="The settings window: a gallery of themes, each shown as a small terminal"></td>
+<td width="50%"><img src="docs/assets/settings-text.png" alt="The settings window's Text section: font, size, line height, ligatures and a live preview"></td>
+</tr>
+<tr>
+<td><sub>Settings: pick a theme from the gallery, for light and dark mode.</sub></td>
+<td><sub>Fonts, with a live preview. Every change is saved to <code>config.toml</code>.</sub></td>
+</tr>
 </table>
 
 | | Feature | Milestone |
@@ -103,6 +111,7 @@ output), WASM plugins and optional AI.
 | ✅ | Profiles and themes (including `.itermcolors` import), live reload | M3 |
 | ✅ | Light and dark themes that follow the system; built-in theme gallery | M3 |
 | ✅ | Command palette and configurable key bindings | M3 |
+| ✅ | Settings window: themes, fonts, profiles and shortcuts, saved to the config file | M3 |
 | ✅ | Transparency and blur, configurable fonts, padding and line spacing | M3 |
 | 🗓️ | Smooth scrolling, tabs in the title bar, background image | M3 |
 | 🗓️ | Hotkey window, search, triggers, shell integration | M4 |
@@ -135,9 +144,9 @@ git clone https://github.com/youhide/hideTerm.git
 cd hideTerm && cargo run -p hideterm-ui
 ```
 
-**Make it yours:** open the command palette (`cmd-shift-p` on macOS,
-`ctrl-shift-p` elsewhere) and pick **Open Settings File**, or see
-[CONFIGURATION.md](docs/CONFIGURATION.md).
+**Make it yours:** open **Settings** with `cmd-,` on macOS or `ctrl-,`
+elsewhere. Every change there is saved to `config.toml`, which you can also
+edit by hand: see [CONFIGURATION.md](docs/CONFIGURATION.md).
 
 **Test it**
 

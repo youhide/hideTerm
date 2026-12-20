@@ -24,6 +24,7 @@
 //! next to the config file. [`watch`] reloads everything when any of it
 //! changes.
 
+mod edit;
 mod settings;
 mod theme;
 mod watch;
@@ -34,6 +35,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+pub use edit::{ConfigFile, Setting};
 pub use settings::{
     CursorSettings, CursorStyle, FontSettings, Settings, TerminalSettings, ThemeChoice,
     WindowSettings, default_font_family,

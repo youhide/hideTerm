@@ -4,7 +4,9 @@ mod app_state;
 mod command_palette;
 mod input;
 mod keys;
+mod settings_window;
 mod terminal_view;
+mod text_field;
 mod workspace;
 
 use futures::StreamExt;
@@ -37,6 +39,7 @@ fn main() {
 
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
+        cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
         cx.on_action(|_: &OpenConfig, cx| open_config(cx));
         cx.on_action(|_: &ReloadConfig, cx| reload_config(cx));
         cx.on_action(|_: &IncreaseFontSize, cx| zoom(ZOOM_STEP, cx));
@@ -46,7 +49,8 @@ fn main() {
         });
         cx.set_menus([
             Menu::new("hideTerm").items([
-                MenuItem::action("Settings…", OpenConfig),
+                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::action("Open Settings File", OpenConfig),
                 MenuItem::separator(),
                 MenuItem::action("Quit hideTerm", Quit),
             ]),

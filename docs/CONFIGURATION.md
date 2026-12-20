@@ -7,10 +7,20 @@ hideTerm reads its settings from `config.toml`:
 | macOS and Linux | `~/.config/hideterm/config.toml` (or `$XDG_CONFIG_HOME/hideterm/config.toml`) |
 | Windows | `%APPDATA%\hideterm\config.toml` |
 
-The file is optional: without it, everything has its default. **Open Settings
-File** in the command palette (`cmd-,` on macOS, `ctrl-,` elsewhere) creates
-it with every setting listed, commented out, with its default. Remove the `# `
-in front of a line to change it.
+The file is optional: without it, everything has its default.
+
+**The settings window** (`cmd-,` on macOS, `ctrl-,` elsewhere) changes
+everything below except the environment variables, fallback fonts and your own
+themes. Each change is written to the file at once, keeping your comments and
+the order of what is there; a **Reset** button next to a setting removes it
+from the file, so it goes back to its default (or, in a profile, to the
+default profile's value). Its **Keys** section records a shortcut when you
+click a command and press the keys.
+
+**Open Settings File** in the command palette, or **Edit config.toml…** in
+the settings window, opens the file itself, creating it with every setting
+listed, commented out, with its default. Remove the `# ` in front of a line to
+change it.
 
 hideTerm reloads the file as soon as it is saved. If the new file has a
 mistake, the window says what and where, and the last good settings stay in
@@ -155,7 +165,8 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Make Text Smaller | `decrease_font_size` | `cmd--` | `ctrl--` |
 | Reset Text Size | `reset_font_size` | `cmd-0` | `ctrl-0` |
 | Command Palette | `command_palette` | `cmd-shift-p` | `ctrl-shift-p` |
-| Open Settings File | `open_config` | `cmd-,` | `ctrl-,` |
+| Settings | `open_settings` | `cmd-,` | `ctrl-,` |
+| Open Settings File | `open_config` | — | — |
 | Reload Settings | `reload_config` | — | — |
 | Quit hideTerm | `quit` | `cmd-q` | — |
 

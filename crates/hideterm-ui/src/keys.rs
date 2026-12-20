@@ -13,6 +13,7 @@ actions!(
     [
         Quit,
         NewWindow,
+        OpenSettings,
         OpenConfig,
         ReloadConfig,
         IncreaseFontSize,
@@ -209,6 +210,7 @@ pub const COMMANDS: &[Command] = &[
         Workspace,
         ToggleCommandPalette
     ),
+    command!("open_settings", "Settings", App, OpenSettings),
     command!("open_config", "Open Settings File", App, OpenConfig),
     command!("reload_config", "Reload Settings", App, ReloadConfig),
     command!("quit", "Quit hideTerm", App, Quit),
@@ -258,7 +260,7 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("cmd--", "decrease_font_size"),
             ("cmd-0", "reset_font_size"),
             ("cmd-shift-p", "command_palette"),
-            ("cmd-,", "open_config"),
+            ("cmd-,", "open_settings"),
             ("cmd-q", "quit"),
         ]
     } else {
@@ -306,13 +308,21 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("ctrl--", "decrease_font_size"),
             ("ctrl-0", "reset_font_size"),
             ("ctrl-shift-p", "command_palette"),
-            ("ctrl-,", "open_config"),
+            ("ctrl-,", "open_settings"),
         ]
     }
 }
 
 /// The value in `[keys]` that removes a default binding.
-const UNBIND: &str = "none";
+pub const UNBIND: &str = "none";
+
+/// The keys `command` has out of the box.
+pub fn default_keys(command: &str) -> impl Iterator<Item = &'static str> {
+    default_bindings()
+        .iter()
+        .filter(move |(_, name)| *name == command)
+        .map(|(keys, _)| *keys)
+}
 
 /// Binds the default keys, changed by the config file's `[keys]` table.
 /// Returns what was wrong with that table, if anything.
@@ -321,7 +331,7 @@ pub fn bind_keys(cx: &mut App) -> Vec<String> {
     let user_keys = cx.global::<AppState>().config.keys.clone();
 
     let mut user_bindings = Vec::new();
-    let mut shortcuts: HashMap<&'static str, String> = HashMap::new();
+    let mut shortcuts: HashMap<&'static str, Vec<String>> = HashMap::new();
     for (keys, name) in &user_keys {
         let command = if name == UNBIND {
             None
@@ -339,7 +349,8 @@ pub fn bind_keys(cx: &mut App) -> Vec<String> {
                 if let Some(command) = command {
                     shortcuts
                         .entry(command.name)
-                        .or_insert_with(|| pretty(keys));
+                        .or_default()
+                        .push(keys.clone());
                 }
                 user_bindings.push((binding, command.is_some()));
             }
@@ -355,7 +366,7 @@ pub fn bind_keys(cx: &mut App) -> Vec<String> {
                 .iter()
                 .any(|(user, _)| user.keystrokes() == binding.keystrokes());
             if !overridden {
-                shortcuts.entry(name).or_insert_with(|| pretty(keys));
+                shortcuts.entry(name).or_default().push((*keys).to_owned());
             }
             (!overridden).then_some(binding)
         })
@@ -372,20 +383,41 @@ pub fn bind_keys(cx: &mut App) -> Vec<String> {
     errors
 }
 
-/// The keys of each command, as the command palette shows them.
-struct Shortcuts(HashMap<&'static str, String>);
+/// The keys bound to each command, the user's first.
+struct Shortcuts(HashMap<&'static str, Vec<String>>);
 
 impl Global for Shortcuts {}
 
-/// The keys bound to each command, by command name, ready to show.
+/// The main keys of each command, by command name, ready to show.
 pub fn shortcuts(cx: &App) -> HashMap<&'static str, String> {
+    bound_keys(cx)
+        .into_iter()
+        .filter_map(|(name, keys)| Some((name, pretty(keys.first()?))))
+        .collect()
+}
+
+/// Every key bound to each command, by command name, as the config file
+/// writes them.
+pub fn bound_keys(cx: &App) -> HashMap<&'static str, Vec<String>> {
     cx.try_global::<Shortcuts>()
         .map(|shortcuts| shortcuts.0.clone())
         .unwrap_or_default()
 }
 
+/// A keystroke as the config file writes it, such as `cmd-shift-t`.
+pub fn keystroke_text(keystroke: &gpui::Keystroke) -> String {
+    let os = if cfg!(target_os = "macos") {
+        gpui::OperatingSystem::Mac
+    } else if cfg!(target_os = "windows") {
+        gpui::OperatingSystem::Windows
+    } else {
+        gpui::OperatingSystem::Linux
+    };
+    keystroke.unparse(os)
+}
+
 /// `cmd-shift-t` → `⌘⇧T` on macOS, `Ctrl+Shift+T` elsewhere.
-fn pretty(keys: &str) -> String {
+pub fn pretty(keys: &str) -> String {
     keys.split_whitespace()
         .map(|stroke| {
             // The key is last; a key of `-` leaves an empty last part.
@@ -403,7 +435,9 @@ fn pretty(keys: &str) -> String {
                     (false, "ctrl" | "secondary") => "Ctrl+",
                     (false, "shift") => "Shift+",
                     (false, "alt") => "Alt+",
-                    (false, "cmd") => "Super+",
+                    (true, "super" | "win") => "⌘",
+                    (false, "cmd" | "super") => "Super+",
+                    (false, "win") => "Win+",
                     (_, other) => other,
                 };
                 out.push_str(name);
@@ -418,6 +452,12 @@ fn pretty(keys: &str) -> String {
                 "pageup" => "PgUp".to_owned(),
                 "pagedown" => "PgDn".to_owned(),
                 "insert" => "Insert".to_owned(),
+                "space" => "Space".to_owned(),
+                "backspace" => "⌫".to_owned(),
+                "delete" => "Del".to_owned(),
+                "escape" => "Esc".to_owned(),
+                "home" => "Home".to_owned(),
+                "end" => "End".to_owned(),
                 key => key.to_uppercase(),
             };
             out + &key
