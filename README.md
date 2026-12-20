@@ -46,7 +46,8 @@ Performance is a feature: it is measured, and it must not regress.
 <td width="50%" valign="top">
 
 ### 🧰 iTerm's features, everywhere
-Tabs, splits and profiles. Hotkey window. `tmux -CC` integration. Shell
+Tabs, splits and profiles; drag a tab by its icon to reorder it, tear it
+out into a window of its own, or join it to another window. Hotkey window. `tmux -CC` integration. Shell
 integration, triggers, search, instant replay, and clickable file paths.
 
 </td>
@@ -150,6 +151,7 @@ output) and WASM plugins.
 | ✅ | Dead keys and input methods (Japanese, Chinese, Korean) | M2 |
 | ✅ | `vttest`, snapshot and fuzz tests, throughput and input latency benchmarks in CI | M2 |
 | ✅ | Tabs and splits, with keyboard navigation and draggable dividers | M3 |
+| ✅ | Drag tabs between windows: reorder, tear out, join | M4 |
 | ✅ | Profiles and themes (including `.itermcolors` import), live reload | M3 |
 | ✅ | Light and dark themes that follow the system; built-in theme gallery | M3 |
 | ✅ | Command palette and configurable key bindings | M3 |

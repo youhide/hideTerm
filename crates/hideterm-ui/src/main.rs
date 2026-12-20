@@ -131,7 +131,7 @@ fn main() {
             open_window(cx);
         }
         for (key, window) in saved {
-            open_window_with(Some((key, window)), cx);
+            open_window_with(Opening::Saved(key, window), cx);
         }
         cx.activate(true);
     });
@@ -229,11 +229,43 @@ fn zoom(points: f32, cx: &mut App) {
 /// Opens a window with a tab of the default profile, sized to the
 /// configured number of cells.
 fn open_window(cx: &mut App) {
-    open_window_with(None, cx);
+    open_window_with(Opening::Fresh, cx);
 }
 
-/// Opens a window, as the last run left it when `saved` says how.
-fn open_window_with(saved: Option<(String, sessions::SavedWindow)>, cx: &mut App) {
+/// What a new window shows, and where.
+enum Opening {
+    /// A tab of the default profile, where the last window was.
+    Fresh,
+    /// A window as the last run left it.
+    Saved(String, sessions::SavedWindow),
+    /// A tab dragged out of another window, at `bounds`.
+    Moved {
+        tabs: workspace::Detached,
+        bounds: Bounds<gpui::Pixels>,
+        display: Option<gpui::DisplayId>,
+    },
+}
+
+/// Opens a window with `tabs`, a tab dragged out of another one, at
+/// `bounds`.
+pub fn open_moved_tab(
+    tabs: workspace::Detached,
+    bounds: Bounds<gpui::Pixels>,
+    display: Option<gpui::DisplayId>,
+    cx: &mut App,
+) {
+    open_window_with(
+        Opening::Moved {
+            tabs,
+            bounds,
+            display,
+        },
+        cx,
+    );
+}
+
+/// Opens a window as `opening` says.
+fn open_window_with(opening: Opening, cx: &mut App) {
     let state = cx.global::<AppState>();
     let profile = state.default_profile();
     let settings = state.view_settings(&profile, gpui::WindowAppearance::Dark);
@@ -261,10 +293,11 @@ fn open_window_with(saved: Option<(String, sessions::SavedWindow)>, cx: &mut App
 
     // Where this window, or else the last one, was; a new window next to
     // others opens a little below and right of the last one.
-    let place = match saved
-        .as_ref()
-        .and_then(|(_, saved)| saved.placement.clone())
-    {
+    let saved_place = match &opening {
+        Opening::Saved(_, saved) => saved.placement.clone(),
+        _ => None,
+    };
+    let place = match saved_place {
         Some(place) => Some(place),
         None => placement::last().map(|place| {
             if cx.windows().is_empty() {
@@ -274,13 +307,17 @@ fn open_window_with(saved: Option<(String, sessions::SavedWindow)>, cx: &mut App
             }
         }),
     };
-    let (window_bounds, display_id) =
-        place
+    let (window_bounds, display_id) = match &opening {
+        Opening::Moved {
+            bounds, display, ..
+        } => (WindowBounds::Windowed(*bounds), *display),
+        _ => place
             .and_then(|place| place.to_window(cx))
             .unwrap_or_else(|| {
                 let bounds = Bounds::centered(None, window_size, cx);
                 (WindowBounds::Windowed(bounds), None)
-            });
+            }),
+    };
     cx.open_window(
         WindowOptions {
             window_bounds: Some(window_bounds),
@@ -299,9 +336,14 @@ fn open_window_with(saved: Option<(String, sessions::SavedWindow)>, cx: &mut App
         },
         move |window, cx| {
             cx.new(|cx| {
-                match saved {
-                    Some((key, saved)) => Workspace::reopen(key, &saved, &profile, window, cx),
-                    None => Workspace::new_persistent(&profile, window, cx),
+                match opening {
+                    Opening::Saved(key, saved) => {
+                        Workspace::reopen(key, &saved, &profile, window, cx)
+                    }
+                    Opening::Fresh => Workspace::new_persistent(&profile, window, cx),
+                    Opening::Moved { tabs, .. } => {
+                        Workspace::with_moved_tab(tabs, &profile, window, cx)
+                    }
                 }
                 .with_titlebar_tabs(titlebar_tabs)
             })

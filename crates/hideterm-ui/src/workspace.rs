@@ -3,13 +3,15 @@
 use std::collections::HashMap;
 
 use gpui::{
-    App, ClickEvent, Context, DispatchPhase, Entity, FocusHandle, Hsla, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString, Subscription, WeakEntity,
-    Window, WindowControlArea, canvas, div, prelude::*, px,
+    AnyWindowHandle, App, Bounds, ClickEvent, Context, CursorStyle, DispatchPhase, DisplayId,
+    Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, Render, SharedString, Subscription, WeakEntity, Window,
+    WindowControlArea, canvas, div, point, prelude::*, px,
 };
 use hideterm_core::Rgb;
 use hideterm_mux::{
-    Axis, Direction, Divider, Layout, Pane, PaneId, PtySize, Rect, Tmux, TmuxEvent, TmuxLayout,
+    Axis, Direction, Divider, Layout, LayoutTree, Pane, PaneId, PtySize, Rect, Tmux, TmuxEvent,
+    TmuxLayout,
 };
 
 use crate::app_state::{AppState, ViewSettings};
@@ -90,6 +92,35 @@ impl Tab {
     }
 }
 
+/// How far the mouse moves with a tab's icon held before the tab follows it.
+const TAB_DRAG_THRESHOLD: f32 = 5.;
+/// How far below a tab bar a dragged tab still drops into it.
+const TAB_DROP_SLACK: f32 = 12.;
+
+/// A tab being dragged by its icon.
+struct TabDrag {
+    index: usize,
+    /// Where the mouse went down, in the window.
+    start: Point<Pixels>,
+    /// Whether it went far enough to be a drag rather than a click.
+    moved: bool,
+    target: DropTarget,
+}
+
+/// Where a dragged tab would land if let go now.
+#[derive(Clone, Copy, PartialEq)]
+enum DropTarget {
+    /// Nowhere: letting go does nothing.
+    Nowhere,
+    /// In this window's tab bar, before tab `usize`.
+    Here(usize),
+    /// In another window's tab bar, before its tab `usize`.
+    Window(AnyWindowHandle, usize),
+    /// Out of every tab bar: into a window of its own, at this point on the
+    /// display.
+    NewWindow(Point<Pixels>),
+}
+
 /// A window's tabs and sessions without the window, to show them again in
 /// another one (see [`Workspace::detach`]).
 pub struct Detached {
@@ -147,6 +178,13 @@ pub struct Workspace {
     spawn_error: Option<String>,
     /// The tab bar is the window's title bar.
     titlebar_tabs: bool,
+    /// A tab being dragged by its icon.
+    tab_drag: Option<TabDrag>,
+    /// Where a tab dragged over this window's tab bar would go, to mark it.
+    drop_marker: Option<usize>,
+    /// The mouse went down on a tab in the title bar: dragging it moves the
+    /// window.
+    window_move_armed: bool,
     /// The key this window's layout is kept under on the session server,
     /// if its shells run there.
     session_key: Option<String>,
@@ -363,6 +401,23 @@ impl Workspace {
         workspace
     }
 
+    /// A window showing a tab dragged out of another one. Its shells keep
+    /// running on the session server when they did.
+    pub fn with_moved_tab(
+        tabs: Detached,
+        profile: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut workspace = Self::empty(window, cx);
+        workspace.make_persistent(crate::sessions::new_window_key(), window, cx);
+        workspace.adopt(tabs, 0, window, cx);
+        if workspace.tabs.is_empty() {
+            workspace.open_tab(profile, window, cx);
+        }
+        workspace
+    }
+
     /// Draws the tab bar as the window's title bar: the window was opened
     /// with a transparent one.
     pub fn with_titlebar_tabs(mut self, on: bool) -> Self {
@@ -429,6 +484,9 @@ impl Workspace {
             blur_radius: None,
             spawn_error: None,
             titlebar_tabs: false,
+            tab_drag: None,
+            drop_marker: None,
+            window_move_armed: false,
             session_key: None,
             placement: None,
             placement_save: None,
@@ -994,6 +1052,356 @@ impl Workspace {
         cx.notify();
     }
 
+    // ----- Dragging tabs -----
+
+    /// Tab `index`'s icon, which drags the tab: to another place in the
+    /// bar, into another window's bar, or out into a window of its own.
+    fn tab_handle(
+        &self,
+        index: usize,
+        chrome: Chrome,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let held = self
+            .tab_drag
+            .as_ref()
+            .is_some_and(|drag| drag.index == index);
+        div()
+            .id(("tab-handle", index))
+            .group("tab-handle")
+            .flex_none()
+            .p(px(3.))
+            .rounded(px(5.))
+            .cursor(if held {
+                CursorStyle::ClosedHand
+            } else {
+                CursorStyle::OpenHand
+            })
+            .hover(|handle| handle.bg(chrome.accent.opacity(0.2)))
+            .when(held, |handle| handle.bg(chrome.accent.opacity(0.32)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.start_tab_drag(index, event.position, cx);
+                }),
+            )
+            .child(terminal_glyph(chrome, active || held))
+    }
+
+    /// The mouse went down on tab `index`'s icon.
+    fn start_tab_drag(&mut self, index: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.tab_drag = Some(TabDrag {
+            index,
+            start: position,
+            moved: false,
+            target: DropTarget::Nowhere,
+        });
+        cx.notify();
+    }
+
+    fn on_tab_drag(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = &mut self.tab_drag else {
+            return;
+        };
+        if !drag.moved {
+            let moved = event.position - drag.start;
+            if moved.x.abs().max(moved.y.abs()) < px(TAB_DRAG_THRESHOLD) {
+                return;
+            }
+            drag.moved = true;
+        }
+        let index = drag.index;
+        let target = self.drop_target(index, event.position, window, cx);
+        self.set_drop_target(target, cx);
+        cx.notify();
+    }
+
+    fn end_tab_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = self.tab_drag.take() else {
+            return;
+        };
+        self.set_drop_target(DropTarget::Nowhere, cx);
+        cx.notify();
+        if !drag.moved {
+            self.select_tab(drag.index, window, cx);
+            return;
+        }
+        match drag.target {
+            DropTarget::Nowhere => {}
+            DropTarget::Here(to) => self.move_tab(drag.index, to, window, cx),
+            DropTarget::Window(handle, at) => {
+                let Some(tabs) = self.take_tab(drag.index, cx) else {
+                    return;
+                };
+                let moved = handle.update(cx, |root, target, cx| {
+                    if let Ok(workspace) = root.downcast::<Workspace>() {
+                        workspace.update(cx, |workspace, cx| {
+                            workspace.adopt(tabs, at, target, cx);
+                        });
+                    }
+                    target.activate_window();
+                });
+                if moved.is_err() {
+                    log::warn!("the window the tab was dropped on is gone");
+                }
+                self.after_change(window, cx);
+            }
+            DropTarget::NewWindow(at) => {
+                let Some(tabs) = self.take_tab(drag.index, cx) else {
+                    return;
+                };
+                // The new window opens with its tab under the mouse, as
+                // large as this one.
+                let size = window.bounds().size;
+                let grab = point(px(TRAFFIC_LIGHTS_WIDTH + 40.), px(TITLEBAR_HEIGHT / 2.));
+                let bounds = Bounds::new(at - grab, size);
+                let display = window.display(cx).map(|display| display.id());
+                crate::open_moved_tab(tabs, bounds, display, cx);
+                self.after_change(window, cx);
+            }
+        }
+    }
+
+    /// Where tab `index`, dragged to `position` in this window, would go.
+    fn drop_target(
+        &self,
+        index: usize,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> DropTarget {
+        let movable = self.tab_can_leave(index, cx);
+        if let Some(at) = self.bar_drop_index(position, window) {
+            return DropTarget::Here(at);
+        }
+        let display = window.display(cx).map(|display| display.id());
+        let global = window.bounds().origin + point(px(0.), content_top(window)) + position;
+        if movable {
+            let me = window.window_handle();
+            // Front to back where the system says; on X11 it does not.
+            let mut windows = cx.window_stack().unwrap_or_default();
+            for handle in cx.windows() {
+                if !windows.contains(&handle) {
+                    windows.push(handle);
+                }
+            }
+            for handle in windows {
+                if handle == me {
+                    continue;
+                }
+                let at = handle
+                    .update(cx, |root, target, cx| {
+                        let workspace = root.downcast::<Workspace>().ok()?;
+                        workspace.read(cx).bar_drop_at(global, display, target, cx)
+                    })
+                    .ok()
+                    .flatten();
+                if let Some(at) = at {
+                    return DropTarget::Window(handle, at);
+                }
+            }
+        }
+        // Out of every tab bar: a window of its own, unless it is this
+        // window's only tab.
+        if movable && self.tabs.len() > 1 {
+            DropTarget::NewWindow(global)
+        } else {
+            DropTarget::Nowhere
+        }
+    }
+
+    /// Whether tab `index` can go to another window: tmux tabs, and panes
+    /// running tmux, belong to this one.
+    fn tab_can_leave(&self, index: usize, cx: &App) -> bool {
+        self.tabs.get(index).is_some_and(|tab| {
+            tab.tmux.is_none()
+                && tab
+                    .panes
+                    .values()
+                    .all(|pane| pane.view.read(cx).tmux_session().is_none())
+        })
+    }
+
+    /// Where a tab dropped at `position` in this window goes in its tab
+    /// bar, if that is on the bar.
+    fn bar_drop_index(&self, position: Point<Pixels>, window: &Window) -> Option<usize> {
+        let height = match self.tab_bar_height() {
+            0. => TAB_BAR_HEIGHT,
+            height => height,
+        };
+        let width = window.viewport_size().width.as_f32();
+        let (x, y) = (position.x.as_f32(), position.y.as_f32());
+        if x < 0. || x > width || y < -content_top(window).as_f32() || y > height + TAB_DROP_SLACK {
+            return None;
+        }
+        let (start, end) = self.tab_span(window);
+        let count = self.tabs.len().max(1);
+        if self.titlebar_tabs && self.tabs.len() == 1 {
+            return Some(usize::from(x > (start + end) / 2.));
+        }
+        let tab_width = ((end - start) / count as f32).max(1.);
+        Some((((x - start) / tab_width).round().max(0.) as usize).min(self.tabs.len()))
+    }
+
+    /// Where a tab dropped at `global`, a point on `display`, goes in this
+    /// window's tab bar, if that is on it.
+    fn bar_drop_at(
+        &self,
+        global: Point<Pixels>,
+        display: Option<DisplayId>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<usize> {
+        if window.display(cx).map(|display| display.id()) != display {
+            return None;
+        }
+        let local = global - window.bounds().origin - point(px(0.), content_top(window));
+        self.bar_drop_index(local, window)
+    }
+
+    /// Where the tabs start and end across the tab bar, in pixels.
+    fn tab_span(&self, window: &Window) -> (f32, f32) {
+        let width = window.viewport_size().width.as_f32();
+        let start = if self.titlebar_tabs && cfg!(target_os = "macos") && !window.is_fullscreen() {
+            TRAFFIC_LIGHTS_WIDTH
+        } else {
+            0.
+        };
+        let mut trailing = TAB_BAR_HEIGHT;
+        if self.titlebar_tabs {
+            trailing += 28.;
+            if cfg!(target_os = "windows") {
+                trailing += 3. * CAPTION_BUTTON_WIDTH;
+            }
+        }
+        (start, (width - trailing).max(start + 1.))
+    }
+
+    /// Marks where the dragged tab would land, here or in another window.
+    fn set_drop_target(&mut self, target: DropTarget, cx: &mut Context<Self>) {
+        let Some(drag) = &mut self.tab_drag else {
+            if let DropTarget::Nowhere = target {
+                self.drop_marker = None;
+            }
+            return;
+        };
+        let old = std::mem::replace(&mut drag.target, target);
+        if old == target {
+            return;
+        }
+        let mark = |handle: AnyWindowHandle, marker: Option<usize>, cx: &mut App| {
+            let _ = handle.update(cx, |root, _, cx| {
+                if let Ok(workspace) = root.downcast::<Workspace>() {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.drop_marker = marker;
+                        cx.notify();
+                    });
+                }
+            });
+        };
+        if let DropTarget::Window(handle, _) = old {
+            mark(handle, None, cx);
+        }
+        self.drop_marker = None;
+        match target {
+            DropTarget::Here(at) => self.drop_marker = Some(at),
+            DropTarget::Window(handle, at) => mark(handle, Some(at), cx),
+            DropTarget::Nowhere | DropTarget::NewWindow(_) => {}
+        }
+    }
+
+    /// Moves tab `from` to before tab `to`, in this window.
+    fn move_tab(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if from >= self.tabs.len() {
+            return;
+        }
+        let to = if to > from { to - 1 } else { to }.min(self.tabs.len() - 1);
+        let active = self.active;
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        self.active = if active == from {
+            to
+        } else {
+            let mut active = active;
+            if from < active {
+                active -= 1;
+            }
+            if to <= active {
+                active += 1;
+            }
+            active
+        };
+        self.after_change(window, cx);
+    }
+
+    /// Takes tab `index` out of this window, its shells still running, to
+    /// show it in another.
+    fn take_tab(&mut self, index: usize, cx: &App) -> Option<Detached> {
+        if index >= self.tabs.len() {
+            return None;
+        }
+        let tab = self.tabs.remove(index);
+        if self.active > index {
+            self.active -= 1;
+        }
+        let sessions = tab
+            .panes
+            .iter()
+            .map(|(id, pane)| (*id, pane.view.read(cx).session()))
+            .collect();
+        Some(Detached {
+            tabs: vec![(tab.layout, sessions, None)],
+            active: 0,
+            next_pane: 0,
+        })
+    }
+
+    /// Shows `tabs`, taken from another window, here, from tab `at` on.
+    fn adopt(&mut self, tabs: Detached, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let mut at = at.min(self.tabs.len());
+        let mut first = None;
+        for (mut layout, sessions, _) in tabs.tabs {
+            let mut ids = HashMap::new();
+            let mut panes = HashMap::new();
+            for (old, session) in sessions {
+                if session.has_exited() {
+                    layout.remove(old);
+                    continue;
+                }
+                let id = PaneId(self.next_pane);
+                self.next_pane += 1;
+                ids.insert(old, id);
+                panes.insert(id, self.show_session(id, session, window, cx));
+            }
+            let Some(tree) = renumber(layout.tree(), &ids) else {
+                continue;
+            };
+            let focused = ids
+                .get(&layout.focused())
+                .copied()
+                .or_else(|| ids.values().next().copied());
+            let Some(focused) = focused else {
+                continue;
+            };
+            self.tabs.insert(
+                at,
+                Tab {
+                    layout: Layout::from_tree(tree, focused),
+                    panes,
+                    tmux: None,
+                },
+            );
+            first.get_or_insert(at);
+            at += 1;
+        }
+        if let Some(first) = first {
+            self.active = first;
+            self.after_change(window, cx);
+        }
+    }
+
     // ----- Command palette -----
 
     fn toggle_palette(
@@ -1104,6 +1512,15 @@ impl Workspace {
                 })
                 .flatten()
         };
+        let marker = self.drop_marker;
+        let count = self.tabs.len();
+        // The tab being dragged out fades, to show it is leaving.
+        let leaving = self
+            .tab_drag
+            .as_ref()
+            .filter(|drag| drag.moved && !matches!(drag.target, DropTarget::Here(_)))
+            .map(|drag| drag.index);
+        let moves_window = titlebar && cfg!(target_os = "macos");
         let tabs = self
             .tabs
             .iter()
@@ -1113,6 +1530,7 @@ impl Workspace {
                 let active = i == self.active;
                 let title: SharedString = tab_title(tab, cx).into();
                 let keys = tab_keys(i);
+                let handle = self.tab_handle(i, chrome, active, cx);
                 div()
                     .id(("tab", i))
                     .group("tab")
@@ -1143,6 +1561,39 @@ impl Workspace {
                         )
                     })
                     .when(!active, |tab| tab.hover(|tab| tab.bg(chrome.hover)))
+                    .when(leaving == Some(i), |tab| tab.opacity(0.4))
+                    .when(marker == Some(i), |tab| {
+                        tab.child(drop_line(chrome).left(px(-1.)))
+                    })
+                    .when(marker == Some(count) && i + 1 == count, |tab| {
+                        tab.child(drop_line(chrome).right(px(-1.)))
+                    })
+                    // In the title bar, dragging a tab moves the window, as
+                    // the rest of a title bar does; its icon moves the tab.
+                    .when(moves_window, |tab| {
+                        tab.on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseDownEvent, _, _| {
+                                this.window_move_armed = true;
+                            }),
+                        )
+                        .on_mouse_up(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseUpEvent, _, _| {
+                                this.window_move_armed = false;
+                            }),
+                        )
+                        .on_mouse_move(cx.listener(
+                            |this, event: &MouseMoveEvent, window, _| {
+                                if this.window_move_armed
+                                    && event.pressed_button == Some(MouseButton::Left)
+                                {
+                                    this.window_move_armed = false;
+                                    window.start_window_move();
+                                }
+                            },
+                        ))
+                    })
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.select_tab(i, window, cx);
                     }))
@@ -1152,7 +1603,7 @@ impl Workspace {
                             this.close_tab(i, window, cx);
                         }),
                     )
-                    .child(terminal_glyph(chrome, active))
+                    .child(handle)
                     .child(
                         div()
                             .flex_1()
@@ -1189,7 +1640,8 @@ impl Workspace {
                             }))
                             .child("×"),
                     )
-            });
+            })
+            .collect::<Vec<_>>();
         let height = self.tab_bar_height();
         let leading =
             (titlebar && cfg!(target_os = "macos") && !window.is_fullscreen()).then(|| {
@@ -1201,6 +1653,9 @@ impl Workspace {
         // The free part of a title bar moves the window.
         // With tabs, they fill the bar, as in iTerm, leaving a sliver to
         // grab; alone, the title takes the room.
+        let lone_handle = lone_title
+            .is_some()
+            .then(|| self.tab_handle(0, chrome, true, cx));
         let filler = titlebar.then(|| {
             title_drag_area(
                 "title-free",
@@ -1214,6 +1669,13 @@ impl Workspace {
                     .when(lone_title.is_some(), |area| {
                         area.justify_start().px_2().gap_2()
                     })
+                    .relative()
+                    .when(lone_title.is_some() && marker == Some(0), |area| {
+                        area.child(drop_line(chrome).left(px(0.)))
+                    })
+                    .when(lone_title.is_some() && marker == Some(1), |area| {
+                        area.child(drop_line(chrome).right(px(0.)))
+                    })
                     .text_color(chrome.text)
                     .children(lone_title.clone().map(|title| {
                         div()
@@ -1221,7 +1683,7 @@ impl Workspace {
                             .items_center()
                             .gap_2()
                             .overflow_hidden()
-                            .child(terminal_glyph(chrome, true))
+                            .children(lone_handle)
                             .child(
                                 div()
                                     .overflow_hidden()
@@ -1241,6 +1703,8 @@ impl Workspace {
             .h(px(height))
             .w_full()
             .bg(chrome.bar)
+            // A tab dragged over the bar would land here.
+            .when(marker.is_some(), |bar| bar.bg(chrome.accent.opacity(0.14)))
             .text_sm()
             .border_b_1()
             .border_color(chrome.divider.opacity(0.5))
@@ -1551,6 +2015,15 @@ impl Render for Workspace {
         let notice = self.render_notice(chrome, cx);
         let update_notice = self.render_update_notice(chrome, cx);
         let palette = self.palette.as_ref().map(|(palette, _)| palette.clone());
+        let tab_drag = self.tab_drag.is_some().then(|| {
+            let view = cx.entity().downgrade();
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| follow_tab_drag(view, window),
+            )
+            .absolute()
+            .size_full()
+        });
 
         div()
             .track_focus(&self.focus_handle)
@@ -1637,6 +2110,7 @@ impl Render for Workspace {
             .children(notice)
             .children(update_notice)
             .children(palette)
+            .children(tab_drag)
     }
 }
 
@@ -1660,6 +2134,45 @@ fn follow_drag(view: WeakEntity<Workspace>, window: &mut Window) {
     });
 }
 
+/// Follows a tab dragged by its icon, wherever the mouse goes, out of the
+/// window too.
+fn follow_tab_drag(view: WeakEntity<Workspace>, window: &mut Window) {
+    window.on_mouse_event({
+        let view = view.clone();
+        move |event: &MouseMoveEvent, phase, window, cx: &mut App| {
+            if phase == DispatchPhase::Bubble {
+                let _ = view.update(cx, |this, cx| this.on_tab_drag(event, window, cx));
+            }
+        }
+    });
+    window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx: &mut App| {
+        if phase == DispatchPhase::Bubble {
+            let _ = view.update(cx, |this, cx| this.end_tab_drag(window, cx));
+        }
+    });
+}
+
+/// How far below the window's top its content starts: the height of a
+/// title bar the system draws, none when the tabs are the title bar.
+fn content_top(window: &Window) -> Pixels {
+    (window.bounds().size.height - window.viewport_size().height).max(px(0.))
+}
+
+/// `tree` with its panes renumbered as `ids` says; `None` if it has a pane
+/// `ids` does not know.
+fn renumber(tree: LayoutTree, ids: &HashMap<PaneId, PaneId>) -> Option<LayoutTree> {
+    Some(match tree {
+        LayoutTree::Pane(id) => LayoutTree::Pane(*ids.get(&id)?),
+        LayoutTree::Split(axis, children) => LayoutTree::Split(
+            axis,
+            children
+                .into_iter()
+                .map(|(child, share)| Some((renumber(child, ids)?, share)))
+                .collect::<Option<_>>()?,
+        ),
+    })
+}
+
 /// Positions `element` at `rect` within its parent.
 fn place<E: Styled>(element: E, rect: Rect) -> E {
     element
@@ -1671,6 +2184,17 @@ fn place<E: Styled>(element: E, rect: Rect) -> E {
 }
 
 /// The tab bar's `+`.
+/// Where a dragged tab would land in a tab bar.
+fn drop_line(chrome: Chrome) -> gpui::Div {
+    div()
+        .absolute()
+        .top(px(5.))
+        .bottom(px(5.))
+        .w(px(3.))
+        .rounded(px(1.5))
+        .bg(chrome.accent)
+}
+
 /// The little terminal that marks a tab, as iTerm draws it.
 fn terminal_glyph(chrome: Chrome, active: bool) -> impl IntoElement {
     let color = if active {
@@ -1691,6 +2215,8 @@ fn terminal_glyph(chrome: Chrome, active: bool) -> impl IntoElement {
         .text_size(px(9.))
         .font_weight(gpui::FontWeight::BOLD)
         .line_height(px(12.))
+        // Lights up under the mouse, as something to grab.
+        .group_hover("tab-handle", |glyph| glyph.bg(chrome.accent))
         .child(">_")
 }
 

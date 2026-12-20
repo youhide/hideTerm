@@ -86,6 +86,12 @@ it blurred: on macOS as much as `blur_radius` says, like iTerm2's "Blur
 radius"; an acrylic blur on Windows, or Windows 11's Mica with
 `blur_material`. On Linux it depends on the compositor.
 
+A tab's icon is its handle: drag it along the tab bar to reorder the tabs,
+onto another window's tab bar to move the tab there, or anywhere else to
+give it a window of its own. Its shells keep running through the move.
+Dragging the rest of a tab bar in the title bar moves the window, with all
+its tabs.
+
 A window opens where the last one was, at the size it had (`columns` and
 `rows` only size the first one); windows that come back with persistent
 sessions each return to their own place. A place on a display that is no

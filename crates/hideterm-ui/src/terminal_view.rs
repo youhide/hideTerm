@@ -365,7 +365,19 @@ impl TerminalView {
     ) -> Self {
         let home = session.events.clone();
         let events_task = cx.spawn_in(window, async move |this, cx| {
-            let Some(mut lease) = LeasedEvents::take(&home) else {
+            // A session moving to another window is still held by its old
+            // view until that one is dropped, a moment later.
+            let mut lease = None;
+            for _ in 0..200 {
+                lease = LeasedEvents::take(&home);
+                if lease.is_some() {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(10))
+                    .await;
+            }
+            let Some(mut lease) = lease else {
                 log::warn!("a terminal session is shown twice");
                 return;
             };
