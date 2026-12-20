@@ -189,12 +189,17 @@ impl Pty {
         self.master.resize(size.into())
     }
 
-    /// Whether the process has exited.
     /// The process's id, if the system gives one.
     pub fn pid(&self) -> Option<u32> {
         self.pid
     }
 
+    /// Whether the process has exited, as far as [`Pty::on_exit`] knows.
+    pub fn exited(&self) -> bool {
+        self.exited.load(Ordering::Acquire)
+    }
+
+    /// Whether the process has exited.
     pub fn has_exited(&mut self) -> bool {
         match &mut self.child {
             Some(child) => !matches!(child.try_wait(), Ok(None)),

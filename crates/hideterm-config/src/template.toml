@@ -73,6 +73,17 @@
 # "secondary-shift-t" = "new_tab"
 # "ctrl-shift-w" = "none"
 
+## The hotkey window: a terminal that drops down from the top of the screen
+## with a shortcut that works from any app. Off until it has a key.
+[hotkey_window]
+# key = "alt-space"
+## Its height, as a share of the screen's.
+# height = 0.45
+## The profile its tabs open with.
+# profile = "Default"
+## Hide it when you click another window.
+# hide_on_focus_loss = true
+
 ## Your own themes. Missing colors are worked out from the others.
 # [themes."My Theme"]
 # foreground = "#c0caf5"

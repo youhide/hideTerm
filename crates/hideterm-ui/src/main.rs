@@ -2,6 +2,7 @@
 
 mod app_state;
 mod command_palette;
+mod hotkey;
 mod input;
 mod keys;
 mod settings_window;
@@ -36,6 +37,8 @@ fn main() {
         cx.set_global(AppState::load(hideterm_config::config_dir()));
         apply_key_bindings(cx);
         watch_config(cx);
+        hotkey::init(cx);
+        apply_hotkey(cx);
 
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
@@ -82,9 +85,10 @@ fn main() {
             ]),
         ]);
 
-        // Closing the last window quits, on every platform.
+        // Closing the last window quits, on every platform, unless the
+        // hotkey window may be called up.
         cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
+            if cx.windows().is_empty() && !hotkey::keeps_app_running(cx) {
                 cx.quit();
             }
         })
@@ -144,6 +148,21 @@ fn reload_config(cx: &mut App) {
     let result = hideterm_config::Config::load(&dir);
     cx.update_global::<AppState, _>(|state, _| state.reloaded(result));
     apply_key_bindings(cx);
+    apply_hotkey(cx);
+}
+
+/// Registers the hotkey window's shortcut, reporting why it could not be
+/// with the other settings errors.
+fn apply_hotkey(cx: &mut App) {
+    if let Some(message) = hotkey::apply_settings(cx) {
+        log::error!("{message}");
+        cx.update_global::<AppState, _>(|state, _| {
+            state.error = Some(match state.error.take() {
+                Some(error) => format!("{error}; {message}"),
+                None => message,
+            });
+        });
+    }
 }
 
 /// Opens the config file in the system's editor, creating it first.

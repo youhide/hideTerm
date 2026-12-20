@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::cell::Cell as StdCell;
+use std::cell::{Cell as StdCell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -55,7 +55,65 @@ pub enum TerminalViewEvent {
 
 /// A terminal pane in a window: draws the screen, sends keys to the process,
 /// and keeps the PTY's size in step with the window.
+/// A shell session: its pane, the events the pane sends, and the profile it
+/// was opened with. It outlives the view showing it, so a window can close
+/// and its sessions go on in another (the hotkey window does that).
+#[derive(Clone)]
+pub struct Session {
+    pane: Rc<Pane>,
+    /// Taken by the view showing the session, and put back when that view
+    /// goes away, so events wait for the next view instead of being lost.
+    events: Rc<RefCell<Option<UnboundedReceiver<PaneEvent>>>>,
+    profile: String,
+}
+
+impl Session {
+    pub fn new(pane: Pane, events: UnboundedReceiver<PaneEvent>, profile: String) -> Self {
+        Self {
+            pane: Rc::new(pane),
+            events: Rc::new(RefCell::new(Some(events))),
+            profile,
+        }
+    }
+
+    pub fn profile(&self) -> &str {
+        &self.profile
+    }
+
+    pub fn has_exited(&self) -> bool {
+        self.pane.has_exited()
+    }
+}
+
+/// A session's events, borrowed by a view's event loop and given back when
+/// the loop ends or is dropped.
+struct LeasedEvents {
+    events: Option<UnboundedReceiver<PaneEvent>>,
+    home: Rc<RefCell<Option<UnboundedReceiver<PaneEvent>>>>,
+}
+
+impl LeasedEvents {
+    fn take(home: &Rc<RefCell<Option<UnboundedReceiver<PaneEvent>>>>) -> Option<Self> {
+        let events = home.borrow_mut().take()?;
+        Some(Self {
+            events: Some(events),
+            home: home.clone(),
+        })
+    }
+
+    fn receiver(&mut self) -> &mut UnboundedReceiver<PaneEvent> {
+        self.events.as_mut().expect("events are held until dropped")
+    }
+}
+
+impl Drop for LeasedEvents {
+    fn drop(&mut self) {
+        *self.home.borrow_mut() = self.events.take();
+    }
+}
+
 pub struct TerminalView {
+    session: Session,
     pane: Rc<Pane>,
     /// The profile the pane was opened with.
     profile: String,
@@ -170,14 +228,18 @@ impl GridLayout {
 impl TerminalView {
     /// Shows `pane`, redrawing whenever `events` reports a change.
     pub fn new(
-        pane: Pane,
-        mut events: UnboundedReceiver<PaneEvent>,
-        profile: String,
+        session: Session,
         settings: ViewSettings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let home = session.events.clone();
         let events_task = cx.spawn_in(window, async move |this, cx| {
+            let Some(mut lease) = LeasedEvents::take(&home) else {
+                log::warn!("a terminal session is shown twice");
+                return;
+            };
+            let events = lease.receiver();
             while let Some(first) = events.next().await {
                 // Handle everything pending at once, with a single redraw.
                 let mut batch = vec![first];
@@ -234,8 +296,9 @@ impl TerminalView {
             cx.emit(TerminalViewEvent::Focused);
         });
         let mut view = Self {
-            pane: Rc::new(pane),
-            profile,
+            pane: session.pane.clone(),
+            profile: session.profile.clone(),
+            session,
             settings: settings.clone(),
             focus_handle,
             dim_unfocused: false,
@@ -271,6 +334,11 @@ impl TerminalView {
 
     pub fn profile(&self) -> &str {
         &self.profile
+    }
+
+    /// The session shown, to show it elsewhere once this view is gone.
+    pub fn session(&self) -> Session {
+        self.session.clone()
     }
 
     pub fn focus_handle(&self) -> &FocusHandle {

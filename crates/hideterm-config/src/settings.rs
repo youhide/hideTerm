@@ -17,6 +17,33 @@ pub struct Settings {
     pub terminal: TerminalSettings,
 }
 
+/// The hotkey window: a terminal that drops down from the top of the screen
+/// with a shortcut that works from any application, as in iTerm2.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HotkeyWindowSettings {
+    /// The shortcut, as in `[keys]` (`"alt-space"`, ``"ctrl-`"``). None
+    /// turns the hotkey window off.
+    pub key: Option<String>,
+    /// Its height, as a share of the screen's.
+    pub height: f32,
+    /// The profile its tabs open with; the default profile if `None`.
+    pub profile: Option<String>,
+    /// It hides when another window takes the focus.
+    pub hide_on_focus_loss: bool,
+}
+
+impl Default for HotkeyWindowSettings {
+    fn default() -> Self {
+        Self {
+            key: None,
+            height: 0.45,
+            profile: None,
+            hide_on_focus_loss: true,
+        }
+    }
+}
+
 /// A theme by name, or one for light mode and one for dark mode, following
 /// the system.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

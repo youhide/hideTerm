@@ -13,7 +13,8 @@ use gpui::{
     WindowOptions, canvas, div, font, prelude::*, px, size,
 };
 use hideterm_config::{
-    ConfigFile, CursorStyle, DEFAULT_PROFILE, Setting, Settings, Theme, ThemeChoice,
+    ConfigFile, CursorStyle, DEFAULT_PROFILE, HotkeyWindowSettings, Setting, Settings, Theme,
+    ThemeChoice,
 };
 use hideterm_core::Rgb;
 
@@ -24,6 +25,8 @@ use crate::terminal_view::to_hsla;
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
 
 const SIDEBAR_WIDTH: f32 = 210.;
+/// What the shortcut recorder records into for the hotkey window.
+const HOTKEY: &str = "hotkey_window";
 const CARD_WIDTH: f32 = 148.;
 /// The range of the opacity slider.
 const MIN_OPACITY: f32 = 0.3;
@@ -77,16 +80,18 @@ enum Section {
     Cursor,
     Terminal,
     Keys,
+    Hotkey,
 }
 
 impl Section {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Appearance,
         Self::Text,
         Self::Window,
         Self::Cursor,
         Self::Terminal,
         Self::Keys,
+        Self::Hotkey,
     ];
 
     fn title(self) -> &'static str {
@@ -97,6 +102,7 @@ impl Section {
             Self::Cursor => "Cursor",
             Self::Terminal => "Terminal",
             Self::Keys => "Keys",
+            Self::Hotkey => "Hotkey Window",
         }
     }
 
@@ -108,6 +114,7 @@ impl Section {
             Self::Cursor => "▍",
             Self::Terminal => "❯_",
             Self::Keys => "⌘",
+            Self::Hotkey => "⇣",
         }
     }
 
@@ -119,12 +126,13 @@ impl Section {
             Self::Cursor => "How the cursor looks until a program changes it.",
             Self::Terminal => "What runs in new tabs, and how text is kept and copied.",
             Self::Keys => "Click a shortcut, then press the keys you want for it.",
+            Self::Hotkey => "A terminal that drops down from the top of the screen, from any app.",
         }
     }
 
     /// Whether the section's settings belong to a profile.
     fn per_profile(self) -> bool {
-        self != Self::Keys
+        !matches!(self, Self::Keys | Self::Hotkey)
     }
 }
 
@@ -404,7 +412,7 @@ impl SettingsWindow {
     fn select_profile(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.profile = name.to_owned();
         self.font_picker = false;
-        if self.section == Section::Keys {
+        if !self.section.per_profile() {
             self.section = Section::Appearance;
         }
         self.refresh_fields(true, window, cx);
@@ -485,6 +493,10 @@ impl SettingsWindow {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
         let plain = !(modifiers.platform || modifiers.control || modifiers.alt || modifiers.shift);
+        if command == HOTKEY {
+            self.record_hotkey(keystroke, plain, window, cx);
+            return;
+        }
         match keystroke.key.as_str() {
             // A modifier alone is not a shortcut.
             "shift" | "control" | "alt" | "platform" | "function" | "" => {}
@@ -523,6 +535,218 @@ impl SettingsWindow {
         }
     }
 
+    /// Sets the hotkey window's shortcut from what was pressed.
+    fn record_hotkey(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        plain: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match keystroke.key.as_str() {
+            "shift" | "control" | "alt" | "platform" | "function" | "" => {}
+            "escape" if plain => self.stop_recording(cx),
+            "backspace" | "delete" if plain => {
+                self.stop_recording(cx);
+                self.reset_app(&["hotkey_window", "key"], window, cx);
+                self.notice = Some("The hotkey window is off now.".into());
+            }
+            _ => {
+                let keys = keys::keystroke_text(keystroke);
+                match crate::hotkey::parse(&keys) {
+                    Ok(_) => {
+                        self.stop_recording(cx);
+                        self.notice = None;
+                        self.set_app(&["hotkey_window", "key"], Setting::String(keys), window, cx);
+                    }
+                    Err(_) => {
+                        self.notice = Some("Shortcuts need Ctrl, Alt or Cmd, or an F key.".into());
+                        cx.notify();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Changes a setting that belongs to no profile.
+    fn set_app(
+        &mut self,
+        key: &'static [&'static str],
+        value: Setting,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change(window, cx, |file, _| file.set(DEFAULT_PROFILE, key, value));
+    }
+
+    fn reset_app(
+        &mut self,
+        key: &'static [&'static str],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change(window, cx, |file, _| file.remove(DEFAULT_PROFILE, key));
+    }
+
+    fn render_hotkey(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let colors = self.colors;
+        let state = cx.global::<AppState>();
+        let settings = state.config.hotkey_window.clone();
+        let defaults = HotkeyWindowSettings::default();
+        let profiles: Vec<String> = state
+            .config
+            .profile_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let recording = self.recording == Some(HOTKEY);
+
+        let shortcut = if recording {
+            div()
+                .px_2()
+                .py_0p5()
+                .rounded_md()
+                .bg(colors.accent)
+                .text_xs()
+                .text_color(colors.on_accent)
+                .child("Press keys…  Esc cancels, ⌫ turns it off")
+                .into_any_element()
+        } else {
+            match &settings.key {
+                Some(key) => key_chip(&keys::pretty(key), colors).into_any_element(),
+                None => button("set-hotkey", "Set Shortcut…", colors).into_any_element(),
+            }
+        };
+        let shortcut = div()
+            .id("hotkey-shortcut")
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                if this.recording == Some(HOTKEY) {
+                    this.stop_recording(cx);
+                } else {
+                    this.start_recording(HOTKEY, window, cx);
+                }
+            }))
+            .child(shortcut)
+            .into_any_element();
+
+        let mut out: Vec<AnyElement> = Vec::new();
+        if !crate::hotkey::available(cx) {
+            out.push(notice_box(
+                "This system offers no global shortcuts to hideTerm, so the hotkey window \
+                 cannot be called up. On Linux they need X11; Wayland is not supported yet.",
+                colors,
+            ));
+        }
+        if let Some(notice) = &self.notice {
+            out.push(notice_box(notice, colors));
+        }
+        let percent = (settings.height * 100.).round();
+        out.extend([
+            row(
+                "Shortcut",
+                Some("Shows the hotkey window, and hides it again. Click to change."),
+                shortcut,
+                settings.key.is_some().then(|| {
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.reset_app(&["hotkey_window", "key"], window, cx);
+                    })
+                }),
+                colors,
+            ),
+            row(
+                "Height",
+                Some("How much of the screen it covers."),
+                stepper(
+                    "hotkey-height",
+                    format!("{percent}%"),
+                    colors,
+                    self.app_step_listener(&["hotkey_window", "height"], percent, -5., cx),
+                    self.app_step_listener(&["hotkey_window", "height"], percent, 5., cx),
+                )
+                .into_any_element(),
+                ((settings.height - defaults.height).abs() > 0.001).then(|| {
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.reset_app(&["hotkey_window", "height"], window, cx);
+                    })
+                }),
+                colors,
+            ),
+            row(
+                "Hide when you click elsewhere",
+                Some("Otherwise it stays until you press the shortcut again."),
+                toggle(
+                    "hotkey-autohide",
+                    settings.hide_on_focus_loss,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set_app(
+                            &["hotkey_window", "hide_on_focus_loss"],
+                            Setting::Bool(*on),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (settings.hide_on_focus_loss != defaults.hide_on_focus_loss).then(|| {
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.reset_app(&["hotkey_window", "hide_on_focus_loss"], window, cx);
+                    })
+                }),
+                colors,
+            ),
+        ]);
+        let current = settings
+            .profile
+            .as_deref()
+            .and_then(|name| profiles.iter().position(|p| p == name))
+            .unwrap_or(0);
+        let labels: Vec<&str> = profiles.iter().map(String::as_str).collect();
+        let names = profiles.clone();
+        out.push(row(
+            "Profile",
+            Some("The profile its tabs open with."),
+            segmented(
+                "hotkey-profile",
+                &labels,
+                Some(current),
+                colors,
+                cx.listener(move |this, index: &usize, window, cx| {
+                    let name = names[*index].clone();
+                    this.set_app(
+                        &["hotkey_window", "profile"],
+                        Setting::String(name),
+                        window,
+                        cx,
+                    );
+                }),
+            )
+            .into_any_element(),
+            settings.profile.is_some().then(|| {
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.reset_app(&["hotkey_window", "profile"], window, cx);
+                })
+            }),
+            colors,
+        ));
+        out
+    }
+
+    /// A stepper's listener for the hotkey window's height, in percent.
+    fn app_step_listener(
+        &self,
+        key: &'static [&'static str],
+        percent: f32,
+        step: f32,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        cx.listener(move |this, _: &ClickEvent, window, cx| {
+            let next = (((percent + step) / 5.).round() * 5.).clamp(15., 100.);
+            this.set_app(key, Setting::Float(f64::from(next / 100.)), window, cx);
+        })
+    }
+
     // ----- Rendering -----
 
     fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -557,6 +781,7 @@ impl SettingsWindow {
                 })
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.section = section;
+                    this.notice = None;
                     this.font_picker = false;
                     this.stop_recording(cx);
                 }))
@@ -1643,20 +1868,7 @@ impl SettingsWindow {
                 .into_any_element(),
         ];
         if let Some(notice) = &self.notice {
-            out.push(
-                div()
-                    .mb_3()
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(colors.accent.opacity(0.14))
-                    .border_1()
-                    .border_color(colors.accent.opacity(0.5))
-                    .text_sm()
-                    .text_color(colors.text)
-                    .child(notice.clone())
-                    .into_any_element(),
-            );
+            out.push(notice_box(notice, colors));
         }
 
         let list = commands.into_iter().map(|(_, i)| {
@@ -1903,6 +2115,7 @@ impl Render for SettingsWindow {
             Section::Cursor => self.render_cursor(&settings, &base, cx),
             Section::Terminal => self.render_terminal(&settings, &base, cx),
             Section::Keys => self.render_keys(cx),
+            Section::Hotkey => self.render_hotkey(cx),
         };
 
         div()
@@ -2023,6 +2236,22 @@ fn row(
                 }),
         )
         .child(div().flex_none().child(control))
+        .into_any_element()
+}
+
+/// A highlighted note above a section's rows.
+fn notice_box(text: &str, colors: Colors) -> AnyElement {
+    div()
+        .mb_3()
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .bg(colors.accent.opacity(0.14))
+        .border_1()
+        .border_color(colors.accent.opacity(0.5))
+        .text_sm()
+        .text_color(colors.text)
+        .child(text.to_owned())
         .into_any_element()
 }
 

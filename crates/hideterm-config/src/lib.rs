@@ -37,8 +37,8 @@ use serde::Deserialize;
 
 pub use edit::{ConfigFile, Setting};
 pub use settings::{
-    CursorSettings, CursorStyle, FontSettings, Settings, TerminalSettings, ThemeChoice,
-    WindowSettings, default_font_family,
+    CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, Settings, TerminalSettings,
+    ThemeChoice, WindowSettings, default_font_family,
 };
 pub use theme::{Theme, builtin as builtin_theme, builtin_names as builtin_theme_names, parse_hex};
 pub use watch::{ConfigWatcher, watch};
@@ -76,6 +76,7 @@ pub struct Config {
     /// Key (`"cmd-t"`, `"ctrl-shift-c"`) to action name (`"new_tab"`), or
     /// `"none"` to remove a default binding.
     pub keys: BTreeMap<String, String>,
+    pub hotkey_window: HotkeyWindowSettings,
     themes: BTreeMap<String, Theme>,
 }
 
@@ -90,6 +91,8 @@ struct RawConfig {
     profiles: BTreeMap<String, toml::Table>,
     #[serde(default)]
     keys: BTreeMap<String, String>,
+    #[serde(default)]
+    hotkey_window: HotkeyWindowSettings,
     #[serde(default)]
     themes: BTreeMap<String, Theme>,
     #[serde(default)]
@@ -133,7 +136,13 @@ impl Config {
 
         // A profile is the top level with its own table laid over it.
         let mut base_table: toml::Table = toml::from_str(text)?;
-        for key in ["default_profile", "profiles", "keys", "themes"] {
+        for key in [
+            "default_profile",
+            "profiles",
+            "keys",
+            "hotkey_window",
+            "themes",
+        ] {
             base_table.remove(key);
         }
         let mut profiles = BTreeMap::new();
@@ -151,6 +160,7 @@ impl Config {
             base,
             profiles,
             keys: raw.keys,
+            hotkey_window: raw.hotkey_window,
             themes: raw.themes,
         };
         if let Some(name) = &config.default_profile
@@ -203,6 +213,10 @@ impl Config {
         let mut names = vec![DEFAULT_PROFILE];
         names.extend(self.profiles.keys().map(String::as_str));
         names
+    }
+
+    pub fn has_profile(&self, name: &str) -> bool {
+        name == DEFAULT_PROFILE || self.profiles.contains_key(name)
     }
 
     /// A profile's settings, or the default profile's if there is no such

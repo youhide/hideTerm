@@ -96,6 +96,29 @@ old for hideTerm to load the integration into; zsh, the default shell on
 macOS, and a newer bash from Homebrew both work. bash 4.0 to 4.3 cannot say
 when a command starts, so only their prompts are marked.
 
+## Hotkey window
+
+The hotkey window is a terminal that drops down from the top of the screen
+when you press a shortcut, from any application, and goes away when you
+press it again. Its tabs keep running while it is hidden, so it comes back
+as you left it. Set it up in the **Hotkey Window** section of the settings
+window, or in the file:
+
+```toml
+[hotkey_window]
+key = "ctrl-`"             # Off until a key is set.
+height = 0.45              # Share of the screen it covers, 0.15 to 1.
+profile = "Default"        # The profile its tabs open with.
+hide_on_focus_loss = true  # Hide it when you click another window.
+```
+
+The key takes the same form as in `[keys]`, and needs Ctrl, Alt or Cmd
+unless it is an F key. While a key is set, hideTerm keeps running in the
+background after its last window closes, to answer it.
+
+Global shortcuts need X11 on Linux; on Wayland the hotkey window is not
+available yet, and the settings window says so.
+
 ## Themes
 
 `theme` is one theme name, or one for light mode and one for dark mode:

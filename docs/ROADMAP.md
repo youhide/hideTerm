@@ -80,7 +80,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 
 - [x] Scrollback search: every match highlighted, older and newer, case
       sensitivity, and it keeps up while the program writes.
-- [ ] Hotkey window: a window that drops down with a global shortcut.
+- [x] Hotkey window: a window that drops down with a global shortcut.
 - [x] Shell integration (OSC 133): prompt marks colored by exit status,
       jumping between commands, copying the last command's output. Loaded
       into bash, zsh and fish without editing their startup files.

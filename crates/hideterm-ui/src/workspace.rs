@@ -13,7 +13,7 @@ use hideterm_mux::{Axis, Direction, Divider, Layout, Pane, PaneId, PtySize, Rect
 use crate::app_state::{AppState, ViewSettings};
 use crate::command_palette::{CommandPalette, PaletteEvent, PaletteItem};
 use crate::keys::*;
-use crate::terminal_view::{TerminalView, TerminalViewEvent};
+use crate::terminal_view::{Session, TerminalView, TerminalViewEvent};
 
 /// The key context workspace shortcuts are bound in.
 pub const KEY_CONTEXT: &str = "Workspace";
@@ -43,6 +43,14 @@ impl Tab {
     fn focused_view(&self) -> &Entity<TerminalView> {
         &self.panes[&self.layout.focused()].view
     }
+}
+
+/// A window's tabs and sessions without the window, to show them again in
+/// another one (see [`Workspace::detach`]).
+pub struct Detached {
+    tabs: Vec<(Layout, HashMap<PaneId, Session>)>,
+    active: usize,
+    next_pane: u64,
 }
 
 /// The colors of the window's own parts, taken from the focused pane's theme.
@@ -96,6 +104,75 @@ impl Workspace {
     /// A window with one tab of `profile`. If its shell cannot start, the
     /// window shows why instead.
     pub fn new(profile: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut workspace = Self::empty(window, cx);
+        workspace.open_tab(profile, window, cx);
+        workspace
+    }
+
+    /// The tabs and sessions of a closed window, shown in this one. Sessions
+    /// whose shell exited meanwhile are left out; if none is left, a new
+    /// tab of `profile` opens.
+    pub fn restore(
+        detached: Detached,
+        profile: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut workspace = Self::empty(window, cx);
+        workspace.next_pane = detached.next_pane;
+        for (index, (mut layout, sessions)) in detached.tabs.into_iter().enumerate() {
+            let mut panes = HashMap::new();
+            let mut emptied = false;
+            for (id, session) in sessions {
+                if session.has_exited() {
+                    emptied |= !layout.remove(id);
+                } else {
+                    panes.insert(id, workspace.show_session(id, session, window, cx));
+                }
+            }
+            if emptied || panes.is_empty() {
+                continue;
+            }
+            if index == detached.active {
+                workspace.active = workspace.tabs.len();
+            }
+            workspace.tabs.push(Tab { layout, panes });
+        }
+        if workspace.tabs.is_empty() {
+            workspace.open_tab(profile, window, cx);
+        } else {
+            workspace.after_change(window, cx);
+        }
+        workspace
+    }
+
+    /// Keeps `subscription` for as long as the window is open.
+    pub fn keep(&mut self, subscription: Subscription) {
+        self._subscriptions.push(subscription);
+    }
+
+    /// Takes the tabs and sessions out, to show them in another window once
+    /// this one is closed.
+    pub fn detach(&self, cx: &App) -> Detached {
+        Detached {
+            tabs: self
+                .tabs
+                .iter()
+                .map(|tab| {
+                    let sessions = tab
+                        .panes
+                        .iter()
+                        .map(|(id, pane)| (*id, pane.view.read(cx).session()))
+                        .collect();
+                    (tab.layout.clone(), sessions)
+                })
+                .collect(),
+            active: self.active,
+            next_pane: self.next_pane,
+        }
+    }
+
+    fn empty(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let subscriptions = vec![
             cx.observe_global_in::<AppState>(window, |this, window, cx| {
                 this.refresh_settings(window, cx);
@@ -104,7 +181,7 @@ impl Workspace {
                 this.refresh_settings(window, cx);
             }),
         ];
-        let mut workspace = Self {
+        Self {
             tabs: Vec::new(),
             active: 0,
             next_pane: 0,
@@ -114,9 +191,7 @@ impl Workspace {
             dismissed_notice: None,
             spawn_error: None,
             _subscriptions: subscriptions,
-        };
-        workspace.open_tab(profile, window, cx);
-        workspace
+        }
     }
 
     // ----- Panes -----
@@ -134,7 +209,6 @@ impl Workspace {
         if directory.is_some() {
             options.working_directory = directory;
         }
-        let settings = state.view_settings(profile, window.appearance());
         let (tx, rx) = futures::channel::mpsc::unbounded();
         let pane = match Pane::spawn(&options, INITIAL_SIZE, move |event| {
             let _ = tx.unbounded_send(event);
@@ -151,18 +225,29 @@ impl Workspace {
         self.spawn_error = None;
         let id = PaneId(self.next_pane);
         self.next_pane += 1;
-        let profile = profile.to_owned();
-        let view = cx.new(|cx| TerminalView::new(pane, rx, profile, settings, window, cx));
+        let session = Session::new(pane, rx, profile.to_owned());
+        Some((id, self.show_session(id, session, window, cx)))
+    }
+
+    /// A view of `session` as pane `id` of this window.
+    fn show_session(
+        &mut self,
+        id: PaneId,
+        session: Session,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> PaneView {
+        let settings = cx
+            .global::<AppState>()
+            .view_settings(session.profile(), window.appearance());
+        let view = cx.new(|cx| TerminalView::new(session, settings, window, cx));
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
             this.on_terminal_event(id, event, window, cx);
         });
-        Some((
-            id,
-            PaneView {
-                view,
-                _subscription: subscription,
-            },
-        ))
+        PaneView {
+            view,
+            _subscription: subscription,
+        }
     }
 
     /// Where a new pane of `profile` starts, when it follows the pane in

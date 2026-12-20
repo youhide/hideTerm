@@ -125,7 +125,8 @@ output), WASM plugins and optional AI.
 | ✅ | Search the scrollback; new tabs and splits open where you are | M4 |
 | ✅ | Clickable links: URLs in the text and hyperlinks programs make (OSC 8) | M4 |
 | ✅ | Shell integration: marks by each command's exit status, jump between commands, copy a command's output | M4 |
-| 🗓️ | Hotkey window and triggers | M4 |
+| ✅ | Hotkey window: a terminal that drops down with a global shortcut | M4 |
+| 🗓️ | Triggers, notifications and semantic history | M4 |
 | 🗓️ | Inline images (iTerm, kitty and sixel protocols) | M4 |
 | 🗓️ | `tmux -CC` integration and instant replay | M4 |
 | 🗓️ | Command blocks and persistent sessions | M5 |

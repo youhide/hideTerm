@@ -105,6 +105,11 @@ impl Pane {
         })
     }
 
+    /// Whether the process has exited.
+    pub fn has_exited(&self) -> bool {
+        self.pty.exited()
+    }
+
     /// Sends input (keys, pasted text) to the process.
     pub fn write(&self, bytes: &[u8]) -> Result<()> {
         self.writer.write(bytes)
