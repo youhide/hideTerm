@@ -11,6 +11,11 @@ publish.workspace = true
 name = "hideterm"
 path = "src/main.rs"
 
+# Runs on the main thread, as the platform requires: no test harness.
+[[test]]
+name = "text"
+harness = false
+
 [dependencies]
 anyhow.workspace = true
 dirs.workspace = true
