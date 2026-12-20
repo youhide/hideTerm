@@ -1,10 +1,12 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use hideterm_core::{Modes, Terminal, TerminalEvent, Triggered};
 
+use crate::client::{MuxClient, RemoteEvent, RemoteInput};
 use crate::pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 use crate::replay::{Recorder, Replay};
 use crate::tmux::{Tmux, TmuxEvent};
@@ -77,6 +79,63 @@ enum Backend {
         tmux: Tmux,
         pane: u32,
     },
+    /// A shell the session server runs, which outlives this app.
+    Remote {
+        client: MuxClient,
+        id: Arc<OnceLock<u64>>,
+        writer: PtyWriter,
+        tmux: Arc<Mutex<Option<Tmux>>>,
+        exited: Arc<AtomicBool>,
+        working_directory: Option<PathBuf>,
+    },
+}
+
+/// What feeds a pane's output to its screen, from a PTY reader or from the
+/// session server: it answers queries, runs tmux control mode and reports.
+fn output_handler(
+    terminal: Arc<Mutex<Terminal>>,
+    recorder: Arc<Mutex<Recorder>>,
+    writer: PtyWriter,
+    tmux: Arc<Mutex<Option<Tmux>>>,
+    on_event: EventSink,
+) -> impl FnMut(&[u8]) + Send + 'static {
+    let mut reporter = Reporter::new(on_event.clone());
+    move |bytes| {
+        let advanced = advance(&terminal, &recorder, bytes);
+        if !advanced.responses.is_empty() {
+            let _ = writer.write(&advanced.responses);
+        }
+        for event in &advanced.events {
+            if *event == TerminalEvent::TmuxStarted {
+                let session = Tmux::start(writer.clone(), on_event.clone());
+                *lock(&tmux) = Some(session.clone());
+                on_event(PaneEvent::TmuxStarted(session));
+            }
+        }
+        let session = lock(&tmux).clone();
+        if let Some(session) = &session {
+            session.feed(&advanced.tmux_output);
+        }
+        let ended = advanced
+            .events
+            .contains(&TerminalEvent::TmuxEnded)
+            .then(|| lock(&tmux).take())
+            .flatten();
+        if let Some(session) = ended {
+            session.ended();
+        }
+        reporter.report(advanced.events, &advanced.title, advanced.syncing);
+    }
+}
+
+/// What to do once a pane's process is gone.
+fn exit_handler(tmux: Arc<Mutex<Option<Tmux>>>, on_event: EventSink) -> impl FnOnce() + Send {
+    move || {
+        if let Some(session) = lock(&tmux).take() {
+            session.ended();
+        }
+        on_event(PaneEvent::Exited);
+    }
 }
 
 /// Turns what the terminal reports into [`PaneEvent`]s, keeping what it
@@ -190,55 +249,65 @@ impl Pane {
         let tmux: Arc<Mutex<Option<Tmux>>> = Arc::default();
 
         let on_event: EventSink = Arc::new(on_event);
-        pty.start_reading({
-            let terminal = terminal.clone();
-            let recorder = recorder.clone();
-            let writer = writer.clone();
-            let tmux = tmux.clone();
-            let on_event = on_event.clone();
-            let mut reporter = Reporter::new(on_event.clone());
-            move |bytes| {
-                let advanced = advance(&terminal, &recorder, bytes);
-                if !advanced.responses.is_empty() {
-                    let _ = writer.write(&advanced.responses);
-                }
-                for event in &advanced.events {
-                    if *event == TerminalEvent::TmuxStarted {
-                        let session = Tmux::start(writer.clone(), on_event.clone());
-                        *lock(&tmux) = Some(session.clone());
-                        on_event(PaneEvent::TmuxStarted(session));
-                    }
-                }
-                let session = lock(&tmux).clone();
-                if let Some(session) = &session {
-                    session.feed(&advanced.tmux_output);
-                }
-                let ended = advanced
-                    .events
-                    .contains(&TerminalEvent::TmuxEnded)
-                    .then(|| lock(&tmux).take())
-                    .flatten();
-                if let Some(session) = ended {
-                    session.ended();
-                }
-                reporter.report(advanced.events, &advanced.title, advanced.syncing);
-            }
-        })?;
-        pty.on_exit({
-            let tmux = tmux.clone();
-            move || {
-                if let Some(session) = lock(&tmux).take() {
-                    session.ended();
-                }
-                on_event(PaneEvent::Exited);
-            }
-        })?;
+        pty.start_reading(output_handler(
+            terminal.clone(),
+            recorder.clone(),
+            writer.clone(),
+            tmux.clone(),
+            on_event.clone(),
+        ))?;
+        pty.on_exit(exit_handler(tmux.clone(), on_event))?;
 
         Ok(Self {
             terminal,
             recorder,
             backend: Backend::Pty { pty, writer, tmux },
         })
+    }
+
+    /// Starts what `options` describes on the session server, so that it
+    /// keeps running when this app quits. Dropping the pane ends it, unless
+    /// the client [left](MuxClient::leave) first.
+    pub fn spawn_remote<F>(
+        client: &MuxClient,
+        options: &SpawnOptions,
+        size: PtySize,
+        on_event: F,
+    ) -> Result<Self>
+    where
+        F: Fn(PaneEvent) + Send + Sync + 'static,
+    {
+        let terminal = Terminal::new(size.cols.into(), size.rows.into());
+        let parts = RemoteParts::new(client, terminal, Arc::new(on_event));
+        let id = client.spawn(options, size, parts.sink())?;
+        let _ = parts.id.set(id);
+        Ok(parts.into_pane(client, options.working_directory.clone()))
+    }
+
+    /// Shows pane `id` of the session server, which a window left running:
+    /// its screen as it is, then what follows.
+    pub fn attach<F>(client: &MuxClient, id: u64, on_event: F) -> Result<Self>
+    where
+        F: Fn(PaneEvent) + Send + Sync + 'static,
+    {
+        // The screen is rebuilt before any output is fed to it: the sink
+        // waits for it.
+        let rebuilt: Arc<OnceLock<()>> = Arc::default();
+        let parts = RemoteParts::new(client, Terminal::new(1, 1), Arc::new(on_event));
+        let _ = parts.id.set(id);
+        let snapshot = client.attach(id, parts.sink_after(rebuilt.clone()))?;
+        {
+            let mut terminal = lock(&parts.terminal);
+            let mut fresh = Terminal::new(snapshot.cols.into(), snapshot.rows.into());
+            fresh.advance(&snapshot.dump);
+            // Whatever the dump made the screen ask or report is old news.
+            fresh.take_responses();
+            fresh.take_events();
+            fresh.take_tmux_output();
+            *terminal = fresh;
+        }
+        let _ = rebuilt.set(());
+        Ok(parts.into_pane(client, None))
     }
 
     /// Shows pane `pane` of the tmux session `tmux`, `cols` by `rows` as
@@ -270,14 +339,22 @@ impl Pane {
     pub fn tmux_pane(&self) -> Option<(&Tmux, u32)> {
         match &self.backend {
             Backend::Tmux { tmux, pane } => Some((tmux, *pane)),
-            Backend::Pty { .. } => None,
+            Backend::Pty { .. } | Backend::Remote { .. } => None,
+        }
+    }
+
+    /// The session server's id for this pane, if it runs there.
+    pub fn remote_id(&self) -> Option<u64> {
+        match &self.backend {
+            Backend::Remote { id, .. } => id.get().copied(),
+            Backend::Pty { .. } | Backend::Tmux { .. } => None,
         }
     }
 
     /// The tmux session running in control mode in this pane, if any.
     pub fn tmux_session(&self) -> Option<Tmux> {
         match &self.backend {
-            Backend::Pty { tmux, .. } => lock(tmux).clone(),
+            Backend::Pty { tmux, .. } | Backend::Remote { tmux, .. } => lock(tmux).clone(),
             Backend::Tmux { .. } => None,
         }
     }
@@ -299,13 +376,14 @@ impl Pane {
         match &self.backend {
             Backend::Pty { pty, .. } => pty.exited(),
             Backend::Tmux { tmux, .. } => tmux.has_ended(),
+            Backend::Remote { exited, .. } => exited.load(Ordering::Acquire),
         }
     }
 
     /// Sends input (keys, pasted text) to the process.
     pub fn write(&self, bytes: &[u8]) -> Result<()> {
         match &self.backend {
-            Backend::Pty { writer, .. } => writer.write(bytes),
+            Backend::Pty { writer, .. } | Backend::Remote { writer, .. } => writer.write(bytes),
             Backend::Tmux { tmux, pane } => tmux.send_keys(*pane, bytes),
         }
     }
@@ -340,6 +418,10 @@ impl Pane {
         }
         match &self.backend {
             Backend::Pty { pty, .. } => pty.resize(size),
+            Backend::Remote { client, id, .. } => match id.get() {
+                Some(&id) => client.resize(id, size),
+                None => Ok(()),
+            },
             Backend::Tmux { .. } => Ok(()),
         }
     }
@@ -348,13 +430,17 @@ impl Pane {
     /// Linux, the process's own. `None` if neither is known.
     pub fn working_directory(&self) -> Option<PathBuf> {
         let reported = self.terminal().working_directory().map(PathBuf::from);
-        let pid = match &self.backend {
-            Backend::Pty { pty, .. } => pty.pid(),
-            Backend::Tmux { .. } => None,
+        let (pid, started_in) = match &self.backend {
+            Backend::Pty { pty, .. } => (pty.pid(), None),
+            Backend::Remote {
+                working_directory, ..
+            } => (None, working_directory.clone()),
+            Backend::Tmux { .. } => (None, None),
         };
         reported
             .filter(|dir| dir.is_dir())
             .or_else(|| process_directory(pid?))
+            .or(started_in)
     }
 
     /// Locks the screen, to read it or to scroll the view. Hold the lock
@@ -366,8 +452,93 @@ impl Pane {
 
 impl Drop for Pane {
     fn drop(&mut self) {
-        if let Backend::Tmux { tmux, pane } = &self.backend {
-            tmux.detach(*pane);
+        match &self.backend {
+            Backend::Tmux { tmux, pane } => tmux.detach(*pane),
+            // Closing a pane ends its shell; quitting the app leaves it.
+            Backend::Remote { client, id, .. } => {
+                if let Some(&id) = id.get() {
+                    client.close(id);
+                }
+            }
+            Backend::Pty { .. } => {}
+        }
+    }
+}
+
+/// What a remote pane is made of, before the server has it.
+struct RemoteParts {
+    terminal: Arc<Mutex<Terminal>>,
+    recorder: Arc<Mutex<Recorder>>,
+    id: Arc<OnceLock<u64>>,
+    writer: PtyWriter,
+    tmux: Arc<Mutex<Option<Tmux>>>,
+    exited: Arc<AtomicBool>,
+    on_event: EventSink,
+}
+
+impl RemoteParts {
+    fn new(client: &MuxClient, terminal: Terminal, on_event: EventSink) -> Self {
+        let id: Arc<OnceLock<u64>> = Arc::default();
+        Self {
+            terminal: Arc::new(Mutex::new(terminal)),
+            recorder: Arc::new(Mutex::new(Recorder::new(DEFAULT_REPLAY_MEMORY))),
+            writer: PtyWriter::new(RemoteInput {
+                client: client.clone(),
+                pane: id.clone(),
+            }),
+            id,
+            tmux: Arc::default(),
+            exited: Arc::default(),
+            on_event,
+        }
+    }
+
+    /// What the client calls with the pane's news.
+    fn sink(&self) -> crate::client::Sink {
+        self.sink_after(Arc::new(OnceLock::from(())))
+    }
+
+    /// Like [`sink`](Self::sink), but output waits until `ready` is set.
+    fn sink_after(&self, ready: Arc<OnceLock<()>>) -> crate::client::Sink {
+        let id = self.id.clone();
+        let exited = self.exited.clone();
+        let mut output = output_handler(
+            self.terminal.clone(),
+            self.recorder.clone(),
+            self.writer.clone(),
+            self.tmux.clone(),
+            self.on_event.clone(),
+        );
+        let mut on_exit = Some(exit_handler(self.tmux.clone(), self.on_event.clone()));
+        Box::new(move |event| match event {
+            RemoteEvent::Started(pane) => {
+                let _ = id.set(pane);
+            }
+            RemoteEvent::Output(bytes) => {
+                ready.wait();
+                output(&bytes);
+            }
+            RemoteEvent::Exited => {
+                exited.store(true, Ordering::Release);
+                if let Some(on_exit) = on_exit.take() {
+                    on_exit();
+                }
+            }
+        })
+    }
+
+    fn into_pane(self, client: &MuxClient, working_directory: Option<PathBuf>) -> Pane {
+        Pane {
+            terminal: self.terminal,
+            recorder: self.recorder,
+            backend: Backend::Remote {
+                client: client.clone(),
+                id: self.id,
+                writer: self.writer,
+                tmux: self.tmux,
+                exited: self.exited,
+                working_directory,
+            },
         }
     }
 }

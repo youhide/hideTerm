@@ -123,6 +123,22 @@ jobs:
           cd dist
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
+      # Run by hand, the tag does not exist yet: push it first, with git.
+      - uses: actions/checkout@v7
+        if: github.ref_type != 'tag'
+        with:
+          path: source
+      - name: Tag this commit
+        if: github.ref_type != 'tag'
+        working-directory: source
+        run: |
+          tag=v${{ needs.version.outputs.version }}
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
       - uses: softprops/action-gh-release@v3
         with:
           name: hideTerm ${{ needs.version.outputs.version }}

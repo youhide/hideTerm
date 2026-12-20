@@ -10,7 +10,7 @@ use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, native_pty_sys
 
 /// The size of a terminal in character cells, and of a cell in pixels (0
 /// when not known), which programs that draw images ask for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PtySize {
     pub cols: u16,
     pub rows: u16,
@@ -30,7 +30,7 @@ impl From<PtySize> for portable_pty::PtySize {
 }
 
 /// What to run in a new PTY, and where.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpawnOptions {
     /// The program and its arguments; the user's default shell if `None`.
     pub command: Option<Vec<String>>,
@@ -57,6 +57,13 @@ impl SpawnOptions {
 /// A cheap, cloneable handle to write input to a [`Pty`], usable from any thread.
 #[derive(Clone)]
 pub struct PtyWriter(Arc<Mutex<Box<dyn Write + Send>>>);
+
+impl PtyWriter {
+    /// Input that goes to `writer` instead of a local PTY.
+    pub(crate) fn new(writer: impl Write + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Box::new(writer))))
+    }
+}
 
 impl PtyWriter {
     /// Sends input (keys, pasted text, answers to queries) to the process.

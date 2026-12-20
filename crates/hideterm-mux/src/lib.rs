@@ -4,18 +4,26 @@
 //! it draws. A [`Layout`] is how a tab's panes split its area. Like
 //! `hideterm-core`, this crate must not depend on the GUI.
 
+mod client;
 mod layout;
 mod pane;
+mod protocol;
 mod pty;
 mod replay;
+mod server;
 mod shell;
+mod socket;
 mod tmux;
 mod tmux_protocol;
 
+pub use client::{Listing, MuxClient};
 pub use layout::{Axis, Direction, Divider, Layout, LayoutTree, PaneId, Rect};
 pub use pane::{Pane, PaneEvent};
+pub use protocol::{PROTOCOL_VERSION, RemotePane};
 pub use pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 pub use replay::Replay;
+pub use server::{serve, serve_forever};
 pub use shell::{bash_major_version, install_shell_integration};
+pub use socket::session_socket;
 pub use tmux::{Tmux, TmuxEvent, TmuxLayout};
 pub use tmux_protocol::TmuxLayoutKind;
