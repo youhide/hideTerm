@@ -168,16 +168,17 @@ impl ConfigFile {
     }
 
     /// Writes the file, replacing it in one step so the watcher never sees
-    /// half of it.
+    /// half of it. A symlinked file (dotfiles) is written where it points, so
+    /// the link stays a link.
     pub fn save(&self) -> Result<()> {
-        if let Some(dir) = self.path.parent() {
+        let path = std::fs::canonicalize(&self.path).unwrap_or_else(|_| self.path.clone());
+        if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
-        let temporary = self.path.with_extension("toml.saving");
+        let temporary = path.with_extension("toml.saving");
         std::fs::write(&temporary, self.doc.to_string())
             .with_context(|| format!("writing {}", temporary.display()))?;
-        std::fs::rename(&temporary, &self.path)
-            .with_context(|| format!("replacing {}", self.path.display()))
+        std::fs::rename(&temporary, &path).with_context(|| format!("replacing {}", path.display()))
     }
 }
 
@@ -400,5 +401,35 @@ mod tests {
         assert_eq!(parsed.settings().font.size, 18.);
         assert_eq!(parsed.settings().theme.name(true), "Nord");
         assert_eq!(parsed.keys["ctrl-alt-t"], "new_tab");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_keeps_a_symlinked_file_a_link() {
+        let root = std::env::temp_dir().join(format!("hideterm-save-link-{}", std::process::id()));
+        let dotfiles = root.join("dotfiles");
+        let dir = root.join("config");
+        std::fs::create_dir_all(&dotfiles).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dotfiles.join(CONFIG_FILE), "# mine\nfont.size = 12\n").unwrap();
+        std::os::unix::fs::symlink(dotfiles.join(CONFIG_FILE), dir.join(CONFIG_FILE)).unwrap();
+
+        let mut file = ConfigFile::open(&dir).unwrap();
+        file.set(
+            crate::DEFAULT_PROFILE,
+            &["font", "size"],
+            Setting::Integer(14),
+        );
+        file.save().unwrap();
+
+        let link = std::fs::symlink_metadata(dir.join(CONFIG_FILE)).unwrap();
+        assert!(link.file_type().is_symlink());
+        let text = std::fs::read_to_string(dotfiles.join(CONFIG_FILE)).unwrap();
+        assert!(
+            text.contains("# mine") && text.contains("size = 14"),
+            "{text}"
+        );
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
