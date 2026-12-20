@@ -2558,6 +2558,7 @@ name = "hideterm-mux"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "criterion",
  "hideterm-core",
  "log",
  "portable-pty",

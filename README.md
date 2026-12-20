@@ -138,7 +138,7 @@ output), WASM plugins and optional AI.
 | ✅ | Mouse selection, copy and paste, mouse support in apps | M2 |
 | ✅ | Lines reflow when the window is resized | M2 |
 | ✅ | Dead keys and input methods (Japanese, Chinese, Korean) | M2 |
-| ✅ | `vttest`, snapshot and fuzz tests, throughput benchmarks in CI | M2 |
+| ✅ | `vttest`, snapshot and fuzz tests, throughput and input latency benchmarks in CI | M2 |
 | ✅ | Tabs and splits, with keyboard navigation and draggable dividers | M3 |
 | ✅ | Profiles and themes (including `.itermcolors` import), live reload | M3 |
 | ✅ | Light and dark themes that follow the system; built-in theme gallery | M3 |

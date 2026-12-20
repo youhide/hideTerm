@@ -70,6 +70,11 @@ jobs:
         shell: bash
         run: cargo bench -p hideterm-core --bench throughput -- --quick --noplot | tee bench.txt
 
+      # A key through the PTY to `cat` and back onto the screen.
+      - name: Input latency
+        shell: bash
+        run: cargo bench -p hideterm-mux --bench latency -- --quick --noplot | tee latency.txt
+
       - name: Summary
         run: |
           {
@@ -77,5 +82,11 @@ jobs:
             echo
             echo '```'
             grep -E '^advance/|thrpt|change|No change|improved|regressed' bench.txt
+            echo '```'
+            echo
+            echo '### Input latency (key to screen, without drawing)'
+            echo
+            echo '```'
+            grep -E '^latency/|time:|change|No change|improved|regressed' latency.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

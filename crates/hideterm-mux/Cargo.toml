@@ -13,5 +13,12 @@ hideterm-core.workspace = true
 log.workspace = true
 portable-pty.workspace = true
 
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "latency"
+harness = false
+
 [lints]
 workspace = true

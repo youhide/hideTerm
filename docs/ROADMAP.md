@@ -70,7 +70,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
       and the wheel glides.
 - [ ] 120 Hz frame pacing, checked on ProMotion and high-refresh displays.
 - [x] Measure input latency (key press to the program's answer on screen).
-- [ ] Track input latency over time, in CI.
+- [x] Track input latency over time, in CI: a key through the PTY and back on the
+      screen, reported with each push.
 - [x] Background transparency and blur.
 - [x] Vibrancy on macOS, Acrylic and Mica on Windows.
 - [x] Adjustable padding and line spacing; light/dark themes that follow the system;
