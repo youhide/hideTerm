@@ -63,7 +63,13 @@ fn processes_get_the_environment_and_directory_asked_for() {
         ..SpawnOptions::command(&argv)
     };
     let (tx, rx) = mpsc::channel();
-    let pane = Pane::spawn(&options, SIZE, move |event| {
+    // Wide enough that the directory's full path, long on macOS, stays on
+    // one line.
+    let wide = PtySize {
+        cols: 400,
+        rows: 24,
+    };
+    let pane = Pane::spawn(&options, wide, move |event| {
         let _ = tx.send(event);
     })
     .expect("spawn a shell in a pane");
