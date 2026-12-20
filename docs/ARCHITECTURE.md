@@ -88,8 +88,15 @@ sequenceDiagram
     UI->>UI: draw on the next frame
 ```
 
-**Input:** `hideterm-ui` translates the key into the sequence the program
-expects (e.g. the up arrow becomes `ESC [ A`) and writes it to the PTY.
+**Input:** `hideterm-ui` translates special keys into the sequences the
+program expects (e.g. the up arrow becomes `ESC [ A`, Ctrl+C becomes `0x03`,
+Alt/Meta prefixes `ESC`) and writes them to the PTY. Plain text takes another
+road: it comes through the platform's text input (GPUI's input handler), so
+dead keys and input methods for Japanese, Chinese or Korean compose it first.
+Text still being composed is drawn at the cursor; only the finished text
+reaches the program. Pasted text and mouse events are encoded by
+`hideterm-core` (`Terminal::paste_bytes`, `Terminal::mouse_report`), since
+the encoding depends on modes the program set.
 
 **Output:** every PTY has a thread that reads the process output and hands it
 to `hideterm-core`'s `Terminal`. The UI is notified and redraws on the next

@@ -45,7 +45,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Mouse selection (drag, double-click word, triple-click line, Shift to select over
       mouse apps), copy on select, copy and paste shortcuts, middle-click paste.
 - [x] Reflow lines on resize (the primary screen; full-screen apps redraw the alternate one).
-- [ ] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS.
+- [x] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS (off by default, as in iTerm2).
 - [x] Synchronized output (mode 2026), curly and colored underlines, OSC 52 (clipboard).
 - [x] Window title (OSC 0/2), palette queries and changes (OSC 4/10/11/12).
 - [ ] Run `vttest`; snapshots with `insta`; parser fuzzing.

@@ -2,50 +2,81 @@
 
 use gpui::Modifiers;
 
-/// The bytes to send for a key press, or `None` if the key should not reach
-/// the program (e.g. Cmd shortcuts, which belong to the app).
+/// How keys are translated: the terminal's modes and the user's choices.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct KeyOptions {
+    /// Application cursor keys (DECCKM), set by the program.
+    pub app_cursor: bool,
+    /// On macOS, Option sends Meta (ESC + key) instead of typing special
+    /// characters. Elsewhere Alt always sends Meta.
+    pub option_as_meta: bool,
+}
+
+/// The bytes to send for a key press, or `None` when the key press is not
+/// the terminal's to translate: Cmd shortcuts, which belong to the app, and
+/// plain text, which arrives through the platform's text input (so dead
+/// keys and input methods for Japanese, Chinese, Korean... can compose it).
 ///
 /// `key` is GPUI's key name ("a", "enter", "up"...); `key_char` is the
 /// character the key would type, with the current layout and modifiers.
-/// `app_cursor` is the terminal's application cursor keys mode (DECCKM).
-// TODO(M2): Option as Meta on macOS. TODO(M5): the kitty keyboard protocol.
+// TODO(M5): the kitty keyboard protocol.
 pub fn key_to_bytes(
     key: &str,
     key_char: Option<&str>,
     modifiers: Modifiers,
-    app_cursor: bool,
+    options: KeyOptions,
 ) -> Option<Vec<u8>> {
     if modifiers.platform {
         return None;
     }
+    // On Windows, AltGr arrives as Ctrl+Alt: it types a character.
+    if cfg!(target_os = "windows")
+        && modifiers.control
+        && modifiers.alt
+        && key_char.is_some_and(|text| is_text(text) && text != key)
+    {
+        return None;
+    }
 
-    if let Some(bytes) = named_key(key, modifiers, app_cursor) {
+    let meta = modifiers.alt && (options.option_as_meta || !cfg!(target_os = "macos"));
+    if let Some(bytes) = named_key(key, modifiers, meta, options.app_cursor) {
         return Some(bytes);
     }
 
     if modifiers.control
         && let Some(byte) = control_byte(key)
     {
-        return Some(with_alt(vec![byte], modifiers));
+        return Some(with_meta(vec![byte], meta));
     }
 
-    let text = key_char?;
-    if text.is_empty() {
-        return None;
+    if meta {
+        // Meta + the key itself, not what Option would type with it.
+        let base = if cfg!(target_os = "macos") {
+            let mut chars = key.chars();
+            match (chars.next(), chars.next()) {
+                (Some(c), None) if modifiers.shift => c.to_uppercase().collect(),
+                (Some(c), None) => c.to_string(),
+                _ => return None,
+            }
+        } else {
+            key_char.filter(|text| is_text(text))?.to_owned()
+        };
+        return Some(with_meta(base.into_bytes(), true));
     }
-    // On macOS, Option types special characters (ß, ∂...), which arrive in
-    // `key_char` already; elsewhere Alt is Meta and prefixes ESC.
-    if cfg!(target_os = "macos") {
-        Some(text.as_bytes().to_vec())
-    } else {
-        Some(with_alt(text.as_bytes().to_vec(), modifiers))
-    }
+    None
+}
+
+/// Whether `text` is something a key types, rather than a control character.
+fn is_text(text: &str) -> bool {
+    !text.is_empty() && !text.chars().any(char::is_control)
 }
 
 /// Keys that send fixed sequences rather than the text they type.
-fn named_key(key: &str, modifiers: Modifiers, app_cursor: bool) -> Option<Vec<u8>> {
+fn named_key(key: &str, modifiers: Modifiers, meta: bool, app_cursor: bool) -> Option<Vec<u8>> {
     // xterm encodes modifiers on special keys as a parameter: 1 + Shift(1) +
     // Alt(2) + Ctrl(4).
+    // Alt counts here even when Option is not Meta on macOS: Option+Left
+    // is the usual way to move by word.
     let modifier_param = 1
         + u8::from(modifiers.shift)
         + 2 * u8::from(modifiers.alt)
@@ -79,14 +110,15 @@ fn named_key(key: &str, modifiers: Modifiers, app_cursor: bool) -> Option<Vec<u8
     };
 
     let bytes = match key {
-        "enter" => with_alt(b"\r".to_vec(), modifiers),
+        "enter" => with_meta(b"\r".to_vec(), meta),
         "tab" if modifiers.shift => b"\x1b[Z".to_vec(),
-        "tab" => with_alt(b"\t".to_vec(), modifiers),
-        "backspace" if modifiers.control => with_alt(b"\x08".to_vec(), modifiers),
-        "backspace" => with_alt(b"\x7f".to_vec(), modifiers),
-        "escape" => with_alt(b"\x1b".to_vec(), modifiers),
+        "tab" => with_meta(b"\t".to_vec(), meta),
+        "backspace" if modifiers.control => with_meta(b"\x08".to_vec(), meta),
+        "backspace" => with_meta(b"\x7f".to_vec(), meta),
+        "escape" => with_meta(b"\x1b".to_vec(), meta),
         "space" if modifiers.control => b"\0".to_vec(),
-        "space" => with_alt(b" ".to_vec(), modifiers),
+        // A plain space is text: input methods use it to convert.
+        "space" if meta => b"\x1b ".to_vec(),
         "up" => cursor('A'),
         "down" => cursor('B'),
         "right" => cursor('C'),
@@ -133,9 +165,9 @@ fn control_byte(key: &str) -> Option<u8> {
     }
 }
 
-/// Prefixes ESC when Alt is held: how terminals send Meta.
-fn with_alt(mut bytes: Vec<u8>, modifiers: Modifiers) -> Vec<u8> {
-    if modifiers.alt {
+/// Prefixes ESC for Meta, as terminals do.
+fn with_meta(mut bytes: Vec<u8>, meta: bool) -> Vec<u8> {
+    if meta {
         bytes.insert(0, 0x1b);
     }
     bytes
@@ -157,13 +189,26 @@ mod tests {
     }
 
     fn bytes(key: &str, key_char: Option<&str>, modifiers: Modifiers) -> Option<Vec<u8>> {
-        key_to_bytes(key, key_char, modifiers, false)
+        key_to_bytes(key, key_char, modifiers, KeyOptions::default())
+    }
+
+    fn alt() -> Modifiers {
+        Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        }
     }
 
     #[test]
-    fn text_is_sent_as_utf8() {
-        assert_eq!(bytes("a", Some("a"), none()), Some(b"a".to_vec()));
-        assert_eq!(bytes("c", Some("ç"), none()), Some("ç".as_bytes().to_vec()));
+    fn text_goes_through_text_input() {
+        assert_eq!(bytes("a", Some("a"), none()), None);
+        assert_eq!(bytes("c", Some("ç"), none()), None);
+        assert_eq!(bytes("space", Some(" "), none()), None);
+        let shift = Modifiers {
+            shift: true,
+            ..none()
+        };
+        assert_eq!(bytes("a", Some("A"), shift), None);
     }
 
     #[test]
@@ -199,17 +244,21 @@ mod tests {
 
     #[test]
     fn application_cursor_keys() {
+        let options = KeyOptions {
+            app_cursor: true,
+            ..KeyOptions::default()
+        };
         assert_eq!(
-            key_to_bytes("up", None, none(), true),
+            key_to_bytes("up", None, none(), options),
             Some(b"\x1bOA".to_vec())
         );
         assert_eq!(
-            key_to_bytes("home", None, none(), true),
+            key_to_bytes("home", None, none(), options),
             Some(b"\x1bOH".to_vec())
         );
         // With modifiers, the CSI form is used either way.
         assert_eq!(
-            key_to_bytes("up", None, ctrl(), true),
+            key_to_bytes("up", None, ctrl(), options),
             Some(b"\x1b[1;5A".to_vec())
         );
     }
@@ -225,11 +274,30 @@ mod tests {
 
     #[cfg(not(target_os = "macos"))]
     #[test]
-    fn alt_prefixes_escape() {
-        let alt = Modifiers {
-            alt: true,
-            ..none()
+    fn alt_is_meta() {
+        assert_eq!(bytes("b", Some("b"), alt()), Some(b"\x1bb".to_vec()));
+        assert_eq!(bytes("enter", None, alt()), Some(b"\x1b\r".to_vec()));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn option_types_characters_unless_it_is_meta() {
+        assert_eq!(bytes("e", Some("´"), alt()), None);
+        let meta = KeyOptions {
+            option_as_meta: true,
+            ..KeyOptions::default()
         };
-        assert_eq!(bytes("b", Some("b"), alt), Some(b"\x1bb".to_vec()));
+        assert_eq!(
+            key_to_bytes("b", Some("∫"), alt(), meta),
+            Some(b"\x1bb".to_vec())
+        );
+        let shift_alt = Modifiers {
+            shift: true,
+            ..alt()
+        };
+        assert_eq!(
+            key_to_bytes("b", Some("ı"), shift_alt, meta),
+            Some(b"\x1bB".to_vec())
+        );
     }
 }

@@ -1,14 +1,15 @@
 use std::cell::Cell as StdCell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    App, BorderStyle, Bounds, ClipboardItem, Context, DispatchPhase, FocusHandle, Font, FontStyle,
-    FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent, StrikethroughStyle, Task,
-    TextAlign, TextRun, UnderlineStyle, WeakEntity, Window, actions, canvas, div, fill, font,
-    outline, point, prelude::*, px, size,
+    App, BorderStyle, Bounds, ClipboardItem, Context, DispatchPhase, ElementInputHandler,
+    EntityInputHandler, FocusHandle, Font, FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba,
+    ScrollEvent, StrikethroughStyle, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
+    WeakEntity, Window, actions, canvas, div, fill, font, outline, point, prelude::*, px, size,
 };
 use hideterm_core::{
     Cell, Color, CursorShape, Flags, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row,
@@ -16,7 +17,7 @@ use hideterm_core::{
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
-use crate::input::key_to_bytes;
+use crate::input::{KeyOptions, key_to_bytes};
 
 // TODO(M3): take the font from the user's profile.
 const FONT_SIZE: f32 = 14.;
@@ -27,6 +28,10 @@ const DIM_OPACITY: f32 = 0.6;
 /// Selecting text copies it, as in iTerm2.
 // TODO(M3): make this a setting.
 const COPY_ON_SELECT: bool = true;
+/// Whether Option is Meta on macOS. Off, as in iTerm2, so Option types
+/// accented and special characters.
+// TODO(M3): make this a profile setting.
+const OPTION_AS_META: bool = false;
 
 actions!(terminal, [Copy, Paste, SelectAll]);
 
@@ -53,6 +58,8 @@ pub struct TerminalView {
     selecting: bool,
     /// The button held down while the program receives mouse events.
     reported_button: Option<hideterm_core::MouseButton>,
+    /// Text an input method is still composing, shown at the cursor.
+    marked_text: Option<String>,
     _events: Task<()>,
 }
 
@@ -161,30 +168,55 @@ impl TerminalView {
             pending_scroll: px(0.),
             selecting: false,
             reported_button: None,
+            marked_text: None,
             _events: events_task,
         }
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        // While an input method composes, keys are its own.
+        if self.marked_text.is_some() {
+            return;
+        }
         let keystroke = &event.keystroke;
-        let app_cursor = self.pane.terminal().modes().contains(Modes::APP_CURSOR);
+        let options = KeyOptions {
+            app_cursor: self.pane.terminal().modes().contains(Modes::APP_CURSOR),
+            option_as_meta: OPTION_AS_META,
+        };
         let Some(bytes) = key_to_bytes(
             &keystroke.key,
             keystroke.key_char.as_deref(),
             keystroke.modifiers,
-            app_cursor,
+            options,
         ) else {
+            // Plain text arrives through `replace_text_in_range`.
             return;
         };
         cx.stop_propagation();
-        // Typing brings the view back to the live screen.
+        self.send_input(&bytes, cx);
+    }
+
+    /// Sends what the user typed, bringing the view back to the live screen.
+    fn send_input(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         {
             let mut terminal = self.pane.terminal();
             terminal.scroll_to_bottom();
             terminal.clear_selection();
         }
-        self.write(&bytes);
+        self.write(bytes);
         cx.notify();
+    }
+
+    /// Where the cursor is drawn, for the input method's candidate window.
+    fn cursor_bounds(&self) -> Option<Bounds<Pixels>> {
+        let layout = self.layout.get()?;
+        let cursor = self.pane.terminal().cursor();
+        let origin = layout.origin
+            + point(
+                layout.cell.width * cursor.x as f32,
+                layout.cell.height * cursor.y as f32,
+            );
+        Some(Bounds::new(origin, layout.cell))
     }
 
     // ----- Clipboard -----
@@ -208,14 +240,8 @@ impl TerminalView {
     }
 
     fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        let bytes = {
-            let mut terminal = self.pane.terminal();
-            terminal.scroll_to_bottom();
-            terminal.clear_selection();
-            terminal.paste_bytes(text)
-        };
-        self.write(&bytes);
-        cx.notify();
+        let bytes = self.pane.terminal().paste_bytes(text);
+        self.send_input(&bytes, cx);
     }
 
     /// Pastes the primary selection on Linux, the clipboard elsewhere.
@@ -418,14 +444,107 @@ impl TerminalView {
     }
 }
 
+/// Text from the keyboard: plain typing, dead keys and input methods. The
+/// terminal has no editable text of its own, so only the text being composed
+/// (the marked text) is tracked.
+impl EntityInputHandler for TerminalView {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted_range: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let marked = self.marked_text.as_deref()?;
+        let utf16: Vec<u16> = marked.encode_utf16().collect();
+        let range = range.start.min(utf16.len())..range.end.min(utf16.len());
+        *adjusted_range = Some(range.clone());
+        Some(String::from_utf16_lossy(&utf16[range]))
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let end = self
+            .marked_text
+            .as_deref()
+            .map_or(0, |text| text.encode_utf16().count());
+        Some(UTF16Selection {
+            range: end..end,
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        let marked = self.marked_text.as_deref()?;
+        Some(0..marked.encode_utf16().count())
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.marked_text = None;
+        cx.notify();
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        _: Option<Range<usize>>,
+        text: &str,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.marked_text = None;
+        if !text.is_empty() {
+            self.send_input(text.as_bytes(), cx);
+        }
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        _: Option<Range<usize>>,
+        new_text: &str,
+        _: Option<Range<usize>>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.marked_text = (!new_text.is_empty()).then(|| new_text.to_owned());
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _: Range<usize>,
+        _: Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        self.cursor_bounds()
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _: gpui::Point<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
+        None
+    }
+}
+
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
         let pane = self.pane.clone();
         let background = to_hsla(pane.terminal().palette().background);
         let style = TextStyle::new(font(FONT_FAMILY));
-        let view = cx.entity().downgrade();
+        let entity = cx.entity();
+        let view = entity.downgrade();
         let layout = self.layout.clone();
+        let focus_handle = self.focus_handle.clone();
+        let marked_text = self.marked_text.clone();
 
         div()
             .track_focus(&self.focus_handle)
@@ -455,6 +574,11 @@ impl Render for TerminalView {
                     },
                     move |bounds, cell, window, cx| {
                         listen_to_mouse(view, window);
+                        window.handle_input(
+                            &focus_handle,
+                            ElementInputHandler::new(bounds, entity),
+                            cx,
+                        );
                         let terminal = pane.terminal();
                         layout.set(Some(GridLayout {
                             origin: bounds.origin,
@@ -468,7 +592,7 @@ impl Render for TerminalView {
                             origin: bounds.origin,
                             cell,
                         };
-                        painter.paint(focused, window, cx);
+                        painter.paint(focused, marked_text.as_deref(), window, cx);
                     },
                 )
                 .size_full(),
@@ -593,7 +717,7 @@ struct Painter<'a> {
 }
 
 impl Painter<'_> {
-    fn paint(&self, focused: bool, window: &mut Window, cx: &mut gpui::App) {
+    fn paint(&self, focused: bool, marked: Option<&str>, window: &mut Window, cx: &mut gpui::App) {
         let selection = to_hsla(self.terminal.palette().selection);
         for y in 0..self.terminal.rows() {
             let row = self.terminal.visible_row(y);
@@ -608,8 +732,44 @@ impl Painter<'_> {
             }
             self.paint_text(row, y, window, cx);
         }
-        if self.terminal.cursor_visible() {
+        if let Some(marked) = marked {
+            self.paint_marked_text(marked, window, cx);
+        } else if self.terminal.cursor_visible() {
             self.paint_cursor(focused, window, cx);
+        }
+    }
+
+    /// Draws text an input method is composing over the cursor, underlined,
+    /// as text editors do.
+    fn paint_marked_text(&self, marked: &str, window: &mut Window, cx: &mut gpui::App) {
+        let palette = self.terminal.palette();
+        let cursor = self.terminal.cursor();
+        let run = TextRun {
+            len: marked.len(),
+            font: self.style.font.clone(),
+            color: to_hsla(palette.foreground),
+            background_color: None,
+            underline: Some(UnderlineStyle {
+                thickness: px(1.),
+                color: Some(to_hsla(palette.cursor)),
+                wavy: false,
+            }),
+            strikethrough: None,
+        };
+        let line = window.text_system().shape_line(
+            marked.to_owned().into(),
+            self.style.font_size,
+            &[run],
+            None,
+        );
+        let origin = self.cell_origin(cursor.x, cursor.y);
+        window.paint_quad(fill(
+            Bounds::new(origin, size(line.width, self.cell.height)),
+            to_hsla(palette.background),
+        ));
+        if let Err(error) = line.paint(origin, self.cell.height, TextAlign::Left, None, window, cx)
+        {
+            log::warn!("failed to draw composed text: {error:#}");
         }
     }
 
