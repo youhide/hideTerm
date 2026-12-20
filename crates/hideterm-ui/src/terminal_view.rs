@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, Corners, DispatchPhase,
-    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, FontStyle,
-    FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, RenderImage, Rgba, ScrollEvent,
-    StrikethroughStyle, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
-    WeakEntity, Window, anchored, canvas, deferred, div, fill, outline, point, prelude::*, px,
-    relative, size,
+    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, ContentMask, Context, Corners,
+    DispatchPhase, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
+    FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, ModifiersChangedEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, RenderImage, Rgba,
+    ScrollDelta, ScrollEvent, StrikethroughStyle, Subscription, Task, TextAlign, TextRun,
+    UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored, canvas, deferred, div, fill,
+    outline, point, prelude::*, px, relative, size,
 };
 use hideterm_config::TriggerAction;
 use hideterm_core::{
@@ -48,6 +48,9 @@ const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 /// How often a search runs again while the program keeps writing.
 /// How strongly the visual bell tints the pane with the text color.
 const VISUAL_BELL_OPACITY: f32 = 0.18;
+/// The share of the wheel's remaining scrolling done each frame: the
+/// glide slows as it arrives.
+const GLIDE_SHARE: f32 = 0.3;
 /// How long the visual bell flashes.
 const VISUAL_BELL: Duration = Duration::from_millis(120);
 const SEARCH_REFRESH: Duration = Duration::from_millis(200);
@@ -201,6 +204,11 @@ pub struct TerminalView {
     images: Rc<RefCell<ImageCache>>,
     /// Scroll distance not yet turned into whole lines.
     pending_scroll: Pixels,
+    /// With smooth scrolling, how far the view is moved down past whole
+    /// lines, showing part of the line above: from 0 to a line's height.
+    smooth_offset: Rc<StdCell<f32>>,
+    /// Wheel scrolling still to glide through, in pixels.
+    glide: f32,
     /// The left button is down and dragging out a selection.
     selecting: bool,
     /// The button held down while the program receives mouse events.
@@ -372,7 +380,14 @@ impl TerminalView {
                                 cx.emit(TerminalViewEvent::TmuxStarted(tmux));
                             }
                             PaneEvent::Tmux(event) => cx.emit(TerminalViewEvent::Tmux(event)),
-                            PaneEvent::Changed | PaneEvent::Exited => {}
+                            PaneEvent::Changed => {
+                                // New output at the bottom: no partial line.
+                                if this.pane.terminal().display_offset() == 0 {
+                                    this.smooth_offset.set(0.);
+                                    this.glide = 0.;
+                                }
+                            }
+                            PaneEvent::Exited => {}
                         }
                     }
                     if exited {
@@ -417,6 +432,8 @@ impl TerminalView {
             layout: Rc::default(),
             images: Rc::default(),
             pending_scroll: px(0.),
+            smooth_offset: Rc::default(),
+            glide: 0.,
             selecting: false,
             reported_button: None,
             marked_text: None,
@@ -1699,6 +1716,20 @@ impl TerminalView {
 
     fn on_scroll(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let line_height = TextStyle::new(&self.settings).cell_size(window).height;
+        if self.scrolls_smoothly(event.modifiers) {
+            let delta = f32::from(event.delta.pixel_delta(line_height).y);
+            match event.delta {
+                // A trackpad: follow the fingers.
+                ScrollDelta::Pixels(_) => {
+                    self.glide = 0.;
+                    self.scroll_pixels(delta, f32::from(line_height));
+                }
+                // A wheel: glide there over a few frames.
+                ScrollDelta::Lines(_) => self.glide += delta,
+            }
+            cx.notify();
+            return;
+        }
         self.pending_scroll += event.delta.pixel_delta(line_height).y;
         let lines = (self.pending_scroll / line_height) as isize;
         if lines == 0 {
@@ -1730,7 +1761,8 @@ impl TerminalView {
 
         let mut terminal = self.pane.terminal();
         let modes = terminal.modes();
-        if terminal.is_alternate_screen()
+        let alternate = terminal.is_alternate_screen();
+        if alternate
             && terminal.mouse_mode() == MouseMode::None
             && modes.contains(Modes::ALTERNATE_SCROLL)
         {
@@ -1751,6 +1783,50 @@ impl TerminalView {
         }
     }
 
+    /// Whether the wheel scrolls the scrollback smoothly here: not in
+    /// replay, nor for a program that takes the wheel itself.
+    fn scrolls_smoothly(&self, modifiers: Modifiers) -> bool {
+        self.settings.smooth_scroll
+            && self.replay.is_none()
+            && !self.reports_mouse(modifiers)
+            && !self.pane.terminal().is_alternate_screen()
+    }
+
+    /// Moves the view `delta` pixels back into the scrollback (forward if
+    /// negative), whole lines in the terminal and the rest as an offset.
+    /// Returns whether it hit either end.
+    fn scroll_pixels(&mut self, delta: f32, line_height: f32) -> bool {
+        if line_height <= 0. {
+            return true;
+        }
+        let mut terminal = self.pane.terminal();
+        let max = terminal.grid().scrollback_len() as f32 * line_height;
+        let current = terminal.display_offset() as f32 * line_height + self.smooth_offset.get();
+        let wanted = current + delta;
+        let total = wanted.clamp(0., max);
+        let lines = (total / line_height).floor();
+        let now = terminal.display_offset() as isize;
+        terminal.scroll_display(lines as isize - now);
+        self.smooth_offset.set(total - lines * line_height);
+        total != wanted
+    }
+
+    /// Glides one frame's worth through the wheel's scrolling.
+    fn glide_step(&mut self, line_height: f32) {
+        if self.glide == 0. {
+            return;
+        }
+        let step = if self.glide.abs() <= 1. {
+            self.glide
+        } else {
+            self.glide * GLIDE_SHARE
+        };
+        self.glide -= step;
+        if self.scroll_pixels(step, line_height) {
+            self.glide = 0.;
+        }
+    }
+
     /// The tmux session running in control mode in this pane, while it runs.
     fn live_tmux(&self) -> Option<Tmux> {
         self.pane.tmux_session().filter(|tmux| !tmux.has_ended())
@@ -1760,6 +1836,8 @@ impl TerminalView {
         if self.live_tmux().is_some() {
             return;
         }
+        // Typing goes back to the live screen, whole lines included.
+        self.smooth_offset.set(0.);
         if let Err(error) = self.pane.write(bytes) {
             log::warn!("failed to send input to the terminal: {error:#}");
         }
@@ -1858,6 +1936,13 @@ impl EntityInputHandler for TerminalView {
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.glide != 0. {
+            let line_height = f32::from(TextStyle::new(&self.settings).cell_size(window).height);
+            self.glide_step(line_height);
+            if self.glide != 0. {
+                window.request_animation_frame();
+            }
+        }
         let focused = self.focus_handle.is_focused(window);
         let pane = self.pane.clone();
         let opacity = self.settings.opacity;
@@ -1887,6 +1972,7 @@ impl Render for TerminalView {
         let tmux_banner = self.render_tmux_banner();
         let context_menu = self.render_context_menu(cx);
         let replay_screen = self.replay.as_ref().map(|state| state.screen.clone());
+        let smooth_offset = self.smooth_offset.clone();
         let picture = self.background.clone().map(|image| {
             let strength = self.settings.background_image_opacity;
             let fit = self.settings.background_image_fit;
@@ -1972,8 +2058,18 @@ impl Render for TerminalView {
                                 &live
                             }
                         };
+                        // Part of the line above shows while smooth
+                        // scrolling stops between lines.
+                        let above = (replay_screen.is_none()
+                            && terminal.display_offset() < terminal.grid().scrollback_len())
+                        .then(|| terminal.grid().scrollback_row(terminal.display_offset()));
+                        let shift = match above {
+                            Some(_) => px(smooth_offset.get()).min(cell.height),
+                            None => px(0.),
+                        };
+                        let origin = bounds.origin + point(px(0.), shift);
                         layout.set(Some(GridLayout {
-                            origin: bounds.origin,
+                            origin,
                             cell,
                             cols: terminal.cols(),
                             rows: terminal.rows(),
@@ -1983,7 +2079,7 @@ impl Render for TerminalView {
                             terminal,
                             palette: &palette,
                             style: &style,
-                            origin: bounds.origin,
+                            origin,
                             cell,
                             matches: &matches,
                             current,
@@ -1991,7 +2087,31 @@ impl Render for TerminalView {
                             gutter: padding,
                             images: &images,
                         };
-                        painter.paint(focused, cursor_on, marked_text.as_deref(), window, cx);
+                        let paint = |window: &mut Window, cx: &mut App| {
+                            if let Some(row) = above.filter(|_| shift > px(0.)) {
+                                let painter = Painter {
+                                    origin: origin - point(px(0.), cell.height),
+                                    ..painter
+                                };
+                                painter.paint_backgrounds(row, 0, window);
+                                painter.paint_text(row.cells(), 0, 0, window, cx);
+                            }
+                            painter.paint(focused, cursor_on, marked_text.as_deref(), window, cx);
+                        };
+                        if shift > px(0.) {
+                            // Keep the lines moved off the grid out of the
+                            // padding.
+                            let grid = Bounds::new(
+                                bounds.origin,
+                                size(bounds.size.width, cell.height * terminal.rows() as f32),
+                            );
+                            window
+                                .with_content_mask(Some(ContentMask { bounds: grid }), |window| {
+                                    paint(window, cx)
+                                });
+                        } else {
+                            paint(window, cx);
+                        }
                         images.borrow_mut().prune(window);
                         if let Some(sent) = echoed.take() {
                             log::debug!(

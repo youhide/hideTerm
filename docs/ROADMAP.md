@@ -66,7 +66,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Command palette: every action searchable by name, plus themes and profiles.
 - [x] Settings window: theme gallery, fonts with a live preview, profiles and
       shortcut recording, written to `config.toml` without losing its comments.
-- [ ] Smooth scrolling and 120 Hz frame pacing.
+- [x] Smooth scrolling: the scrollback follows the trackpad pixel by pixel,
+      and the wheel glides.
+- [ ] 120 Hz frame pacing, checked on ProMotion and high-refresh displays.
 - [x] Measure input latency (key press to the program's answer on screen).
 - [ ] Track input latency over time, in CI.
 - [x] Background transparency and blur.

@@ -55,6 +55,7 @@ blink = true
 [terminal]
 scrollback = 10000         # lines kept above the screen
 copy_on_select = true
+smooth_scroll = true       # the scrollback glides instead of jumping lines
 option_as_meta = false     # macOS: Option sends ESC + key
 command = ["/bin/zsh", "--login"]   # defaults to your shell
 working_directory = "~/code"        # defaults to your home folder
@@ -74,8 +75,7 @@ settings when the program resets them or the terminal is reset.
 
 The background picture sits under the text of every pane, blended into the
 theme's background so the text stays readable: `background_image_opacity`
-is how much of the picture shows. PNG, JPEG, GIF, BMP and WebP work, and a
-picture saved again shows when the config is next read. In the settings
+is how much of the picture shows. PNG, JPEG, GIF, BMP and WebP work. In the settings
 window, **Appearance** has a **Choose…** button for it.
 
 ## Shell integration

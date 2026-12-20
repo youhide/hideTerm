@@ -289,6 +289,9 @@ pub struct TerminalSettings {
     pub scrollback: usize,
     /// Selecting text copies it, as in iTerm2.
     pub copy_on_select: bool,
+    /// The scrollback glides with the trackpad and the wheel instead of
+    /// jumping a line at a time.
+    pub smooth_scroll: bool,
     /// On macOS, Option sends Meta (ESC + key) instead of typing special
     /// characters.
     pub option_as_meta: bool,
@@ -317,6 +320,7 @@ impl Default for TerminalSettings {
         Self {
             scrollback: 10_000,
             copy_on_select: true,
+            smooth_scroll: true,
             option_as_meta: false,
             command: None,
             working_directory: None,

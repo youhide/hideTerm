@@ -2139,6 +2139,27 @@ impl SettingsWindow {
                     .then(|| self.reset_listener(&["terminal", "copy_on_select"], cx)),
                 colors,
             ),
+            row(
+                "Smooth scrolling",
+                Some("The scrollback glides with the trackpad and the wheel."),
+                toggle(
+                    "smooth-scroll",
+                    s.terminal.smooth_scroll,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set(
+                            &["terminal", "smooth_scroll"],
+                            Setting::Bool(*on),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (s.terminal.smooth_scroll != base.terminal.smooth_scroll)
+                    .then(|| self.reset_listener(&["terminal", "smooth_scroll"], cx)),
+                colors,
+            ),
         ];
         if cfg!(target_os = "macos") {
             out.push(row(
