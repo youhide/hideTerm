@@ -57,7 +57,18 @@ actions!(
     ]
 );
 
-actions!(terminal, [Copy, Paste, SelectAll, ClearScrollback]);
+actions!(
+    terminal,
+    [
+        Copy,
+        Paste,
+        SelectAll,
+        ClearScrollback,
+        Find,
+        FindNext,
+        FindPrevious
+    ]
+);
 
 /// Where a command's keys work.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -185,6 +196,14 @@ pub const COMMANDS: &[Command] = &[
     command!("copy", "Copy", Terminal, Copy),
     command!("paste", "Paste", Terminal, Paste),
     command!("select_all", "Select All", Terminal, SelectAll),
+    command!("find", "Find", Terminal, Find),
+    command!("find_next", "Find Next (Older)", Terminal, FindNext),
+    command!(
+        "find_previous",
+        "Find Previous (Newer)",
+        Terminal,
+        FindPrevious
+    ),
     command!(
         "clear_scrollback",
         "Clear Scrollback",
@@ -255,6 +274,9 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("cmd-v", "paste"),
             ("cmd-a", "select_all"),
             ("cmd-k", "clear_scrollback"),
+            ("cmd-f", "find"),
+            ("cmd-g", "find_next"),
+            ("cmd-shift-g", "find_previous"),
             ("cmd-=", "increase_font_size"),
             ("cmd-+", "increase_font_size"),
             ("cmd--", "decrease_font_size"),
@@ -303,6 +325,9 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("shift-insert", "paste"),
             ("ctrl-shift-a", "select_all"),
             ("ctrl-shift-k", "clear_scrollback"),
+            ("ctrl-shift-f", "find"),
+            ("f3", "find_next"),
+            ("shift-f3", "find_previous"),
             ("ctrl-=", "increase_font_size"),
             ("ctrl-+", "increase_font_size"),
             ("ctrl--", "decrease_font_size"),

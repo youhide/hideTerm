@@ -78,7 +78,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 
 ## M4: the iTerm touch
 
-- [ ] Scrollback search.
+- [x] Scrollback search: every match highlighted, older and newer, case
+      sensitivity, and it keeps up while the program writes.
 - [ ] Hotkey window: a window that drops down with a global shortcut.
 - [ ] Shell integration (OSC 133): prompt marks, jumping between commands, exit status.
 - [ ] Triggers: a regex on the output fires a highlight, a notification or a command.

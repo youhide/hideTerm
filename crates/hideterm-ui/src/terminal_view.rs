@@ -7,22 +7,23 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    App, BorderStyle, Bounds, ClipboardItem, Context, DispatchPhase, ElementInputHandler,
-    EntityInputHandler, EventEmitter, FocusHandle, FontStyle, FontWeight, Hsla, IntoElement,
-    KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Render, Rgba, ScrollEvent, StrikethroughStyle, Subscription, Task, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, WeakEntity, Window, canvas, div, fill, outline, point,
-    prelude::*, px, size,
+    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, DispatchPhase,
+    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, FontStyle,
+    FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent, StrikethroughStyle,
+    Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window,
+    canvas, div, fill, outline, point, prelude::*, px, size,
 };
 use hideterm_core::{
     Cell, Color, CursorShape, Flags, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row,
-    SelectionKind, Side, Style, Terminal, Width,
+    SearchMatch, SelectionKind, Side, Style, Terminal, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
 use crate::app_state::ViewSettings;
 use crate::input::{KeyOptions, key_to_bytes};
-use crate::keys::{ClearScrollback, Copy, Paste, SelectAll};
+use crate::keys::{ClearScrollback, Copy, Find, FindNext, FindPrevious, Paste, SelectAll};
+use crate::text_field::{FieldColors, TextField, TextFieldEvent};
 
 /// How much of the text color dim (faint) text keeps.
 const DIM_OPACITY: f32 = 0.6;
@@ -31,6 +32,9 @@ const DIM_OPACITY: f32 = 0.6;
 const UNFOCUSED_DIMMING: f32 = 0.3;
 /// How long the cursor stays on, then off, when it blinks.
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
+
+/// How often a search runs again while the program keeps writing.
+const SEARCH_REFRESH: Duration = Duration::from_millis(200);
 
 /// The key context terminal shortcuts are bound in.
 pub const KEY_CONTEXT: &str = "Terminal";
@@ -75,12 +79,26 @@ pub struct TerminalView {
     reported_button: Option<hideterm_core::MouseButton>,
     /// Text an input method is still composing, shown at the cursor.
     marked_text: Option<String>,
+    /// The find bar, while it is open.
+    search: Option<Search>,
+    _search_refresh: Option<Task<()>>,
     _events: Task<()>,
     _blink: Task<()>,
     _focus: Subscription,
 }
 
 impl EventEmitter<TerminalViewEvent> for TerminalView {}
+
+/// The find bar and what it found.
+struct Search {
+    field: Entity<TextField>,
+    case_sensitive: bool,
+    matches: Vec<SearchMatch>,
+    /// The match in view: an index into `matches`.
+    current: Option<usize>,
+    searched_at: Instant,
+    _subscription: Subscription,
+}
 
 /// Where the grid is in the window.
 #[derive(Clone, Copy)]
@@ -157,6 +175,9 @@ impl TerminalView {
                     if let Some(sent) = this.awaiting_echo.take() {
                         this.echoed.set(Some(sent));
                     }
+                    if this.search.is_some() {
+                        this.search_again_soon(cx);
+                    }
                     for event in batch {
                         match event {
                             PaneEvent::TitleChanged(_) => cx.emit(TerminalViewEvent::TitleChanged),
@@ -209,6 +230,8 @@ impl TerminalView {
             selecting: false,
             reported_button: None,
             marked_text: None,
+            search: None,
+            _search_refresh: None,
             _events: events_task,
             _blink: blink_task,
             _focus: focus,
@@ -277,9 +300,10 @@ impl TerminalView {
         }
     }
 
-    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        // While an input method composes, keys are its own.
-        if self.marked_text.is_some() {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // While an input method composes, keys are its own; while the find
+        // bar has focus, they are its.
+        if self.marked_text.is_some() || !self.focus_handle.is_focused(window) {
             return;
         }
         let keystroke = &event.keystroke;
@@ -326,6 +350,251 @@ impl TerminalView {
         Some(Bounds::new(origin, layout.cell))
     }
 
+    // ----- Search -----
+
+    fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(search) = &self.search {
+            search.field.update(cx, |field, cx| field.focus(window, cx));
+            return;
+        }
+        // Starts with the selected text, when it is a single line.
+        let query = self
+            .pane
+            .terminal()
+            .selection_text()
+            .filter(|text| !text.contains('\n'))
+            .unwrap_or_default();
+        let colors = self.field_colors();
+        let field = cx.new(|cx| TextField::new(&query, "Find", colors, window, cx));
+        let subscription =
+            cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
+                TextFieldEvent::Edited => this.run_search(true, cx),
+                TextFieldEvent::Cancelled => this.close_search(window, cx),
+                TextFieldEvent::Confirmed => {}
+            });
+        field.update(cx, |field, cx| field.focus(window, cx));
+        self.search = Some(Search {
+            field,
+            case_sensitive: false,
+            matches: Vec::new(),
+            current: None,
+            searched_at: Instant::now(),
+            _subscription: subscription,
+        });
+        self.run_search(true, cx);
+    }
+
+    fn find_next(&mut self, _: &FindNext, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search.is_none() {
+            self.find(&Find, window, cx);
+        } else {
+            self.step_search(true, cx);
+        }
+    }
+
+    fn find_previous(&mut self, _: &FindPrevious, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search.is_none() {
+            self.find(&Find, window, cx);
+        } else {
+            self.step_search(false, cx);
+        }
+    }
+
+    /// Searches again. With `jump`, shows the newest match; otherwise stays
+    /// on the same one, as the output changes.
+    fn run_search(&mut self, jump: bool, cx: &mut Context<Self>) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+        let query = search.field.read(cx).text().to_owned();
+        let shown = search.current.map(|i| search.matches[i]);
+        let mut terminal = self.pane.terminal();
+        search.matches = terminal.search(&query, search.case_sensitive);
+        search.searched_at = Instant::now();
+        let newest = search.matches.len().checked_sub(1);
+        search.current = if jump {
+            newest
+        } else {
+            shown
+                .and_then(|shown| search.matches.iter().position(|m| *m == shown))
+                .or(newest)
+        };
+        if jump && let Some(i) = search.current {
+            terminal.scroll_to_line(search.matches[i].start.line);
+        }
+        cx.notify();
+    }
+
+    /// Searches again once the program has been quiet for a moment, or at
+    /// most every [`SEARCH_REFRESH`].
+    fn search_again_soon(&mut self, cx: &mut Context<Self>) {
+        if self._search_refresh.is_some() {
+            return;
+        }
+        let Some(search) = &self.search else {
+            return;
+        };
+        let wait = SEARCH_REFRESH.saturating_sub(search.searched_at.elapsed());
+        self._search_refresh = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |this, cx| {
+                this._search_refresh = None;
+                this.run_search(false, cx);
+            });
+        }));
+    }
+
+    /// Goes to the next older match, or newer, wrapping around.
+    fn step_search(&mut self, older: bool, cx: &mut Context<Self>) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+        let count = search.matches.len();
+        if count == 0 {
+            return;
+        }
+        let next = match search.current {
+            Some(i) if older => (i + count - 1) % count,
+            Some(i) => (i + 1) % count,
+            None => count - 1,
+        };
+        search.current = Some(next);
+        let line = search.matches[next].start.line;
+        self.pane.terminal().scroll_to_line(line);
+        cx.notify();
+    }
+
+    fn toggle_case(&mut self, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            search.case_sensitive = !search.case_sensitive;
+            self.run_search(true, cx);
+        }
+    }
+
+    fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search = None;
+        self._search_refresh = None;
+        self.focus_handle.focus(window, cx);
+        cx.notify();
+    }
+
+    fn field_colors(&self) -> FieldColors {
+        let palette = &self.settings.palette;
+        let (bg, fg) = (palette.background, palette.foreground);
+        FieldColors {
+            text: to_hsla(fg),
+            placeholder: to_hsla(bg.mix(fg, 0.45)),
+            background: to_hsla(bg),
+            border: to_hsla(bg.mix(fg, 0.2)),
+            focus: to_hsla(palette.colors[4]),
+        }
+    }
+
+    /// The matches on the lines in view, and the one being shown.
+    fn visible_matches(&self) -> (Vec<SearchMatch>, Option<SearchMatch>) {
+        let Some(search) = &self.search else {
+            return (Vec::new(), None);
+        };
+        let terminal = self.pane.terminal();
+        let first = terminal.line_of_view_row(0);
+        let last = terminal.line_of_view_row(terminal.rows() - 1);
+        let visible = search
+            .matches
+            .iter()
+            .filter(|m| m.end.line >= first && m.start.line <= last)
+            .copied()
+            .collect();
+        (visible, search.current.map(|i| search.matches[i]))
+    }
+
+    fn render_search_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let search = self.search.as_ref()?;
+        let palette = &self.settings.palette;
+        let (bg, fg) = (palette.background, palette.foreground);
+        let surface = to_hsla(bg.mix(fg, 0.08));
+        let hover = to_hsla(bg.mix(fg, 0.18));
+        let border = to_hsla(bg.mix(fg, 0.22));
+        let muted = to_hsla(bg.mix(fg, 0.6));
+        let text = to_hsla(fg);
+        let accent = to_hsla(palette.colors[4]);
+        let empty_query = search.field.read(cx).text().is_empty();
+        let count = match (search.current, search.matches.len()) {
+            _ if empty_query => String::new(),
+            (_, 0) => "No results".to_owned(),
+            (Some(i), n) if n >= hideterm_core::MAX_MATCHES => format!("{} of {n}+", i + 1),
+            (Some(i), n) => format!("{} of {n}", i + 1),
+            (None, n) => n.to_string(),
+        };
+        let none = search.matches.is_empty() && !empty_query;
+        let icon = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .size(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .cursor_pointer()
+                .text_sm()
+                .text_color(muted)
+                .hover(|icon| icon.bg(hover).text_color(text))
+                .child(label)
+        };
+        Some(
+            div()
+                .absolute()
+                .top(px(8.))
+                .right(px(12.))
+                .flex()
+                .items_center()
+                .gap_1()
+                .p_1()
+                .rounded_lg()
+                .border_1()
+                .border_color(border)
+                .bg(surface)
+                .shadow_lg()
+                .font_family(".SystemUIFont")
+                .cursor_default()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key == "enter" {
+                        cx.stop_propagation();
+                        this.step_search(!event.keystroke.modifiers.shift, cx);
+                    }
+                }))
+                .child(div().w(px(220.)).child(search.field.clone()))
+                .child(
+                    div()
+                        .min_w(px(72.))
+                        .px_1()
+                        .text_xs()
+                        .text_color(if none {
+                            to_hsla(palette.colors[1])
+                        } else {
+                            muted
+                        })
+                        .child(count),
+                )
+                .child(icon("find-older", "↑").on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.step_search(true, cx)),
+                ))
+                .child(icon("find-newer", "↓").on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.step_search(false, cx)),
+                ))
+                .child(
+                    icon("find-case", "Aa")
+                        .when(search.case_sensitive, |icon| {
+                            icon.bg(accent).text_color(to_hsla(bg))
+                        })
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_case(cx))),
+                )
+                .child(icon("find-close", "×").on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.close_search(window, cx)),
+                )),
+        )
+    }
+
     // ----- Clipboard -----
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
@@ -334,9 +603,15 @@ impl TerminalView {
         }
     }
 
-    fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.paste_text(&text, cx);
+    fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return;
+        };
+        match &self.search {
+            Some(search) if search.field.read(cx).is_focused(window) => {
+                search.field.update(cx, |field, cx| field.insert(&text, cx));
+            }
+            _ => self.paste_text(&text, cx),
         }
     }
 
@@ -654,13 +929,18 @@ impl Render for TerminalView {
         let background = to_hsla(effective_palette(&pane.terminal()).background).opacity(opacity);
         let style = TextStyle::new(&self.settings);
         let cursor_on = self.blink_on;
-        let shade = (self.dim_unfocused && !focused).then(|| background.opacity(UNFOCUSED_DIMMING));
+        // The find bar having focus counts as the pane having it.
+        let focus_within = self.focus_handle.contains_focused(window, cx);
+        let shade =
+            (self.dim_unfocused && !focus_within).then(|| background.opacity(UNFOCUSED_DIMMING));
         let entity = cx.entity();
         let view = entity.downgrade();
         let layout = self.layout.clone();
         let focus_handle = self.focus_handle.clone();
         let marked_text = self.marked_text.clone();
         let echoed = self.echoed.clone();
+        let (matches, current) = self.visible_matches();
+        let search_bar = self.render_search_bar(cx);
 
         div()
             .track_focus(&self.focus_handle)
@@ -669,6 +949,9 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::clear_scrollback))
+            .on_action(cx.listener(Self::find))
+            .on_action(cx.listener(Self::find_next))
+            .on_action(cx.listener(Self::find_previous))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
@@ -711,6 +994,8 @@ impl Render for TerminalView {
                             style: &style,
                             origin: bounds.origin,
                             cell,
+                            matches: &matches,
+                            current,
                         };
                         painter.paint(focused, cursor_on, marked_text.as_deref(), window, cx);
                         if let Some(sent) = echoed.take() {
@@ -727,6 +1012,7 @@ impl Render for TerminalView {
             .when_some(shade, |view, shade| {
                 view.child(div().absolute().inset_0().bg(shade))
             })
+            .children(search_bar)
     }
 }
 
@@ -859,6 +1145,9 @@ struct Painter<'a> {
     style: &'a TextStyle,
     origin: gpui::Point<Pixels>,
     cell: gpui::Size<Pixels>,
+    /// Search matches in view, and the one being shown.
+    matches: &'a [SearchMatch],
+    current: Option<SearchMatch>,
 }
 
 impl Painter<'_> {
@@ -874,6 +1163,7 @@ impl Painter<'_> {
         for y in 0..self.terminal.rows() {
             let row = self.terminal.visible_row(y);
             self.paint_backgrounds(row, y, window);
+            self.paint_matches(y, window);
             let selected = self.terminal.selected_columns(y);
             if let Some(columns) = &selected {
                 let width = self.cell.width * columns.len() as f32;
@@ -943,6 +1233,32 @@ impl Painter<'_> {
         if let Err(error) = line.paint(origin, self.cell.height, TextAlign::Left, None, window, cx)
         {
             log::warn!("failed to draw composed text: {error:#}");
+        }
+    }
+
+    /// Highlights search matches on line `y` of the view: all of them
+    /// softly, the one being shown strongly.
+    fn paint_matches(&self, y: usize, window: &mut Window) {
+        if self.matches.is_empty() {
+            return;
+        }
+        let line = self.terminal.line_of_view_row(y);
+        let cols = self.terminal.cols();
+        let color = to_hsla(self.palette.colors[3]);
+        for found in self.matches {
+            let Some(columns) = found.columns(line, cols) else {
+                continue;
+            };
+            let bounds = Bounds::new(
+                self.cell_origin(columns.start, y),
+                size(self.cell.width * columns.len() as f32, self.cell.height),
+            );
+            if Some(*found) == self.current {
+                window.paint_quad(fill(bounds, color.opacity(0.55)));
+                window.paint_quad(outline(bounds, color, BorderStyle::Solid));
+            } else {
+                window.paint_quad(fill(bounds, color.opacity(0.28)));
+            }
         }
     }
 

@@ -167,6 +167,9 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Paste | `paste` | `cmd-v` | `ctrl-shift-v`, `shift-insert` |
 | Select All | `select_all` | `cmd-a` | `ctrl-shift-a` |
 | Clear Scrollback | `clear_scrollback` | `cmd-k` | `ctrl-shift-k` |
+| Find | `find` | `cmd-f` | `ctrl-shift-f` |
+| Find Next (Older) | `find_next` | `cmd-g` | `f3` |
+| Find Previous (Newer) | `find_previous` | `cmd-shift-g` | `shift-f3` |
 | Make Text Bigger | `increase_font_size` | `cmd-=`, `cmd-+` | `ctrl-=`, `ctrl-+` |
 | Make Text Smaller | `decrease_font_size` | `cmd--` | `ctrl--` |
 | Reset Text Size | `reset_font_size` | `cmd-0` | `ctrl-0` |

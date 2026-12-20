@@ -4,6 +4,7 @@ use crate::grid::{Grid, Row};
 use crate::modes::{CursorShape, Modes, MouseEncoding, MouseMode};
 use crate::mouse::{self, MouseReport};
 use crate::palette::Palette;
+use crate::search::SearchMatch;
 use crate::selection::{Point, Selection, SelectionKind, SelectionRange, Side};
 use crate::state::State;
 
@@ -211,6 +212,27 @@ impl Terminal {
     /// The line number (see [`Grid::line`]) of line `y` of the view.
     pub fn line_of_view_row(&self, y: usize) -> usize {
         self.grid().line_of_row(y) - self.state.display_offset
+    }
+
+    /// Scrolls the view so line number `line` (see [`Grid::line`]) is in
+    /// sight, near the middle when it is in the scrollback.
+    pub fn scroll_to_line(&mut self, line: usize) {
+        let grid = self.grid();
+        let first_screen_line = grid.line_of_row(0);
+        let offset = if line >= first_screen_line {
+            0
+        } else {
+            (first_screen_line + grid.rows() / 2).saturating_sub(line)
+        };
+        self.state.display_offset = offset.min(grid.scrollback_len());
+    }
+
+    // ----- Search -----
+
+    /// Every place `query` appears in the scrollback and on the screen,
+    /// oldest first. Letter case is ignored unless `case_sensitive`.
+    pub fn search(&self, query: &str, case_sensitive: bool) -> Vec<SearchMatch> {
+        crate::search::search(self.grid(), query, case_sensitive)
     }
 
     // ----- Selection -----
@@ -649,6 +671,19 @@ mod tests {
     fn answers_status_and_device_attributes() {
         let mut term = run(10, 1, "\x1b[5n\x1b[c");
         assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;22c");
+    }
+
+    #[test]
+    fn scrolls_to_a_line() {
+        let mut term = Terminal::new(10, 4);
+        for i in 0..30 {
+            term.advance(format!("{i}\r\n").as_bytes());
+        }
+        let first = term.grid().first_line();
+        term.scroll_to_line(first + 3);
+        assert!(term.visible_lines()[0..4].iter().any(|line| line == "3"));
+        term.scroll_to_line(term.grid().last_line());
+        assert_eq!(term.display_offset(), 0);
     }
 
     #[test]

@@ -79,6 +79,16 @@ impl TextField {
         }
     }
 
+    /// Adds `text` at the end, as if typed.
+    pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) {
+        let line = text.lines().next().unwrap_or_default().to_owned();
+        self.edit(cx, |current| current.push_str(&line));
+    }
+
+    pub fn is_focused(&self, window: &Window) -> bool {
+        self.focus_handle.is_focused(window)
+    }
+
     pub fn set_colors(&mut self, colors: FieldColors) {
         self.colors = colors;
     }
