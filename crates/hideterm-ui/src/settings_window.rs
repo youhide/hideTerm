@@ -2978,7 +2978,7 @@ fn theme_card(
                 .p_2p5()
                 .h(px(70.))
                 .bg(to_hsla(theme.background))
-                .font_family("monospace")
+                .font_family(hideterm_config::default_font_family())
                 .text_xs()
                 .child(
                     div()
@@ -3041,7 +3041,7 @@ fn cursor_sample(shape: CursorStyle, colors: Colors) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center()
-        .font_family("monospace")
+        .font_family(hideterm_config::default_font_family())
         .text_lg()
         .text_color(colors.text)
         .child(cursor)
