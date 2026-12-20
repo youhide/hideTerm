@@ -146,6 +146,26 @@ background after its last window closes, to answer it.
 Global shortcuts need X11 on Linux; on Wayland the hotkey window is not
 available yet, and the settings window says so.
 
+## Inline images
+
+Programs can show pictures right in the terminal, with any of the three
+common ways of asking:
+
+- **iTerm2's** (OSC 1337 `File=`, including the multipart form), which
+  `imgcat` uses. Width and height take cells, pixels (`100px`), a share of
+  the terminal (`50%`) or `auto`, and `preserveAspectRatio` is honored.
+- **kitty's** graphics protocol, which `kitten icat` and many TUI apps use:
+  sending and placing images, chunked transfers, PNG and raw RGB/RGBA pixels,
+  zlib compression, queries and deletion. Images can also come from a file
+  or a temporary file, as the protocol allows. Shared memory, animation,
+  Unicode placeholders and relative placements are not supported yet.
+- **Sixel**, which `img2sixel`, `chafa` and many plotting tools use.
+
+Images scroll with the text, go into the scrollback and are erased with the
+lines under them. An image wider than the terminal is scaled down to fit,
+and images larger than 8192 pixels on a side are refused. Programs can ask
+for the size of a cell in pixels (`CSI 16 t`) to size their pictures.
+
 ## Themes
 
 `theme` is one theme name, or one for light mode and one for dark mode:

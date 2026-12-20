@@ -87,7 +87,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [ ] Triggers: a regex on the output fires a highlight, a notification or a command.
 - [x] Links (OSC 8 and detected URLs): underlined while Cmd (Ctrl elsewhere)
       is held, opened with a click.
-- [ ] Inline images: iTerm's protocol (OSC 1337), kitty and sixel.
+- [x] Inline images: iTerm's protocol (OSC 1337), kitty and sixel.
 - [x] System notifications: when a long command ends, when a program asks
   (OSC 9, OSC 777), on the bell; and a visual bell.
 - [ ] Semantic history: clicking a file path opens it in the editor.

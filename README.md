@@ -96,11 +96,11 @@ output), WASM plugins and optional AI.
 </tr>
 <tr>
 <td width="50%"><img src="docs/assets/shell-integration.png" alt="Commands in bash, each prompt marked with a green dot when it succeeded and a red one when it failed"></td>
-<td width="50%"></td>
+<td width="50%"><img src="docs/assets/images.png" alt="The hideTerm logo shown inline with iTerm2's protocol and kitty's, and a rainbow drawn with sixel"></td>
 </tr>
 <tr>
 <td><sub>Shell integration: each command marked by how it ended. Jump between them, or copy one's output.</sub></td>
-<td></td>
+<td><sub>Inline images with iTerm2's protocol, kitty's and sixel.</sub></td>
 </tr>
 </table>
 
@@ -127,8 +127,8 @@ output), WASM plugins and optional AI.
 | ✅ | Shell integration: marks by each command's exit status, jump between commands, copy a command's output | M4 |
 | ✅ | Hotkey window: a terminal that drops down with a global shortcut | M4 |
 | ✅ | Notifications when a long command ends or a program asks; visual bell | M4 |
+| ✅ | Inline images: iTerm's, kitty's and sixel | M4 |
 | 🗓️ | Triggers and semantic history | M4 |
-| 🗓️ | Inline images (iTerm, kitty and sixel protocols) | M4 |
 | 🗓️ | `tmux -CC` integration and instant replay | M4 |
 | 🗓️ | Command blocks and persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |

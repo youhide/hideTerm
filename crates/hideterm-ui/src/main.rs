@@ -4,6 +4,7 @@ mod app_state;
 mod command_palette;
 mod hotkey;
 mod icon;
+mod images;
 mod input;
 mod keys;
 mod notification;

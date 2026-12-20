@@ -8,11 +8,14 @@ use std::thread;
 use anyhow::{Context, Result};
 use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, native_pty_system};
 
-/// The size of a terminal in character cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The size of a terminal in character cells, and of a cell in pixels (0
+/// when not known), which programs that draw images ask for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PtySize {
     pub cols: u16,
     pub rows: u16,
+    pub cell_width: u16,
+    pub cell_height: u16,
 }
 
 impl From<PtySize> for portable_pty::PtySize {
@@ -20,9 +23,8 @@ impl From<PtySize> for portable_pty::PtySize {
         Self {
             cols: size.cols,
             rows: size.rows,
-            // TODO(M4): pass the cell size in pixels, for programs that draw images.
-            pixel_width: 0,
-            pixel_height: 0,
+            pixel_width: size.cols.saturating_mul(size.cell_width),
+            pixel_height: size.rows.saturating_mul(size.cell_height),
         }
     }
 }

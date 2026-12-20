@@ -20,7 +20,12 @@ pub const KEY_CONTEXT: &str = "Workspace";
 
 /// The size a new pane starts with; it fits itself to its place on the
 /// first frame.
-const INITIAL_SIZE: PtySize = PtySize { cols: 80, rows: 24 };
+const INITIAL_SIZE: PtySize = PtySize {
+    cols: 80,
+    rows: 24,
+    cell_width: 0,
+    cell_height: 0,
+};
 const TAB_BAR_HEIGHT: f32 = 34.;
 /// The space between split panes, where the divider line is drawn.
 const DIVIDER: f32 = 1.;

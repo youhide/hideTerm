@@ -2544,6 +2544,8 @@ dependencies = [
  "base64",
  "bitflags 2.13.2",
  "criterion",
+ "flate2",
+ "image",
  "insta",
  "proptest",
  "unicode-width",

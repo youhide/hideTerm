@@ -149,9 +149,14 @@ impl Pane {
     pub fn resize(&self, size: PtySize) -> Result<()> {
         {
             let mut terminal = lock(&self.terminal);
+            let cell = (f32::from(size.cell_width), f32::from(size.cell_height));
+            let same_cell = size.cell_width == 0 || terminal.cell_size() == cell;
             let grid = terminal.grid();
-            if (grid.cols(), grid.rows()) == (size.cols.into(), size.rows.into()) {
+            if (grid.cols(), grid.rows()) == (size.cols.into(), size.rows.into()) && same_cell {
                 return Ok(());
+            }
+            if size.cell_width > 0 && size.cell_height > 0 {
+                terminal.set_cell_size(cell.0, cell.1);
             }
             terminal.resize(size.cols.into(), size.rows.into());
         }

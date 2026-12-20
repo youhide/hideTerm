@@ -49,19 +49,103 @@ pub enum TerminalEvent {
 pub struct Terminal {
     parser: Parser,
     state: State,
+    /// vte drops APC strings, which kitty's graphics protocol uses, so they
+    /// are taken out of the stream before it: this is the one being read.
+    apc: Option<Vec<u8>>,
+    /// The last byte fed was ESC, held back until the next one says
+    /// whether an APC starts (or, inside one, ends).
+    held_escape: bool,
 }
+
+/// The longest APC string kept; longer ones are dropped. Kitty's protocol
+/// sends images in chunks of 4096 bytes, so this is plenty.
+const MAX_APC: usize = 1 << 20;
 
 impl Terminal {
     pub fn new(cols: usize, rows: usize) -> Self {
         Self {
             parser: Parser::new(),
             state: State::new(cols, rows),
+            apc: None,
+            held_escape: false,
         }
     }
 
     /// Feeds output from the program. Sequences may be split across calls.
-    pub fn advance(&mut self, bytes: &[u8]) {
-        self.parser.advance(&mut self.state, bytes);
+    pub fn advance(&mut self, mut bytes: &[u8]) {
+        while !bytes.is_empty() {
+            if self.held_escape {
+                self.held_escape = false;
+                bytes = self.after_escape(bytes);
+                continue;
+            }
+            if let Some(apc) = &mut self.apc {
+                // Inside an APC: everything up to the next ESC is its text.
+                let end = bytes.iter().position(|&b| b == 0x1b);
+                let text = &bytes[..end.unwrap_or(bytes.len())];
+                if apc.len() + text.len() <= MAX_APC {
+                    apc.extend_from_slice(text);
+                } else {
+                    // Too long: keep a marker no handler takes.
+                    apc.clear();
+                    apc.push(0);
+                }
+                let Some(end) = end else { return };
+                self.held_escape = true;
+                bytes = &bytes[end + 1..];
+                continue;
+            }
+            // Outside: hand vte everything up to an ESC _ (an APC), or up to
+            // an ESC at the very end, whose next byte is not known yet.
+            let mut from = 0;
+            let found = loop {
+                let Some(offset) = bytes[from..].iter().position(|&b| b == 0x1b) else {
+                    break None;
+                };
+                let i = from + offset;
+                if bytes.get(i + 1).is_none_or(|&next| next == b'_') {
+                    break Some(i);
+                }
+                from = i + 1;
+            };
+            let Some(i) = found else {
+                self.parser.advance(&mut self.state, bytes);
+                return;
+            };
+            self.parser.advance(&mut self.state, &bytes[..i]);
+            self.held_escape = true;
+            bytes = &bytes[i + 1..];
+        }
+    }
+
+    /// Handles the byte after an ESC that was held back; returns the rest.
+    fn after_escape<'a>(&mut self, bytes: &'a [u8]) -> &'a [u8] {
+        let next = bytes[0];
+        if let Some(apc) = self.apc.take() {
+            // ESC \ ends the APC; any other ESC ends it too, and starts
+            // something else.
+            self.state.apc(&apc);
+            // Tell vte the string it was skipping ended.
+            self.parser.advance(&mut self.state, b"\x1b\\");
+            return if next == b'\\' {
+                &bytes[1..]
+            } else {
+                self.escape_then(bytes)
+            };
+        }
+        if next == b'_' {
+            // vte skips the string; it ends when we feed it ST.
+            self.parser.advance(&mut self.state, b"\x1b_");
+            self.apc = Some(Vec::new());
+            return &bytes[1..];
+        }
+        self.escape_then(bytes)
+    }
+
+    /// Feeds vte the held ESC; the bytes after it follow as usual.
+    fn escape_then<'a>(&mut self, bytes: &'a [u8]) -> &'a [u8] {
+        self.parser.advance(&mut self.state, b"\x1b");
+        bytes
     }
 
     /// Takes the answers to queries the program sent, to be written back to it.
@@ -72,6 +156,17 @@ impl Terminal {
     /// Takes the requests the program made since the last call.
     pub fn take_events(&mut self) -> Vec<TerminalEvent> {
         std::mem::take(&mut self.state.events)
+    }
+
+    /// Tells the terminal how big a cell is drawn, in pixels, to size images
+    /// and answer programs that ask.
+    pub fn set_cell_size(&mut self, width: f32, height: f32) {
+        self.state.cell_pixels = (width, height);
+    }
+
+    /// A cell's size in pixels, as last set.
+    pub fn cell_size(&self) -> (f32, f32) {
+        self.state.cell_pixels
     }
 
     pub fn resize(&mut self, cols: usize, rows: usize) {
@@ -759,7 +854,7 @@ mod tests {
     #[test]
     fn answers_status_and_device_attributes() {
         let mut term = run(10, 1, "\x1b[5n\x1b[c");
-        assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;22c");
+        assert_eq!(term.take_responses(), b"\x1b[0n\x1b[?62;4;22c");
     }
 
     #[test]
@@ -828,6 +923,120 @@ mod tests {
                 TerminalEvent::CommandStarted { command: None },
                 TerminalEvent::CommandFinished { status: 0 },
             ]
+        );
+    }
+
+    fn base64(bytes: &[u8]) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::RgbaImage::from_pixel(width, height, image::Rgba([1, 2, 3, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    /// `(line, col, row of the image)` for each image slice on screen.
+    fn slices(term: &Terminal) -> Vec<(usize, usize, usize)> {
+        (0..term.rows())
+            .flat_map(|y| {
+                term.grid()
+                    .row(y)
+                    .images()
+                    .iter()
+                    .map(move |slice| (y, slice.col, slice.row))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shows_iterm2_images_over_the_cells_they_need() {
+        let mut term = Terminal::new(20, 6);
+        term.set_cell_size(10., 20.);
+        term.advance(b"ab");
+        let osc = format!(
+            "\x1b]1337;File=name=eA==;inline=1:{}\x07",
+            base64(&png(30, 50))
+        );
+        term.advance(osc.as_bytes());
+        // 30 by 50 pixels: 3 columns, 2.5 lines, so three lines.
+        assert_eq!(slices(&term), [(0, 2, 0), (1, 2, 1), (2, 2, 2)]);
+        let slice = &term.grid().row(0).images()[0];
+        assert_eq!((slice.width, slice.height), (3., 2.5));
+        assert_eq!(term.cursor(), Cursor { x: 5, y: 2 });
+        // Not inline: a download, not shown.
+        let osc = format!("\x1b]1337;File=size=4:{}\x07", base64(&png(1, 1)));
+        term.advance(osc.as_bytes());
+        assert_eq!(slices(&term).len(), 3);
+    }
+
+    #[test]
+    fn iterm2_multipart_files_come_together() {
+        let mut term = Terminal::new(20, 6);
+        term.set_cell_size(10., 20.);
+        let data = base64(&png(10, 20));
+        let (a, b) = data.split_at(8);
+        term.advance(b"\x1b]1337;MultipartFile=inline=1\x07");
+        term.advance(format!("\x1b]1337;FilePart={a}\x07\x1b]1337;FilePart={b}\x07").as_bytes());
+        term.advance(b"\x1b]1337;FileEnd\x07");
+        assert_eq!(slices(&term), [(0, 0, 0)]);
+    }
+
+    #[test]
+    fn shows_sixel_images_and_moves_below_them() {
+        let mut term = Terminal::new(20, 6);
+        term.set_cell_size(10., 20.);
+        term.advance(b"\x1b[3G\x1bPq\"1;1;20;30#1;2;100;0;0#1!20~-!20~-!20~-!20~-!20~\x1b\\");
+        // 20 by 30 pixels from column 3: 2 columns, 2 lines.
+        assert_eq!(slices(&term), [(0, 2, 0), (1, 2, 1)]);
+        assert_eq!(term.cursor(), Cursor { x: 2, y: 2 });
+    }
+
+    #[test]
+    fn shows_kitty_images_even_when_split_across_reads() {
+        let mut term = Terminal::new(20, 6);
+        term.set_cell_size(10., 20.);
+        let command = format!("\x1b_Ga=T,f=100,i=5,c=4;{}\x1b\\", base64(&png(40, 40)));
+        for chunk in command.as_bytes().chunks(7) {
+            term.advance(chunk);
+        }
+        assert_eq!(slices(&term), [(0, 0, 0), (1, 0, 1)]);
+        assert_eq!(term.take_responses(), b"\x1b_Gi=5;OK\x1b\\");
+        // Text after it is printed as usual.
+        term.advance(b"x");
+        assert_eq!(term.grid().row(1).text(), "    x");
+        // Deleted by id.
+        term.advance(b"\x1b_Ga=d,d=i,i=5\x1b\\");
+        assert!(slices(&term).is_empty());
+    }
+
+    #[test]
+    fn images_scroll_and_are_erased_with_their_lines() {
+        let mut term = Terminal::new(10, 3);
+        term.set_cell_size(10., 20.);
+        let osc = format!("\x1b]1337;File=inline=1:{}\x07", base64(&png(20, 20)));
+        term.advance(osc.as_bytes());
+        term.advance(b"\r\n\r\n\r\n");
+        // Scrolled into the scrollback.
+        assert!(slices(&term).is_empty());
+        assert_eq!(term.grid().scrollback_row(0).images().len(), 1);
+        term.advance(b"\x1b[H");
+        term.advance(osc.as_bytes());
+        term.advance(b"\x1b[2J");
+        assert!(slices(&term).is_empty());
+    }
+
+    #[test]
+    fn answers_size_queries_in_pixels() {
+        let mut term = Terminal::new(80, 24);
+        term.set_cell_size(9., 18.);
+        term.advance(b"\x1b[14t\x1b[16t\x1b[?2;1;0S");
+        assert_eq!(
+            term.take_responses(),
+            b"\x1b[4;432;720t\x1b[6;18;9t\x1b[?2;0;8192;8192S"
         );
     }
 

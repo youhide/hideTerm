@@ -21,6 +21,7 @@ use hideterm_core::{
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
 use crate::app_state::ViewSettings;
+use crate::images::ImageCache;
 use crate::input::{KeyOptions, key_to_bytes};
 use crate::keys::{
     ClearScrollback, Copy, Find, FindNext, FindPrevious, NextPrompt, Paste, PreviousPrompt,
@@ -139,6 +140,8 @@ pub struct TerminalView {
     echoed: Rc<StdCell<Option<Instant>>>,
     /// Where the grid was last drawn, to turn mouse positions into cells.
     layout: Rc<StdCell<Option<GridLayout>>>,
+    /// The images the pane draws, ready for the GPU.
+    images: Rc<RefCell<ImageCache>>,
     /// Scroll distance not yet turned into whole lines.
     pending_scroll: Pixels,
     /// The left button is down and dragging out a selection.
@@ -343,6 +346,7 @@ impl TerminalView {
             awaiting_echo: None,
             echoed: Rc::default(),
             layout: Rc::default(),
+            images: Rc::default(),
             pending_scroll: px(0.),
             selecting: false,
             reported_button: None,
@@ -1164,6 +1168,7 @@ impl Render for TerminalView {
         let entity = cx.entity();
         let view = entity.downgrade();
         let layout = self.layout.clone();
+        let images = self.images.clone();
         let focus_handle = self.focus_handle.clone();
         let marked_text = self.marked_text.clone();
         let echoed = self.echoed.clone();
@@ -1234,8 +1239,10 @@ impl Render for TerminalView {
                             current,
                             link: link.as_ref(),
                             gutter: padding,
+                            images: &images,
                         };
                         painter.paint(focused, cursor_on, marked_text.as_deref(), window, cx);
+                        images.borrow_mut().prune(window);
                         if let Some(sent) = echoed.take() {
                             log::debug!(
                                 target: "hideterm::latency",
@@ -1326,7 +1333,14 @@ impl TextStyle {
 fn fit_pane_to(pane: &Pane, bounds: Bounds<Pixels>, cell: gpui::Size<Pixels>) {
     let cols = (bounds.size.width / cell.width).floor().max(1.) as u16;
     let rows = (bounds.size.height / cell.height).floor().max(1.) as u16;
-    if let Err(error) = pane.resize(PtySize { cols, rows }) {
+    // Whole pixels: what the PTY reports, and what images are sized by.
+    let size = PtySize {
+        cols,
+        rows,
+        cell_width: f32::from(cell.width).round() as u16,
+        cell_height: f32::from(cell.height).round() as u16,
+    };
+    if let Err(error) = pane.resize(size) {
         log::warn!("failed to resize the terminal: {error:#}");
     }
 }
@@ -1402,6 +1416,7 @@ struct Painter<'a> {
     link: Option<&'a Link>,
     /// The width of the margin left of the grid, where prompt marks go.
     gutter: Pixels,
+    images: &'a RefCell<ImageCache>,
 }
 
 impl Painter<'_> {
@@ -1420,6 +1435,7 @@ impl Painter<'_> {
                 self.paint_prompt_mark(state, y, window);
             }
             self.paint_backgrounds(row, y, window);
+            self.paint_images(row, y, window);
             self.paint_matches(y, window);
             let selected = self.terminal.selected_columns(y);
             if let Some(columns) = &selected {
@@ -1562,6 +1578,39 @@ impl Painter<'_> {
 
     fn cell_origin(&self, x: usize, y: usize) -> gpui::Point<Pixels> {
         self.origin + point(self.cell.width * x as f32, self.cell.height * y as f32)
+    }
+
+    /// Draws the parts of images on line `y`: each image is laid out whole,
+    /// from the line its top is on, and clipped to this line.
+    fn paint_images(&self, row: &Row, y: usize, window: &mut Window) {
+        if row.images().is_empty() {
+            return;
+        }
+        let line = Bounds::new(
+            self.cell_origin(0, y),
+            size(
+                self.cell.width * self.terminal.cols() as f32,
+                self.cell.height,
+            ),
+        );
+        let mut cache = self.images.borrow_mut();
+        for slice in row.images() {
+            let top_left =
+                self.cell_origin(slice.col, y) - point(px(0.), self.cell.height * slice.row as f32);
+            let image = Bounds::new(
+                top_left,
+                size(
+                    self.cell.width * slice.width,
+                    self.cell.height * slice.height,
+                ),
+            );
+            let render = cache.get(&slice.image);
+            if let Err(error) =
+                window.paint_image(line, image, Default::default(), render, 0, false)
+            {
+                log::warn!("could not draw an image: {error:#}");
+            }
+        }
     }
 
     /// Fills each run of cells that share a non-default background.

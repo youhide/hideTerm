@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::ops::{Index, IndexMut};
 
 use crate::cell::{Cell, Color, Width};
+use crate::image::ImageSlice;
 use crate::terminal::Cursor;
 
 /// One line of cells.
@@ -19,6 +20,12 @@ pub struct Row {
     occupied: usize,
     /// What shell integration (OSC 133) said about this line.
     pub(crate) mark: Option<Mark>,
+    /// The parts of images shown on this line, drawn over the cells'
+    /// backgrounds and under their text. Boxed, and None when there are
+    /// none, as on almost every line: scrolling moves rows around, so they
+    /// are kept small.
+    #[allow(clippy::box_collection)]
+    images: Option<Box<Vec<ImageSlice>>>,
 }
 
 /// What a line is to the shell, as shell integration (OSC 133) reports it.
@@ -57,6 +64,7 @@ impl Row {
             wrapped: false,
             occupied: if bg == Color::Default { 0 } else { cols },
             mark: None,
+            images: None,
         }
     }
 
@@ -71,6 +79,30 @@ impl Row {
     /// What shell integration said about this line, if anything.
     pub fn mark(&self) -> Option<Mark> {
         self.mark
+    }
+
+    /// The parts of images on this line.
+    pub fn images(&self) -> &[ImageSlice] {
+        self.images.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn push_image(&mut self, slice: ImageSlice) {
+        self.images.get_or_insert_default().push(slice);
+    }
+
+    /// Keeps only the images `keep` says to.
+    pub(crate) fn retain_images(&mut self, keep: impl FnMut(&ImageSlice) -> bool) {
+        if let Some(images) = &mut self.images {
+            images.retain(keep);
+            if images.is_empty() {
+                self.images = None;
+            }
+        }
+    }
+
+    /// Removes the images that cover any of the columns `from..to`.
+    pub(crate) fn erase_images(&mut self, from: usize, to: usize) {
+        self.retain_images(|slice| slice.col >= to || slice.col + slice.columns() <= from);
     }
 
     pub fn len(&self) -> usize {
@@ -102,6 +134,7 @@ impl Row {
         }
         self.wrapped = false;
         self.mark = None;
+        self.images = None;
     }
 
     pub(crate) fn resize(&mut self, cols: usize) {
@@ -319,11 +352,20 @@ impl Grid {
         // the top of the screen fall in them.
         let mut logical: Vec<Vec<Cell>> = Vec::new();
         let mut marks: Vec<Option<Mark>> = Vec::new();
+        let mut images: Vec<Vec<ImageSlice>> = Vec::new();
         let mut current: Vec<Cell> = Vec::new();
         let mut current_mark = None;
+        let mut current_images: Vec<ImageSlice> = Vec::new();
         let mut cursor_at = (0, 0);
         let mut top_at = (0, 0);
         for (i, row) in all.into_iter().enumerate() {
+            let offset = current.len();
+            current_images.extend(row.images.into_iter().flat_map(|images| *images).map(
+                |mut slice| {
+                    slice.col += offset;
+                    slice
+                },
+            ));
             let cells = row.cells;
             // A wide character that did not fit at the end of a row left a
             // blank behind; it is not part of the text.
@@ -343,18 +385,22 @@ impl Grid {
             if !row.wrapped {
                 logical.push(std::mem::take(&mut current));
                 marks.push(current_mark.take());
+                images.push(std::mem::take(&mut current_images));
             }
         }
         if !current.is_empty() {
             logical.push(current);
             marks.push(current_mark);
+            images.push(current_images);
         }
 
         // Split them again at the new width.
         let mut out: Vec<Row> = Vec::new();
         let mut new_cursor = (0, 0);
         let mut new_top = 0;
-        for (index, (mut cells, mark)) in logical.into_iter().zip(marks).enumerate() {
+        for (index, ((mut cells, mark), line_images)) in
+            logical.into_iter().zip(marks).zip(images).enumerate()
+        {
             let first_row = out.len();
             while cells.last().is_some_and(Cell::is_blank) {
                 cells.pop();
@@ -402,6 +448,11 @@ impl Grid {
             }
             splitter.finish(&mut out);
             out[first_row].mark = mark;
+            // Images stay where their line starts; most stand on lines of
+            // their own, which do not rewrap.
+            if !line_images.is_empty() {
+                out[first_row].images = Some(Box::new(line_images));
+            }
         }
         while out.len() <= new_cursor.0 {
             out.push(Row::new(cols, Color::Default));
@@ -511,6 +562,7 @@ impl Splitter {
             cells,
             wrapped,
             mark: None,
+            images: None,
         });
         self.x = 0;
     }

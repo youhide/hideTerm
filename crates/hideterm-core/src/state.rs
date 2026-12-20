@@ -1,6 +1,7 @@
 //! The terminal's mutable state and how each escape sequence changes it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use base64::Engine;
 use unicode_width::UnicodeWidthChar;
@@ -8,9 +9,12 @@ use vte::{Params, Perform};
 
 use crate::cell::{Cell, Color, Flags, Style, Width};
 use crate::grid::{CommandState, Grid, Mark, Row};
+use crate::image::{CursorAfter, Geometry, Image, ImageSlice, ItermFile};
+use crate::kitty::{Delete, KittyImages};
 use crate::modes::{Charset, CursorShape, Modes, MouseEncoding, MouseMode};
 use crate::palette::{Palette, format_color_spec, parse_color_spec};
 use crate::selection::Selection;
+use crate::sixel::SixelDecoder;
 use crate::terminal::{Cursor, TerminalEvent};
 
 /// Lines kept above the primary screen, unless the user chose otherwise.
@@ -82,6 +86,16 @@ pub(crate) struct State {
     /// What the user selected with the mouse, if anything.
     pub(crate) selection: Option<Selection>,
 
+    /// A cell's size in pixels, as the front end draws it, for sizing images
+    /// and answering programs that ask.
+    pub(crate) cell_pixels: (f32, f32),
+    /// Images kitty's protocol sent, kept for later placement.
+    kitty: KittyImages,
+    /// A sixel image being received.
+    sixel: Option<SixelDecoder>,
+    /// An iTerm2 image sent in parts (`MultipartFile`).
+    iterm_parts: Option<ItermFile>,
+
     /// Answers to queries, waiting to be written back to the program.
     pub(crate) responses: Vec<u8>,
     pub(crate) events: Vec<TerminalEvent>,
@@ -121,6 +135,10 @@ impl State {
             base_palette: Palette::default(),
             display_offset: 0,
             selection: None,
+            cell_pixels: (10., 20.),
+            kitty: KittyImages::default(),
+            sixel: None,
+            iterm_parts: None,
             responses: Vec::new(),
             events: Vec::new(),
         }
@@ -322,6 +340,7 @@ impl State {
         for x in from..to {
             row[x] = blank.clone();
         }
+        row.erase_images(from, to);
     }
 
     fn erase_lines(&mut self, from: usize, to: usize) {
@@ -743,7 +762,9 @@ impl State {
         let command_running = self.command_running;
         let links = std::mem::take(&mut self.links);
         let link_ids = std::mem::take(&mut self.link_ids);
+        let cell_pixels = self.cell_pixels;
         *self = Self::new(cols, rows);
+        self.cell_pixels = cell_pixels;
         self.working_directory = working_directory;
         self.command_running = command_running;
         self.links = links;
@@ -755,6 +776,152 @@ impl State {
         self.reset_cursor_style();
         self.events.push(TerminalEvent::PaletteChanged);
         self.events.push(TerminalEvent::TitleChanged);
+    }
+
+    // ----- Images -----
+
+    /// What image sizes are worked out from.
+    fn geometry(&self) -> Geometry {
+        Geometry {
+            cell_width: self.cell_pixels.0.max(1.),
+            cell_height: self.cell_pixels.1.max(1.),
+            cols: self.cols(),
+            rows: self.rows(),
+        }
+    }
+
+    /// Shows `image` at the cursor over `width` by `height` cells, moving
+    /// down a line for each of its rows after the first (scrolling if need
+    /// be), and leaves the cursor as `after` says. The cells it covers are
+    /// cleared.
+    pub(crate) fn place_image(
+        &mut self,
+        image: Arc<Image>,
+        width: f32,
+        height: f32,
+        after: CursorAfter,
+        kitty: Option<(u32, u32)>,
+    ) {
+        let x = self.cursor.x;
+        let start_line = self.grid().line_of_row(self.cursor.y);
+        let rows = (height.ceil() as usize).max(1);
+        let slice = ImageSlice {
+            image,
+            col: x,
+            row: 0,
+            width,
+            height,
+            kitty,
+        };
+        let end = (x + slice.columns()).min(self.cols());
+        for row in 0..rows {
+            if row > 0 {
+                self.line_feed();
+            }
+            let y = self.cursor.y;
+            self.erase_cells(y, x, end);
+            self.grid_mut().row_mut(y).push_image(ImageSlice {
+                row,
+                ..slice.clone()
+            });
+        }
+        match after {
+            CursorAfter::Right => {
+                if end >= self.cols() {
+                    self.cursor.x = self.cols() - 1;
+                    self.wrap_pending = true;
+                } else {
+                    self.cursor.x = end;
+                    self.wrap_pending = false;
+                }
+            }
+            CursorAfter::NextLine => {
+                self.line_feed();
+                self.cursor.x = x;
+            }
+            CursorAfter::Stay => {
+                // Back to the line it started on, wherever scrolling took it.
+                let top = self.grid().line_of_row(0);
+                self.cursor = Cursor {
+                    x,
+                    y: start_line.saturating_sub(top),
+                };
+                self.wrap_pending = false;
+            }
+        }
+    }
+
+    /// An APC string: kitty's graphics protocol, if it starts with `G`.
+    pub(crate) fn apc(&mut self, payload: &[u8]) {
+        let Some(command) = payload.strip_prefix(b"G") else {
+            return;
+        };
+        let geometry = self.geometry();
+        let outcome = self.kitty.handle(command, &geometry);
+        if let Some(response) = outcome.response {
+            self.respond(&response);
+        }
+        if let Some(delete) = outcome.delete {
+            let rows = self.rows();
+            for y in 0..rows {
+                let row = self.grid_mut().row_mut(y);
+                match delete {
+                    Delete::All => row.retain_images(|slice| slice.kitty.is_none()),
+                    Delete::Image { id, placement } => row.retain_images(|slice| {
+                        slice.kitty.is_none_or(|(image, p)| {
+                            image != id || (placement != 0 && p != placement)
+                        })
+                    }),
+                }
+            }
+        }
+        if let Some(place) = outcome.place {
+            self.place_image(
+                place.image,
+                place.width,
+                place.height,
+                place.after,
+                Some(place.ids),
+            );
+        }
+    }
+
+    /// iTerm2's OSC 1337: `File=args:base64` sends a whole file;
+    /// `MultipartFile=args`, `FilePart=base64`... `FileEnd` sends it in parts.
+    fn iterm_osc(&mut self, params: &[&[u8]]) {
+        let text = params[1..].join(&b';');
+        let geometry = self.geometry();
+        let finished = if let Some(rest) = text.strip_prefix(b"File=") {
+            let (args, data) = match rest.iter().position(|&b| b == b':') {
+                Some(i) => (&rest[..i], &rest[i + 1..]),
+                None => return,
+            };
+            let mut file = ItermFile::parse_args(&String::from_utf8_lossy(args));
+            if !file.push_base64(data) {
+                return;
+            }
+            file
+        } else if let Some(args) = text.strip_prefix(b"MultipartFile=") {
+            self.iterm_parts = Some(ItermFile::parse_args(&String::from_utf8_lossy(args)));
+            return;
+        } else if let Some(data) = text.strip_prefix(b"FilePart=") {
+            if let Some(file) = &mut self.iterm_parts
+                && !file.push_base64(data)
+            {
+                self.iterm_parts = None;
+            }
+            return;
+        } else if text == b"FileEnd" {
+            match self.iterm_parts.take() {
+                Some(file) => file,
+                None => return,
+            }
+        } else {
+            return;
+        };
+        if let Some((image, width, height)) = finished.into_image(&geometry) {
+            self.place_image(Arc::new(image), width, height, CursorAfter::Right, None);
+        }
     }
 
     // ----- Queries and OSC -----
@@ -978,6 +1145,24 @@ fn parse_number(bytes: &[u8]) -> Option<usize> {
 }
 
 impl Perform for State {
+    // DCS strings: only sixel images (`DCS P1 ; P2 ; P3 q`).
+    fn hook(&mut self, _params: &Params, intermediates: &[u8], ignore: bool, action: char) {
+        self.sixel = (action == 'q' && intermediates.is_empty() && !ignore).then(SixelDecoder::new);
+    }
+
+    fn put(&mut self, byte: u8) {
+        if let Some(sixel) = &mut self.sixel {
+            sixel.put(byte);
+        }
+    }
+
+    fn unhook(&mut self) {
+        if let Some(image) = self.sixel.take().and_then(SixelDecoder::finish) {
+            let (width, height) = self.geometry().native(image.width(), image.height());
+            self.place_image(Arc::new(image), width, height, CursorAfter::NextLine, None);
+        }
+    }
+
     fn print(&mut self, c: char) {
         self.print_char(c);
     }
@@ -1138,7 +1323,34 @@ impl Perform for State {
                 _ => {}
             },
             // DA1: primary device attributes, like a VT220 with ANSI color.
-            ('c', []) if matches!(first, None | Some(0)) => self.respond("\x1b[?62;22c"),
+            // DA1: primary device attributes, like a VT220 with ANSI color
+            // and sixel graphics.
+            ('c', []) if matches!(first, None | Some(0)) => self.respond("\x1b[?62;4;22c"),
+            // XTWINOPS: the text area's size in pixels, and a cell's.
+            ('t', []) if first == Some(14) => {
+                let (cw, ch) = self.cell_pixels;
+                let (w, h) = ((cols as f32 * cw) as u32, (rows as f32 * ch) as u32);
+                self.respond(&format!("\x1b[4;{h};{w}t"));
+            }
+            ('t', []) if first == Some(16) => {
+                let (cw, ch) = self.cell_pixels;
+                self.respond(&format!("\x1b[6;{};{}t", ch as u32, cw as u32));
+            }
+            ('t', []) if first == Some(18) => self.respond(&format!("\x1b[8;{rows};{cols}t")),
+            // XTSMGRAPHICS: how many sixel colors, and the largest image.
+            ('S', [b'?']) => {
+                let action = second.unwrap_or(0);
+                let answer = match (first, action) {
+                    (Some(1), 1 | 4) => "\x1b[?1;0;256S".to_owned(),
+                    (Some(2), 1 | 4) => {
+                        let max = crate::image::MAX_SIDE;
+                        format!("\x1b[?2;0;{max};{max}S")
+                    }
+                    (Some(item), _) => format!("\x1b[?{item};3;0S"),
+                    (None, _) => return,
+                };
+                self.respond(&answer);
+            }
             // DA2: secondary device attributes.
             ('c', [b'>']) if matches!(first, None | Some(0)) => self.respond("\x1b[>0;10;1c"),
             // XTVERSION: the terminal's name and version.
@@ -1264,6 +1476,7 @@ impl Perform for State {
             // Shell integration: where prompts, commands and their output
             // are (FinalTerm's marks, as iTerm2, kitty and others use them).
             Some(b"133") => self.shell_mark(params),
+            Some(b"1337") => self.iterm_osc(params),
             // iTerm2's notification, `9;body`. ConEmu uses OSC 9 too, for
             // progress and other things, as `9;<number>;...`: those are not
             // notifications.

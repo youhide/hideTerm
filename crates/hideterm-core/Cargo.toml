@@ -1,6 +1,6 @@
 [package]
 name = "hideterm-core"
-description = "Terminal state for hideTerm: VT parser, grid and cursor. No I/O, no GUI."
+description = "Terminal state for hideTerm: VT parser, grid, cursor and images. No GUI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 bitflags.workspace = true
+flate2.workspace = true
+image = { workspace = true, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 unicode-width.workspace = true
 vte.workspace = true
 

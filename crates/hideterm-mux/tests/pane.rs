@@ -6,7 +6,12 @@ use std::time::{Duration, Instant};
 
 use hideterm_mux::{Pane, PaneEvent, PtySize, SpawnOptions};
 
-const SIZE: PtySize = PtySize { cols: 80, rows: 24 };
+const SIZE: PtySize = PtySize {
+    cols: 80,
+    rows: 24,
+    cell_width: 0,
+    cell_height: 0,
+};
 
 #[cfg(unix)]
 fn echo(text: &str) -> Vec<&str> {
@@ -68,6 +73,7 @@ fn processes_get_the_environment_and_directory_asked_for() {
     let wide = PtySize {
         cols: 400,
         rows: 24,
+        ..PtySize::default()
     };
     let pane = Pane::spawn(&options, wide, move |event| {
         let _ = tx.send(event);

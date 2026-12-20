@@ -61,7 +61,7 @@ graph TD
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `hideterm-core` | Interprets program output (VT/ANSI sequences) and maintains the grid, cursor, scrollback and terminal modes. | `vte`. No I/O, threads or GUI. |
+| `hideterm-core` | Interprets program output (VT/ANSI sequences) and maintains the grid, cursor, scrollback and terminal modes. | `vte`, `image`. No threads or GUI; no I/O but the image files kitty's protocol names. |
 | `hideterm-mux` | `Pane`: a process in a PTY plus its `Terminal`. `Layout`: how a tab's panes split its area, with focus, resizing, zoom and finding the neighbor in a direction. Shell integration: loading the scripts in `shell-integration/` into bash, zsh and fish. | `hideterm-core`, `portable-pty`. No GUI. |
 | `hideterm-config` | Reads `config.toml`: profiles, themes (built-in, TOML and `.itermcolors`) and key bindings, and reloads them when the files change. | `hideterm-core` (for colors), `serde`, `toml`, `notify`. No GUI. |
 | `hideterm-ui` | The application: windows (`Workspace`: tabs, splits, tab bar), grid drawing (`TerminalView`), keyboard, mouse, commands and key bindings, the command palette, the settings window, menus. | All of the above, plus `gpui`. |
