@@ -52,10 +52,10 @@ pub struct Palette {
     pub colors: [Rgb; 256],
 }
 
-/// The ANSI colors of the default theme (Catppuccin Mocha).
+/// The ANSI colors of the default theme (Dracula).
 const ANSI: [u32; 16] = [
-    0x45475a, 0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xf5c2e7, 0x94e2d5, 0xbac2de, // normal
-    0x585b70, 0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xf5c2e7, 0x94e2d5, 0xa6adc8, // bright
+    0x21222c, 0xff5555, 0x50fa7b, 0xf1fa8c, 0xbd93f9, 0xff79c6, 0x8be9fd, 0xf8f8f2, // normal
+    0x6272a4, 0xff6e6e, 0x69ff94, 0xffffa5, 0xd6acff, 0xff92df, 0xa4ffff, 0xffffff, // bright
 ];
 
 impl Default for Palette {
@@ -74,11 +74,11 @@ impl Default for Palette {
             colors[232 + i] = Rgb::new(gray, gray, gray);
         }
         Self {
-            foreground: Rgb::from_hex(0xcdd6f4),
-            background: Rgb::from_hex(0x1e1e2e),
-            cursor: Rgb::from_hex(0xf5e0dc),
+            foreground: Rgb::from_hex(0xf8f8f2),
+            background: Rgb::from_hex(0x282a36),
+            cursor: Rgb::from_hex(0xf8f8f2),
             cursor_text: None,
-            selection: Rgb::from_hex(0x585b70),
+            selection: Rgb::from_hex(0x44475a),
             selection_text: None,
             colors,
         }

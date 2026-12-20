@@ -653,7 +653,7 @@ mod tests {
     #[test]
     fn answers_color_queries() {
         let mut term = run(10, 1, "\x1b]11;?\x1b\\");
-        assert_eq!(term.take_responses(), b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\");
+        assert_eq!(term.take_responses(), b"\x1b]11;rgb:2828/2a2a/3636\x1b\\");
         term.advance(b"\x1b]4;1;#010203\x07\x1b]4;1;?\x07");
         assert_eq!(term.take_responses(), b"\x1b]4;1;rgb:0101/0202/0303\x07");
     }

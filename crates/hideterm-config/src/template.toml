@@ -11,7 +11,7 @@
 ## one theme always: theme = "Dracula". The command palette lists every
 ## theme. Your own go in [themes] below, or as files in the "themes" folder
 ## next to this file: <name>.toml, or <name>.itermcolors from iTerm2.
-# theme = { light = "Catppuccin Latte", dark = "Catppuccin Mocha" }
+# theme = { light = "Catppuccin Latte", dark = "Dracula" }
 
 [font]
 ## Defaults to Menlo on macOS, Consolas on Windows, DejaVu Sans Mono elsewhere.

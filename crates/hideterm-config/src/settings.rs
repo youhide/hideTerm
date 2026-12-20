@@ -30,7 +30,7 @@ impl Default for ThemeChoice {
     fn default() -> Self {
         Self::ByAppearance {
             light: "Catppuccin Latte".into(),
-            dark: "Catppuccin Mocha".into(),
+            dark: "Dracula".into(),
         }
     }
 }

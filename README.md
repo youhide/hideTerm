@@ -16,7 +16,7 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
 <img src="docs/assets/screenshot.png" width="760" alt="hideTerm window with two tabs; the first is split into vim, git log and top">
 
-<sub>On Linux, with the Catppuccin Mocha theme: two tabs, the first split three ways into <code>vim</code>, <code>git log</code> and <code>top</code>.</sub>
+<sub>On Linux, with the default dark theme (Dracula): two tabs, the first split three ways into <code>vim</code>, <code>git log</code> and <code>top</code>.</sub>
 
 </div>
 

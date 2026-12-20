@@ -13,7 +13,7 @@ const MIN_FONT_SIZE: f32 = 6.;
 /// The largest font size zooming in goes to.
 const MAX_FONT_SIZE: f32 = 72.;
 /// The theme used when the one asked for does not exist.
-const FALLBACK_THEME: &str = "Catppuccin Mocha";
+const FALLBACK_THEME: &str = "Dracula";
 
 /// The application's configuration, shared by every window.
 pub struct AppState {

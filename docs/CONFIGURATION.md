@@ -19,7 +19,7 @@ use until it is fixed.
 ## Settings
 
 ```toml
-theme = { light = "Catppuccin Latte", dark = "Catppuccin Mocha" }
+theme = { light = "Catppuccin Latte", dark = "Dracula" }
 
 [font]
 family = "JetBrains Mono"
@@ -54,7 +54,8 @@ settings when the program resets them or the terminal is reset.
 ## Themes
 
 `theme` is one theme name, or one for light mode and one for dark mode:
-hideTerm follows the system's appearance as it changes.
+hideTerm follows the system's appearance as it changes. Out of the box it is
+Dracula in dark mode and Catppuccin Latte in light mode.
 
 Built in: Catppuccin Latte, Catppuccin Mocha, Dracula, Gruvbox Dark, iTerm2
 Default, Nord, One Dark, Solarized Dark, Solarized Light, Tokyo Night.
