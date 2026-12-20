@@ -25,7 +25,8 @@ const SET_TITLE: &[&str] = &[
     "powershell.exe",
     "-NoProfile",
     "-Command",
-    "Write-Host -NoNewline \"`e]2;hideterm-title`a\"",
+    // Windows PowerShell 5 has no `e escape, so build the bytes by hand.
+    "Write-Host -NoNewline ([char]27 + ']2;hideterm-title' + [char]7)",
 ];
 
 /// Waits until `pane`'s screen contains `text`, or fails with what it shows.
@@ -86,14 +87,18 @@ fn reports_title_changes() {
     })
     .expect("spawn printf in a pane");
 
+    // ConPTY sets a title of its own (the program's path) first.
     let deadline = Instant::now() + Duration::from_secs(20);
+    let mut seen = Vec::new();
     while Instant::now() < deadline {
         if let Ok(PaneEvent::TitleChanged(title)) = rx.recv_timeout(Duration::from_millis(100)) {
-            assert_eq!(title, "hideterm-title");
-            return;
+            if title == "hideterm-title" {
+                return;
+            }
+            seen.push(title);
         }
     }
-    panic!("the pane never reported the title");
+    panic!("the pane never reported the title; saw {seen:?}");
 }
 
 #[cfg(unix)]
