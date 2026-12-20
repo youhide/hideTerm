@@ -149,6 +149,14 @@ impl AppState {
             editor: settings.terminal.editor.clone(),
             triggers: settings.triggers.clone(),
             replay_memory: settings.terminal.instant_replay_memory as usize * (1 << 20),
+            background_image: settings
+                .window
+                .background_image
+                .as_ref()
+                .filter(|path| !path.as_os_str().is_empty())
+                .map(|path| expand_home(path)),
+            background_image_opacity: settings.window.background_image_opacity.clamp(0., 1.),
+            background_image_fit: settings.window.background_image_fit,
         }
     }
 
@@ -213,6 +221,11 @@ pub struct ViewSettings {
     pub triggers: Vec<TriggerSettings>,
     /// Bytes of output kept for instant replay.
     pub replay_memory: usize,
+    /// A picture behind the text, how strongly it shows, and how it fills
+    /// the pane.
+    pub background_image: Option<PathBuf>,
+    pub background_image_opacity: f32,
+    pub background_image_fit: hideterm_config::ImageFit,
 }
 
 impl ViewSettings {

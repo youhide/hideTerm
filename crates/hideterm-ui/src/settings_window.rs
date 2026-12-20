@@ -8,13 +8,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, FontWeight, Global, Hsla,
-    IntoElement, KeystrokeEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Render, SharedString, Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle,
-    WindowOptions, canvas, div, font, prelude::*, px, size,
+    IntoElement, KeystrokeEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    PathPromptOptions, Pixels, Render, SharedString, Subscription, TitlebarOptions, Window,
+    WindowBounds, WindowHandle, WindowOptions, canvas, div, font, prelude::*, px, size,
 };
 use hideterm_config::{
-    ConfigFile, CursorStyle, DEFAULT_PROFILE, HotkeyWindowSettings, Setting, Settings, Theme,
-    ThemeChoice,
+    ConfigFile, CursorStyle, DEFAULT_PROFILE, HotkeyWindowSettings, ImageFit, Setting, Settings,
+    Theme, ThemeChoice,
 };
 use hideterm_core::Rgb;
 
@@ -35,6 +35,14 @@ const COMMAND_FINISHED_CHOICES: [u32; 6] = [0, 5, 10, 30, 60, 300];
 const SCROLLBACK_CHOICES: [usize; 5] = [1_000, 5_000, 10_000, 50_000, 100_000];
 /// Megabytes per pane for instant replay; 0 is off.
 const REPLAY_CHOICES: [u32; 5] = [0, 4, 8, 16, 64];
+/// How strongly a background picture can show, in the settings window.
+const PICTURE_STRENGTHS: [f32; 5] = [0.15, 0.3, 0.5, 0.75, 1.];
+const PICTURE_FITS: [(ImageFit, &str); 4] = [
+    (ImageFit::Cover, "cover"),
+    (ImageFit::Contain, "contain"),
+    (ImageFit::Stretch, "stretch"),
+    (ImageFit::Center, "center"),
+];
 const SAMPLE: [&str; 3] = [
     "The quick brown fox jumps over the lazy dog",
     "0O 1lI |  -> => != === <= >=  {[( )]}",
@@ -1250,6 +1258,135 @@ impl SettingsWindow {
             .into_any_element(),
             (s.window.blur != base.window.blur)
                 .then(|| self.reset_listener(&["window", "blur"], cx)),
+            colors,
+        ));
+        out.extend(self.render_picture(s, base, cx));
+        out
+    }
+
+    /// The background picture: which, how strongly it shows, how it fits.
+    fn render_picture(
+        &mut self,
+        s: &Settings,
+        base: &Settings,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let colors = self.colors;
+        let picture = s
+            .window
+            .background_image
+            .as_ref()
+            .filter(|path| !path.as_os_str().is_empty());
+        let name = picture.map_or_else(
+            || "None".to_owned(),
+            |path| {
+                path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                )
+            },
+        );
+        let choose = button("choose-picture", "Choose…", colors).on_click(cx.listener(
+            |_, _: &ClickEvent, window, cx| {
+                let chosen = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some("Use as Background".into()),
+                });
+                cx.spawn_in(window, async move |this, cx| {
+                    let Ok(Ok(Some(paths))) = chosen.await else {
+                        return;
+                    };
+                    let Some(path) = paths.into_iter().next() else {
+                        return;
+                    };
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.set(
+                            &["window", "background_image"],
+                            Setting::String(path.display().to_string()),
+                            window,
+                            cx,
+                        );
+                    });
+                })
+                .detach();
+            },
+        ));
+        let mut out = vec![row(
+            "Background picture",
+            Some("A picture behind the text, in every pane."),
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .max_w(px(220.))
+                        .truncate()
+                        .text_sm()
+                        .text_color(if picture.is_some() {
+                            colors.text
+                        } else {
+                            colors.muted
+                        })
+                        .child(name),
+                )
+                .child(choose)
+                .into_any_element(),
+            (s.window.background_image != base.window.background_image)
+                .then(|| self.reset_listener(&["window", "background_image"], cx)),
+            colors,
+        )];
+        if picture.is_none() {
+            return out;
+        }
+        out.push(row(
+            "Picture strength",
+            Some("How much the picture shows through the theme's background."),
+            segmented(
+                "picture-strength",
+                &["15%", "30%", "50%", "75%", "100%"],
+                PICTURE_STRENGTHS
+                    .iter()
+                    .position(|&v| (v - s.window.background_image_opacity).abs() < 0.01),
+                colors,
+                cx.listener(|this, index: &usize, window, cx| {
+                    this.set(
+                        &["window", "background_image_opacity"],
+                        Setting::Float(f64::from(PICTURE_STRENGTHS[*index])),
+                        window,
+                        cx,
+                    );
+                }),
+            )
+            .into_any_element(),
+            (s.window.background_image_opacity != base.window.background_image_opacity)
+                .then(|| self.reset_listener(&["window", "background_image_opacity"], cx)),
+            colors,
+        ));
+        out.push(row(
+            "Picture fit",
+            Some("Cover fills the pane, Contain shows all of the picture."),
+            segmented(
+                "picture-fit",
+                &["Cover", "Contain", "Stretch", "Center"],
+                PICTURE_FITS
+                    .iter()
+                    .position(|(fit, _)| *fit == s.window.background_image_fit),
+                colors,
+                cx.listener(|this, index: &usize, window, cx| {
+                    this.set(
+                        &["window", "background_image_fit"],
+                        Setting::String(PICTURE_FITS[*index].1.to_owned()),
+                        window,
+                        cx,
+                    );
+                }),
+            )
+            .into_any_element(),
+            (s.window.background_image_fit != base.window.background_image_fit)
+                .then(|| self.reset_listener(&["window", "background_image_fit"], cx)),
             colors,
         ));
         out

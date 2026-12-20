@@ -44,6 +44,9 @@ opacity = 1.0              # 0 is clear, 1 is opaque
 blur = false               # blur what shows through, where the system can
 columns = 100              # size of new windows, in characters
 rows = 30
+background_image = "~/Pictures/wallpaper.jpg"   # a picture behind the text
+background_image_opacity = 0.3   # how strongly it shows, 0 to 1
+background_image_fit = "cover"   # "cover", "contain", "stretch" or "center"
 
 [cursor]
 shape = "block"            # "block", "bar" or "underline"
@@ -68,6 +71,12 @@ any shell.
 
 Programs can still change the cursor and colors; they go back to these
 settings when the program resets them or the terminal is reset.
+
+The background picture sits under the text of every pane, blended into the
+theme's background so the text stays readable: `background_image_opacity`
+is how much of the picture shows. PNG, JPEG, GIF, BMP and WebP work, and a
+picture saved again shows when the config is next read. In the settings
+window, **Appearance** has a **Choose…** button for it.
 
 ## Shell integration
 

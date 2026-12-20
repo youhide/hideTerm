@@ -1,6 +1,7 @@
 //! hideTerm: a GPU-accelerated, cross-platform terminal.
 
 mod app_state;
+mod background;
 mod command_palette;
 mod hotkey;
 mod icon;

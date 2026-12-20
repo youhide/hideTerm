@@ -2,15 +2,16 @@ use std::borrow::Cow;
 use std::cell::{Cell as StdCell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, DispatchPhase,
+    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, Corners, DispatchPhase,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, FontStyle,
     FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, RenderImage, Rgba, ScrollEvent,
     StrikethroughStyle, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
     WeakEntity, Window, anchored, canvas, deferred, div, fill, outline, point, prelude::*, px,
     relative, size,
@@ -24,6 +25,7 @@ use hideterm_core::{
 use hideterm_mux::{Pane, PaneEvent, PtySize, Replay, Tmux, TmuxEvent};
 
 use crate::app_state::ViewSettings;
+use crate::background;
 use crate::images::ImageCache;
 use crate::input::{KeyOptions, key_to_bytes};
 use crate::keys::{
@@ -172,6 +174,9 @@ impl Drop for LeasedEvents {
 
 pub struct TerminalView {
     session: Session,
+    /// The background picture, once decoded, and the decoding.
+    background: Option<Arc<RenderImage>>,
+    _background_load: Option<Task<()>>,
     pane: Rc<Pane>,
     /// The profile the pane was opened with.
     profile: String,
@@ -426,8 +431,11 @@ impl TerminalView {
             _events: events_task,
             _blink: blink_task,
             _focus: focus,
+            background: None,
+            _background_load: None,
         };
         view.apply_settings(&settings);
+        view.load_background(cx);
         view
     }
 
@@ -539,7 +547,11 @@ impl TerminalView {
     pub fn set_settings(&mut self, settings: ViewSettings, cx: &mut Context<Self>) {
         if settings != self.settings {
             self.apply_settings(&settings);
+            let picture_changed = settings.background_image != self.settings.background_image;
             self.settings = settings;
+            if picture_changed {
+                self.load_background(cx);
+            }
             cx.notify();
         }
     }
@@ -559,6 +571,35 @@ impl TerminalView {
                 .filter_map(|trigger| trigger.compile().ok())
                 .collect(),
         );
+    }
+
+    /// Shows the background picture the settings name, decoding it off the
+    /// main thread the first time.
+    fn load_background(&mut self, cx: &mut Context<Self>) {
+        self._background_load = None;
+        let Some(path) = self.settings.background_image.clone() else {
+            self.background = None;
+            return;
+        };
+        if let Some(image) = background::cached(&path) {
+            self.background = Some(image);
+            return;
+        }
+        self._background_load = Some(cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_spawn(async move { background::load(&path) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.background = match loaded {
+                    Ok(image) => Some(image),
+                    Err(error) => {
+                        log::warn!("no background picture: {error:#}");
+                        None
+                    }
+                };
+                cx.notify();
+            });
+        }));
     }
 
     /// Dims the pane while another pane of its tab has focus.
@@ -1846,6 +1887,37 @@ impl Render for TerminalView {
         let tmux_banner = self.render_tmux_banner();
         let context_menu = self.render_context_menu(cx);
         let replay_screen = self.replay.as_ref().map(|state| state.screen.clone());
+        let picture = self.background.clone().map(|image| {
+            let strength = self.settings.background_image_opacity;
+            let fit = self.settings.background_image_fit;
+            let veil = background.opacity(1. - strength);
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let scale = window.scale_factor();
+                    let pixels = image.size(0);
+                    let place = background::place(
+                        fit,
+                        i32::from(pixels.width) as f32 / scale,
+                        i32::from(pixels.height) as f32 / scale,
+                        bounds,
+                    );
+                    if let Err(error) = window.paint_image(
+                        bounds,
+                        place,
+                        Corners::default(),
+                        image.clone(),
+                        0,
+                        false,
+                    ) {
+                        log::warn!("cannot draw the background picture: {error:#}");
+                    }
+                    window.paint_quad(fill(bounds, veil));
+                },
+            )
+            .absolute()
+            .inset_0()
+        });
 
         div()
             .track_focus(&self.focus_handle)
@@ -1873,6 +1945,7 @@ impl Render for TerminalView {
             .size_full()
             .p(self.settings.padding)
             .bg(background)
+            .children(picture)
             .child(
                 canvas(
                     {

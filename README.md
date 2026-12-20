@@ -145,7 +145,8 @@ output), WASM plugins and optional AI.
 | ✅ | Command palette and configurable key bindings | M3 |
 | ✅ | Settings window: themes, fonts, profiles and shortcuts, saved to the config file | M3 |
 | ✅ | Transparency and blur, configurable fonts, padding and line spacing | M3 |
-| 🗓️ | Smooth scrolling, tabs in the title bar, background image | M3 |
+| ✅ | Background picture behind the text | M3 |
+| 🗓️ | Smooth scrolling, tabs in the title bar | M3 |
 | ✅ | Search the scrollback; new tabs and splits open where you are | M4 |
 | ✅ | Clickable links: URLs in the text and hyperlinks programs make (OSC 8) | M4 |
 | ✅ | Shell integration: marks by each command's exit status, jump between commands, copy a command's output | M4 |

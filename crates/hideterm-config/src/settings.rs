@@ -218,6 +218,12 @@ pub struct WindowSettings {
     /// The size of new windows, in cells.
     pub columns: u16,
     pub rows: u16,
+    /// A picture behind the text.
+    pub background_image: Option<PathBuf>,
+    /// How strongly the picture shows through the theme's background, from
+    /// 0 (not at all) to 1 (fully).
+    pub background_image_opacity: f32,
+    pub background_image_fit: ImageFit,
 }
 
 impl Default for WindowSettings {
@@ -228,8 +234,26 @@ impl Default for WindowSettings {
             blur: false,
             columns: 100,
             rows: 30,
+            background_image: None,
+            background_image_opacity: 0.3,
+            background_image_fit: ImageFit::Cover,
         }
     }
+}
+
+/// How a background picture fills the pane.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImageFit {
+    /// All of the pane, cropping the picture.
+    #[default]
+    Cover,
+    /// All of the picture, leaving bands.
+    Contain,
+    /// All of both, distorting the picture.
+    Stretch,
+    /// Its own size, centered.
+    Center,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]

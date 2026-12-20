@@ -73,7 +73,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [ ] Vibrancy on macOS, Mica/Acrylic on Windows.
 - [x] Adjustable padding and line spacing; light/dark themes that follow the system;
       blinking cursor; dimmed panes without focus.
-- [ ] Tabs integrated in the title bar, animated cursor, background image.
+- [x] Background picture, with how strongly it shows and how it fits.
+- [ ] Tabs integrated in the title bar, animated cursor.
 - [x] Built-in theme gallery (Catppuccin, Dracula, Solarized, Tokyo Night...).
 
 ## M4: the iTerm touch
