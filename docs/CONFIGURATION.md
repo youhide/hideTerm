@@ -89,8 +89,12 @@ directory it is in (OSC 7). With that:
 The scripts are in [`shell-integration/`](../shell-integration). To use them
 where hideTerm cannot load them itself, such as on a server you reach over
 ssh, source the one for your shell at the end of its startup file; each
-script explains how. bash needs version 4.4 or later to mark when commands
-start (macOS ships 3.2); with older versions only the prompts are marked.
+script explains how.
+
+bash needs version 4 or later. The bash that comes with macOS is 3.2, too
+old for hideTerm to load the integration into; zsh, the default shell on
+macOS, and a newer bash from Homebrew both work. bash 4.0 to 4.3 cannot say
+when a command starts, so only their prompts are marked.
 
 ## Themes
 

@@ -8,11 +8,15 @@
 //!   `vendor_conf.d` file, which takes it back out and loads the script.
 //! - bash: bash runs in POSIX mode with `ENV` set to the script, so it reads
 //!   only that file; the script leaves POSIX mode and runs the usual startup
-//!   files itself.
+//!   files itself. Not with bash 3, such as the one macOS ships, which does
+//!   not run the script this way.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 
 use anyhow::{Context, Result};
 use portable_pty::CommandBuilder;
@@ -91,6 +95,20 @@ fn home(_: &CommandBuilder) -> Option<OsString> {
     std::env::var_os("HOME")
 }
 
+/// The major version of the bash at `program`, asked once per program.
+pub fn bash_major_version(program: &str) -> Option<u32> {
+    static VERSIONS: OnceLock<Mutex<HashMap<String, Option<u32>>>> = OnceLock::new();
+    let versions = VERSIONS.get_or_init(Mutex::default);
+    let mut versions = versions.lock().unwrap_or_else(|e| e.into_inner());
+    *versions.entry(program.to_owned()).or_insert_with(|| {
+        let output = Command::new(program)
+            .args(["-c", "echo ${BASH_VERSINFO[0]}"])
+            .output()
+            .ok()?;
+        String::from_utf8(output.stdout).ok()?.trim().parse().ok()
+    })
+}
+
 /// The command to run instead of `argv` (the user's default shell when
 /// `None`) so the shell loads the integration in `dir`, or `None` to leave
 /// it alone: the program is not a shell we know, or bash with arguments we
@@ -115,6 +133,9 @@ pub(crate) fn integrate(argv: Option<&[String]>, dir: &Path) -> Option<CommandBu
                 .iter()
                 .any(|arg| arg != "-l" && arg != "--login" && arg != "-i")
             {
+                return None;
+            }
+            if bash_major_version(&program).is_none_or(|major| major < 4) {
                 return None;
             }
             let mut argv = vec![OsString::from(&program)];
@@ -191,6 +212,11 @@ mod tests {
     #[test]
     fn bash_reads_the_script_in_posix_mode() {
         let dir = Path::new("/integration");
+        if bash_major_version("/bin/bash").is_none_or(|major| major < 4) {
+            // macOS's bash 3 is left alone.
+            assert!(integrate(Some(&strings(&["/bin/bash"])), dir).is_none());
+            return;
+        }
         let command = integrate(Some(&strings(&["/bin/bash", "-l"])), dir).unwrap();
         assert_eq!(argv(&command), ["/bin/bash", "--login", "--posix"]);
         assert_eq!(

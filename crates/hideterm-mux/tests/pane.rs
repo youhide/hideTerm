@@ -227,6 +227,11 @@ fn shell_integration_reports_prompts_and_directories() {
             eprintln!("{shell} is not installed; skipped");
             continue;
         }
+        // bash 3 (macOS's) does not get the integration.
+        if shell == "bash" && hideterm_mux::bash_major_version(shell).is_none_or(|v| v < 4) {
+            eprintln!("bash is older than 4; skipped");
+            continue;
+        }
         let options = SpawnOptions {
             shell_integration: Some(dir.clone()),
             env: vec![("HOME".into(), home.display().to_string())],
@@ -257,7 +262,7 @@ fn shell_integration_reports_prompts_and_directories() {
                 .collect();
             (states, terminal.screen_lines())
         };
-        // bash before 4.4 cannot say when a command starts, so its prompts
+        // bash 4.0 to 4.3 cannot say when a command starts, so its prompts
         // stay waiting.
         if states[0] != Waiting || shell != "bash" {
             assert_eq!(
