@@ -183,7 +183,13 @@ output) and WASM plugins.
 
 ### Install
 
-Download the file for your system from the
+On macOS, with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask youhide/tap/hideterm
+```
+
+Or download the file for your system from the
 [latest release](https://github.com/youhide/hideTerm/releases/latest):
 
 | System | File | How |

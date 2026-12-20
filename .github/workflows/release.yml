@@ -118,6 +118,16 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Copies without the version, so that
+      # releases/latest/download/<name> always gives the newest: the
+      # website's download buttons link there.
+      - name: Latest copies
+        run: |
+          cd dist
+          cp hideTerm-*-macos-universal.dmg hideTerm-macos-universal.dmg
+          cp hideterm-*-windows-x86_64.zip hideterm-windows-x86_64.zip
+          cp hideterm-*-linux-x86_64.tar.gz hideterm-linux-x86_64.tar.gz
+          cp hideterm_*_amd64.deb hideterm_amd64.deb
       - name: Checksums
         run: |
           cd dist

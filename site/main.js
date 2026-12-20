@@ -58,11 +58,15 @@ function detectOS() {
 const os = detectOS();
 const osNames = { mac: "macOS", win: "Windows", linux: "Linux" };
 if (os) {
-  document.querySelector(`.dl[data-os="${os}"]`)?.classList.add("mine");
+  const card = document.querySelector(`.dl[data-os="${os}"]`);
+  card?.classList.add("mine");
   document.querySelector("[data-primary-label]").textContent = `Download for ${osNames[os]}`;
+  // The card links to the newest file already; the main button downloads it too.
+  if (card) document.querySelector("[data-primary-download]").href = card.href;
 }
 
-// Point every button at the files of the latest release.
+// The links download the newest files without asking GitHub first; when it
+// answers, they point at the versioned files instead, and the version shows.
 const matchers = {
   dmg: (n) => n.endsWith(".dmg"),
   windows: (n) => n.includes("windows") && n.endsWith(".zip"),
