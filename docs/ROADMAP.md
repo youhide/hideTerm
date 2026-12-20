@@ -38,7 +38,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Colors: 16, 256 and truecolor; bold, dim, italic, underline, inverse, hidden, strikethrough.
 - [x] Alternate screen, scrollback and mouse-wheel scrolling.
 - [x] Wide characters (CJK, emoji) and combining marks.
-- [ ] Emoji sequences joined with ZWJ (👩‍💻) drawn as one character.
+- [x] Emoji sequences drawn as one character: ZWJ (👩‍💻), skin tones (👍🏽) and flags (🇧🇷).
 - [x] DEC line-drawing characters (borders in `tmux`, `htop`, `dialog`).
 - [x] Modes: application cursor keys, cursor visibility and shape, autowrap, origin, insert.
 - [x] Modes: bracketed paste and mouse reporting (1000, 1002, 1003, SGR 1006), used by the UI.
@@ -47,9 +47,13 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Reflow lines on resize (the primary screen; full-screen apps redraw the alternate one).
 - [x] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS (off by default, as in iTerm2).
 - [x] Synchronized output (mode 2026), curly and colored underlines, OSC 52 (clipboard).
-- [x] Window title (OSC 0/2), palette queries and changes (OSC 4/10/11/12).
-- [ ] Run `vttest`; snapshots with `insta`; parser fuzzing.
-- [ ] First throughput and latency measurements, run in CI to catch regressions.
+- [x] Window title (OSC 0/2), palette queries and changes (OSC 4/10/11/12), reverse video (DECSCNM).
+- [x] `vttest`: cursor movement, screen features, scroll regions, origin mode and renditions pass.
+      132-column mode (DECCOLM) is not supported, as in xterm's default setup.
+- [x] Snapshot tests of typical program output with `insta`.
+- [x] Property-based fuzzing with `proptest`: random bytes and near-valid escape sequences,
+      mixed with resizes, scrolling and selection, never panic or break invariants.
+- [x] Parser throughput benchmarks with `criterion`, run and reported in CI.
 
 ## M3: everyday use
 
@@ -60,6 +64,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [ ] Configurable key bindings.
 - [ ] Command palette: every action searchable by name.
 - [ ] Smooth scrolling and 120 Hz frame pacing.
+- [ ] Measure input latency (key press to glyph on screen) and track it.
 - [ ] Background transparency and blur (vibrancy on macOS, Mica/Acrylic on Windows).
 - [ ] Looks: integrated tabs and title bar, animated cursor, background image,
       adjustable padding and line spacing, light/dark themes that follow the system.

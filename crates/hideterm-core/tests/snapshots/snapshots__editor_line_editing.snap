@@ -1,0 +1,13 @@
+---
+source: crates/hideterm-core/tests/snapshots.rs
+expression: dump(&term)
+---
+cursor: 5,2 Bar
+alternate screen
+│fn main() {         │
+│    d();            │
+│    snew();         │
+│}                   │
+│~                   │
+│ main.rs [+]        │
+5:0..19 flags(inverse)

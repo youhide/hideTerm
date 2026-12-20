@@ -1,0 +1,18 @@
+---
+source: crates/hideterm-core/tests/snapshots.rs
+expression: dump(&term)
+---
+cursor: 29,7 hidden Block
+alternate screen
+│┌────────────────────────────┐│
+││ CPU [|||||||       ] 42%   ││
+│└────────────────────────────┘│
+│line 3                        │
+│line 4                        │
+│line 5                        │
+│line 6                        │
+│ F1 Help  F10 Quit            │
+1:2..5 flags(bold)
+1:7..12 fg=2
+1:12..14 fg=1
+7:0..30 flags(inverse)

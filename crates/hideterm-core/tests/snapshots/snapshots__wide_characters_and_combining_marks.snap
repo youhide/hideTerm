@@ -1,0 +1,12 @@
+---
+source: crates/hideterm-core/tests/snapshots.rs
+expression: dump(&term)
+---
+cursor: 5,4 Block
+│日本語のテキ│↩
+│スト        │
+│été café    │
+│👍🏽 👩‍💻 🇧🇷 ok │
+│curly       │
+│            │
+4:0..5 ul=#ff0000 flags(curly_underline)

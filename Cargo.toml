@@ -24,6 +24,11 @@ portable-pty = "0.9"
 unicode-width = "0.2"
 vte = "0.15"
 
+# Tests and benchmarks.
+criterion = "0.8"
+insta = "1"
+proptest = "1"
+
 # GPUI is pre-1.0 and breaks its API between releases: pin the exact version
 # and upgrade on purpose (see docs/adr/0002-gpui-for-the-ui.md).
 gpui = "=0.3.0"

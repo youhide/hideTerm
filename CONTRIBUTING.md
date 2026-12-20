@@ -40,6 +40,41 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+### Snapshots
+
+`hideterm-core/tests/snapshots.rs` records what the screen looks like after
+typical program output. When a change alters a snapshot on purpose, review
+and accept the new one with [`cargo-insta`](https://insta.rs):
+
+```bash
+cargo insta review
+```
+
+### Fuzzing
+
+`hideterm-core/tests/robustness.rs` throws random input at the terminal. It
+runs 256 cases per property in CI; run it longer before touching the parser:
+
+```bash
+PROPTEST_CASES=30000 cargo test -p hideterm-core --release --test robustness
+```
+
+### Benchmarks
+
+CI reports the parser's throughput on every push (see the Benchmarks job's
+summary). To measure locally, and to compare a change against the last run:
+
+```bash
+cargo bench -p hideterm-core
+```
+
+To profile, `examples/feed.rs` feeds a file to a terminal, which suits
+`valgrind --tool=callgrind` or `perf`:
+
+```bash
+cargo run --release -p hideterm-core --example feed -- some-output.txt
+```
+
 ## Code rules
 
 - **Crate boundaries** (see [ARCHITECTURE.md](docs/ARCHITECTURE.md)):

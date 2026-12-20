@@ -1,0 +1,19 @@
+---
+source: crates/hideterm-core/tests/snapshots.rs
+expression: dump(&term)
+---
+cursor: 17,2 Block
+title: ~/src
+│user@host:~/src$ ls --color             │
+│crates  build.sh  Cargo.toml  link      │
+│user@host:~/src$                        │
+│                                        │
+│                                        │
+│                                        │
+0:0..9 fg=2 flags(bold)
+0:10..15 fg=4 flags(bold)
+1:0..6 fg=4 flags(bold)
+1:8..16 fg=2 flags(bold)
+1:30..34 fg=6 flags(bold)
+2:0..9 fg=2 flags(bold)
+2:10..15 fg=4 flags(bold)

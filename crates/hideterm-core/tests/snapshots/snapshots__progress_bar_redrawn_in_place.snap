@@ -1,0 +1,9 @@
+---
+source: crates/hideterm-core/tests/snapshots.rs
+expression: dump(&term)
+---
+cursor: 0,3 Block
+│Downloading                   │
+│[##########] 100%             │
+│Done                          │
+│                              │

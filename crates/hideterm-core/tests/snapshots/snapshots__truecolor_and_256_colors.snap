@@ -1,0 +1,12 @@
+---
+source: crates/hideterm-core/tests/snapshots.rs
+expression: dump(&term)
+---
+cursor: 8,1 Block
+│true 256bg colon    │
+│all none            │
+│                    │
+0:0..4 fg=#ff8000
+0:5..10 bg=236
+0:11..16 fg=196
+1:0..3 flags(bold | dim | italic | underline | strikethrough)
