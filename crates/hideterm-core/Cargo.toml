@@ -12,6 +12,7 @@ base64.workspace = true
 bitflags.workspace = true
 flate2.workspace = true
 image = { workspace = true, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+regex.workspace = true
 unicode-width.workspace = true
 vte.workspace = true
 

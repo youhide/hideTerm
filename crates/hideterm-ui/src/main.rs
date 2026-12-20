@@ -12,6 +12,7 @@ mod open_file;
 mod settings_window;
 mod terminal_view;
 mod text_field;
+mod triggers;
 mod workspace;
 
 use futures::StreamExt;

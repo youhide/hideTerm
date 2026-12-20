@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use hideterm_core::{Rgb, Trigger};
 use serde::Deserialize;
 
 /// The settings of a profile. Every field has a default, so a config file
@@ -16,6 +17,65 @@ pub struct Settings {
     pub cursor: CursorSettings,
     pub terminal: TerminalSettings,
     pub notifications: NotificationSettings,
+    pub triggers: Vec<TriggerSettings>,
+}
+
+/// A trigger: a regular expression run over each line of output as it
+/// ends, and what to do when it matches.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerSettings {
+    pub regex: String,
+    pub action: TriggerAction,
+    /// For `highlight`: the text's color.
+    #[serde(default, deserialize_with = "crate::theme::optional_hex")]
+    pub foreground: Option<Rgb>,
+    /// For `highlight`: the color behind it.
+    #[serde(default, deserialize_with = "crate::theme::optional_hex")]
+    pub background: Option<Rgb>,
+    /// For `notify`: the notification's text. `\0` is the match, `\1` to
+    /// `\9` its groups. Defaults to the line.
+    #[serde(default)]
+    pub message: Option<String>,
+    /// For `run`: the command, run by the shell, with `\0` to `\9` as in
+    /// `message`.
+    #[serde(default)]
+    pub command: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerAction {
+    /// Color what matched.
+    Highlight,
+    /// Show a desktop notification.
+    Notify,
+    /// Ring the bell.
+    Bell,
+    /// Run a command.
+    Run,
+}
+
+impl TriggerSettings {
+    /// The terminal's trigger for this, or why there cannot be one.
+    pub fn compile(&self) -> anyhow::Result<Trigger> {
+        let trigger = match self.action {
+            TriggerAction::Highlight => {
+                if self.foreground.is_none() && self.background.is_none() {
+                    anyhow::bail!(
+                        "the highlight trigger {:?} needs a foreground or background color",
+                        self.regex
+                    );
+                }
+                Trigger::highlight(&self.regex, self.foreground, self.background)
+            }
+            TriggerAction::Run if self.command.as_deref().is_none_or(|c| c.trim().is_empty()) => {
+                anyhow::bail!("the run trigger {:?} needs a command", self.regex);
+            }
+            _ => Trigger::report(&self.regex),
+        };
+        trigger.map_err(|error| anyhow::anyhow!("in the trigger {:?}: {error}", self.regex))
+    }
 }
 
 /// The bell, and desktop notifications.

@@ -133,7 +133,9 @@ fn hex<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Rgb, D::Error> {
     })
 }
 
-fn optional_hex<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Rgb>, D::Error> {
+pub(crate) fn optional_hex<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Rgb>, D::Error> {
     hex(deserializer).map(Some)
 }
 

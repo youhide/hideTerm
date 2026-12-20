@@ -79,6 +79,20 @@
 ## Notify when the bell rings.
 # bell = false
 
+## Triggers run a regular expression over each line of output as it ends.
+## action is "highlight" (with foreground and/or background), "notify"
+## (message: the notification's text), "bell", or "run" (command: run by the
+## shell). In message and command, \0 is the match and \1 to \9 its groups.
+# [[triggers]]
+# regex = '\b(error|ERROR|FAILED)\b'
+# action = "highlight"
+# foreground = "#ff5555"
+#
+# [[triggers]]
+# regex = 'Finished .* in ([\d.]+s)'
+# action = "notify"
+# message = 'Build finished in \1'
+
 ## A profile is the settings above, with its own changes on top.
 # [profiles.Example]
 # theme = "Solarized Light"

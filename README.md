@@ -102,6 +102,14 @@ output), WASM plugins and optional AI.
 <td><sub>Shell integration: each command marked by how it ended. Jump between them, or copy one's output.</sub></td>
 <td><sub>Inline images with iTerm2's protocol, kitty's and sixel.</sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/assets/triggers.png" alt="Build output where triggers color error and FAILED in red and a warning in yellow"></td>
+<td width="50%"><img src="docs/assets/open-file.png" alt="A compiler error whose file path is underlined, ready to open in the editor at its line"></td>
+</tr>
+<tr>
+<td><sub>Triggers: color what a pattern matches, or notify, ring or run a command.</sub></td>
+<td><sub>Cmd-click a path to open it in your editor, at the line printed after it.</sub></td>
+</tr>
 </table>
 
 | | Feature | Milestone |
@@ -129,7 +137,7 @@ output), WASM plugins and optional AI.
 | ✅ | Notifications when a long command ends or a program asks; visual bell | M4 |
 | ✅ | Inline images: iTerm's, kitty's and sixel | M4 |
 | ✅ | Click a file path to open it in your editor, at the line printed after it | M4 |
-| 🗓️ | Triggers | M4 |
+| ✅ | Triggers: a pattern in the output highlights, notifies, rings or runs a command | M4 |
 | 🗓️ | `tmux -CC` integration and instant replay | M4 |
 | 🗓️ | Command blocks and persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use hideterm_core::{Modes, Terminal, TerminalEvent};
+use hideterm_core::{Modes, Terminal, TerminalEvent, Triggered};
 
 use crate::pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 
@@ -28,6 +28,8 @@ pub enum PaneEvent {
         /// How long it ran.
         duration: Duration,
     },
+    /// A line matched a trigger that reports.
+    Triggered(Triggered),
     /// The process exited; the pane will not change any more.
     Exited,
 }
@@ -108,6 +110,7 @@ impl Pane {
                         TerminalEvent::TitleChanged => PaneEvent::TitleChanged(title.clone()),
                         TerminalEvent::ClipboardStore(text) => PaneEvent::ClipboardStore(text),
                         TerminalEvent::Bell => PaneEvent::Bell,
+                        TerminalEvent::Triggered(found) => PaneEvent::Triggered(found),
                         TerminalEvent::PaletteChanged => PaneEvent::Changed,
                         // Read when needed, with `Pane::working_directory`.
                         TerminalEvent::WorkingDirectoryChanged => continue,

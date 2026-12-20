@@ -14,10 +14,11 @@ use gpui::{
     StrikethroughStyle, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
     WeakEntity, Window, canvas, div, fill, outline, point, prelude::*, px, size,
 };
+use hideterm_config::TriggerAction;
 use hideterm_core::{
     Cell, Color, CommandState, CursorShape, Flags, Link, LinkKind, Mark, Modes, MouseAction,
     MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal,
-    Width,
+    Triggered, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
@@ -31,6 +32,7 @@ use crate::keys::{
 use crate::notification;
 use crate::open_file;
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
+use crate::triggers;
 
 /// How much of the text color dim (faint) text keeps.
 const DIM_OPACITY: f32 = 0.6;
@@ -318,6 +320,7 @@ impl TerminalView {
                                     notification::show(title, body, cx);
                                 }
                             }
+                            PaneEvent::Triggered(found) => this.on_trigger(found, window, cx),
                             PaneEvent::Changed | PaneEvent::Exited => {}
                         }
                     }
@@ -441,6 +444,42 @@ impl TerminalView {
         }
     }
 
+    /// Does what the trigger that matched asks.
+    fn on_trigger(&mut self, found: Triggered, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(trigger) = self.settings.triggers.get(found.index) else {
+            return;
+        };
+        match trigger.action {
+            TriggerAction::Highlight => {}
+            TriggerAction::Bell => self.ring(window, cx),
+            TriggerAction::Notify => {
+                let body = match &trigger.message {
+                    Some(message) => triggers::substitute(message, &found.captures),
+                    None => found.line.clone(),
+                };
+                notification::show(self.name_for_notifications(), body, cx);
+            }
+            TriggerAction::Run => {
+                let Some(template) = &trigger.command else {
+                    return;
+                };
+                let mut command = triggers::command(template, &found.captures);
+                if let Some(directory) = self.pane.working_directory() {
+                    command.current_dir(directory);
+                }
+                command
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null());
+                match command.spawn() {
+                    Ok(mut child) => {
+                        std::thread::spawn(move || child.wait());
+                    }
+                    Err(error) => log::warn!("could not run the trigger's command: {error}"),
+                }
+            }
+        }
+    }
+
     /// Switches to new settings, keeping the screen.
     pub fn set_settings(&mut self, settings: ViewSettings, cx: &mut Context<Self>) {
         if settings != self.settings {
@@ -455,6 +494,14 @@ impl TerminalView {
         terminal.set_palette(settings.palette.clone());
         terminal.set_default_cursor(settings.cursor_shape, settings.cursor_blink);
         terminal.set_scrollback_limit(settings.scrollback);
+        // The config was checked when loaded, so none fail here.
+        terminal.set_triggers(
+            settings
+                .triggers
+                .iter()
+                .filter_map(|trigger| trigger.compile().ok())
+                .collect(),
+        );
     }
 
     /// Dims the pane while another pane of its tab has focus.

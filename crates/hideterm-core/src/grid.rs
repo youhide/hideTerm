@@ -72,6 +72,10 @@ impl Row {
         &self.cells
     }
 
+    pub(crate) fn cells_mut(&mut self) -> &mut [Cell] {
+        &mut self.cells
+    }
+
     pub fn is_wrapped(&self) -> bool {
         self.wrapped
     }

@@ -146,6 +146,49 @@ background after its last window closes, to answer it.
 Global shortcuts need X11 on Linux; on Wayland the hotkey window is not
 available yet, and the settings window says so.
 
+## Triggers
+
+A trigger runs a regular expression over each line of output as it ends,
+and acts on what it matches, as in iTerm2. Add as many as you like:
+
+```toml
+[[triggers]]
+regex = '\b(error|FAILED)\b'
+action = "highlight"
+foreground = "#282a36"
+background = "#ff5555"
+
+[[triggers]]
+regex = 'Finished .* in ([\d.]+s)'
+action = "notify"
+message = 'Build finished in \1'
+
+[[triggers]]
+regex = 'Password:'
+action = "bell"
+
+[[triggers]]
+regex = 'deployed (\S+)'
+action = "run"
+command = 'say "deployed \1"'
+```
+
+| Action | Does | With |
+|---|---|---|
+| `highlight` | Colors the matched text. | `foreground`, `background` (one or both) |
+| `notify` | Shows a desktop notification. | `message` (defaults to the line) |
+| `bell` | Rings the bell (with the visual bell, the pane flashes). | |
+| `run` | Runs a command, in the pane's directory. | `command` |
+
+In `message` and `command`, `\0` is the whole match and `\1` to `\9` its
+groups. A command gets them as the variables `HIDETERM_0` to `HIDETERM_9`,
+and `\N` stands for those: what a program printed is never read as shell
+code. Commands run with `sh` (PowerShell on Windows).
+
+The syntax is Rust's [`regex`](https://docs.rs/regex/latest/regex/#syntax).
+Triggers belong to a profile: a profile's `triggers` replace the top
+level's. A line that a pattern cannot compile in shows as a config error.
+
 ## Opening files
 
 Hold Cmd (Ctrl on Linux and Windows) and file paths in the output are

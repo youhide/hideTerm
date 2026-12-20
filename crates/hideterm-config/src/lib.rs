@@ -38,7 +38,8 @@ use serde::Deserialize;
 pub use edit::{ConfigFile, Setting};
 pub use settings::{
     CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, NotificationSettings,
-    Settings, TerminalSettings, ThemeChoice, WindowSettings, default_font_family,
+    Settings, TerminalSettings, ThemeChoice, TriggerAction, TriggerSettings, WindowSettings,
+    default_font_family,
 };
 pub use theme::{Theme, builtin as builtin_theme, builtin_names as builtin_theme_names, parse_hex};
 pub use watch::{ConfigWatcher, watch};
@@ -107,6 +108,8 @@ struct RawConfig {
     terminal: TerminalSettings,
     #[serde(default)]
     notifications: NotificationSettings,
+    #[serde(default)]
+    triggers: Vec<TriggerSettings>,
 }
 
 impl Config {
@@ -135,6 +138,7 @@ impl Config {
             cursor: raw.cursor,
             terminal: raw.terminal,
             notifications: raw.notifications,
+            triggers: raw.triggers,
         };
 
         // A profile is the top level with its own table laid over it.
@@ -166,6 +170,15 @@ impl Config {
             hotkey_window: raw.hotkey_window,
             themes: raw.themes,
         };
+        for (name, settings) in std::iter::once((DEFAULT_PROFILE, &config.base))
+            .chain(config.profiles.iter().map(|(n, s)| (n.as_str(), s)))
+        {
+            for trigger in &settings.triggers {
+                trigger
+                    .compile()
+                    .with_context(|| format!("in profile {name:?}"))?;
+            }
+        }
         if let Some(name) = &config.default_profile
             && name != DEFAULT_PROFILE
             && !config.profiles.contains_key(name)
@@ -272,6 +285,46 @@ fn merge(base: &mut toml::Table, overrides: toml::Table) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn triggers_are_checked_when_loaded() {
+        let config = Config::parse(
+            "[[triggers]]\nregex = 'error'\naction = 'highlight'\nforeground = '#ff5555'\n\
+             [[triggers]]\nregex = 'done in (\\d+)s'\naction = 'notify'\nmessage = 'took \\1s'\n",
+        )
+        .unwrap();
+        let triggers = &config.settings().triggers;
+        assert_eq!(triggers.len(), 2);
+        assert_eq!(triggers[1].action, TriggerAction::Notify);
+        assert_eq!(triggers[1].message.as_deref(), Some("took \\1s"));
+
+        let errors = [
+            (
+                "[[triggers]]\nregex = '('\naction = 'bell'",
+                "unclosed group",
+            ),
+            (
+                "[[triggers]]\nregex = 'x'\naction = 'highlight'",
+                "needs a foreground",
+            ),
+            (
+                "[[triggers]]\nregex = 'x'\naction = 'run'",
+                "needs a command",
+            ),
+            (
+                "[[triggers]]\nregex = 'x'\naction = 'explode'",
+                "unknown variant",
+            ),
+            (
+                "[profiles.Work]\ntriggers = [{ regex = '[', action = 'bell' }]",
+                "Work",
+            ),
+        ];
+        for (text, why) in errors {
+            let error = format!("{:#}", Config::parse(text).unwrap_err());
+            assert!(error.contains(why), "{text:?}: {error}");
+        }
+    }
 
     #[test]
     fn the_default_themes_are_dracula_and_alucard_and_built_in() {

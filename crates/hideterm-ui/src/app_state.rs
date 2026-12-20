@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use gpui::{App, Font, FontFallbacks, FontFeatures, Global, Pixels, WindowAppearance, font, px};
-use hideterm_config::{Config, CursorStyle, NotificationSettings, Settings, Theme};
+use hideterm_config::{
+    Config, CursorStyle, NotificationSettings, Settings, Theme, TriggerSettings,
+};
 use hideterm_core::{CursorShape, Palette};
 use hideterm_mux::SpawnOptions;
 
@@ -145,6 +147,7 @@ impl AppState {
             scrollback: settings.terminal.scrollback,
             notifications: settings.notifications.clone(),
             editor: settings.terminal.editor.clone(),
+            triggers: settings.triggers.clone(),
         }
     }
 
@@ -206,6 +209,7 @@ pub struct ViewSettings {
     pub notifications: NotificationSettings,
     /// What opens clicked file paths; see `open_file::opener`.
     pub editor: Option<String>,
+    pub triggers: Vec<TriggerSettings>,
 }
 
 impl ViewSettings {

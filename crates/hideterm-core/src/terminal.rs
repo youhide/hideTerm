@@ -8,6 +8,7 @@ use crate::palette::Palette;
 use crate::search::SearchMatch;
 use crate::selection::{Point, Selection, SelectionKind, SelectionRange, Side};
 use crate::state::State;
+use crate::triggers::{Trigger, Triggered};
 
 /// Where the next printed character goes. `x` is the column, `y` the line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub enum TerminalEvent {
     CommandStarted { command: Option<String> },
     /// The command the shell was running ended with this status (OSC 133 D).
     CommandFinished { status: i32 },
+    /// A line matched a reporting trigger (see [`Terminal::set_triggers`]).
+    Triggered(Triggered),
 }
 
 /// A terminal screen driven by the bytes a program writes to it.
@@ -154,6 +157,11 @@ impl Terminal {
     }
 
     /// Takes the requests the program made since the last call.
+    /// Sets the triggers run over each line of output as it ends.
+    pub fn set_triggers(&mut self, triggers: Vec<Trigger>) {
+        self.state.triggers = triggers;
+    }
+
     pub fn take_events(&mut self) -> Vec<TerminalEvent> {
         std::mem::take(&mut self.state.events)
     }

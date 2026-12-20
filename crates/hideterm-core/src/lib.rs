@@ -20,6 +20,7 @@ mod selection;
 mod sixel;
 mod state;
 mod terminal;
+mod triggers;
 
 pub use cell::{Cell, Color, Flags, Style, Width};
 pub use grid::{CommandState, Grid, Mark, Row};
@@ -32,3 +33,4 @@ pub use search::{MAX_MATCHES, SearchMatch};
 pub use selection::{Point, Selection, SelectionKind, SelectionRange, Side};
 pub use state::DEFAULT_SCROLLBACK;
 pub use terminal::{Cursor, Terminal, TerminalEvent};
+pub use triggers::{Trigger, Triggered};

@@ -2548,6 +2548,7 @@ dependencies = [
  "image",
  "insta",
  "proptest",
+ "regex",
  "unicode-width",
  "vte",
 ]

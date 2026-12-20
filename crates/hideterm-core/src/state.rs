@@ -16,6 +16,7 @@ use crate::palette::{Palette, format_color_spec, parse_color_spec};
 use crate::selection::Selection;
 use crate::sixel::SixelDecoder;
 use crate::terminal::{Cursor, TerminalEvent};
+use crate::triggers::{self, Trigger};
 
 /// Lines kept above the primary screen, unless the user chose otherwise.
 pub const DEFAULT_SCROLLBACK: usize = 10_000;
@@ -96,6 +97,9 @@ pub(crate) struct State {
     /// An iTerm2 image sent in parts (`MultipartFile`).
     iterm_parts: Option<ItermFile>,
 
+    /// Patterns run over each line as it ends.
+    pub(crate) triggers: Vec<Trigger>,
+
     /// Answers to queries, waiting to be written back to the program.
     pub(crate) responses: Vec<u8>,
     pub(crate) events: Vec<TerminalEvent>,
@@ -140,6 +144,7 @@ impl State {
             sixel: None,
             iterm_parts: None,
             responses: Vec::new(),
+            triggers: Vec::new(),
             events: Vec::new(),
         }
     }
@@ -466,6 +471,24 @@ impl State {
         self.last_printed = Some(c);
     }
 
+    /// The program ended the cursor's line (LF, IND, NEL): runs the
+    /// triggers over it.
+    fn line_ended(&mut self) {
+        if self.triggers.is_empty() {
+            return;
+        }
+        let y = self.cursor.y;
+        if self.grid().row(y).is_wrapped() {
+            return;
+        }
+        let line = self.grid().line_of_row(y);
+        let triggers = std::mem::take(&mut self.triggers);
+        let found = triggers::run(&triggers, self.grid_mut(), line);
+        self.triggers = triggers;
+        self.events
+            .extend(found.into_iter().map(TerminalEvent::Triggered));
+    }
+
     /// Ends the current line as a soft wrap and moves to the next one.
     fn wrap_line(&mut self) {
         let y = self.cursor.y;
@@ -763,8 +786,10 @@ impl State {
         let links = std::mem::take(&mut self.links);
         let link_ids = std::mem::take(&mut self.link_ids);
         let cell_pixels = self.cell_pixels;
+        let triggers = std::mem::take(&mut self.triggers);
         *self = Self::new(cols, rows);
         self.cell_pixels = cell_pixels;
+        self.triggers = triggers;
         self.working_directory = working_directory;
         self.command_running = command_running;
         self.links = links;
@@ -1180,6 +1205,7 @@ impl Perform for State {
             0x09 => self.tab_forward(1),
             // LF, VT, FF
             0x0a..=0x0c => {
+                self.line_ended();
                 self.line_feed();
                 if self.modes.contains(Modes::LINE_FEED_NEW_LINE) {
                     self.carriage_return();
@@ -1389,8 +1415,12 @@ impl Perform for State {
             (b'7', []) => self.save_cursor(),
             (b'8', []) => self.restore_cursor(),
             // IND, NEL, RI.
-            (b'D', []) => self.line_feed(),
+            (b'D', []) => {
+                self.line_ended();
+                self.line_feed();
+            }
             (b'E', []) => {
+                self.line_ended();
                 self.line_feed();
                 self.carriage_return();
             }
