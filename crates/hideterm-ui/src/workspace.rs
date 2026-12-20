@@ -905,6 +905,17 @@ impl Workspace {
         // In the title bar, one tab is just the window's title.
         let lone_title: Option<SharedString> =
             (titlebar && self.tabs.len() == 1).then(|| tab_title(&self.tabs[0], cx).into());
+        // Each of the first nine tabs shows the keys that go to it.
+        let shortcuts = crate::keys::shortcuts(cx);
+        let tab_keys = |i: usize| -> Option<String> {
+            (i < 9)
+                .then(|| {
+                    shortcuts
+                        .get(format!("select_tab_{}", i + 1).as_str())
+                        .cloned()
+                })
+                .flatten()
+        };
         let tabs = self
             .tabs
             .iter()
@@ -913,12 +924,12 @@ impl Workspace {
             .map(|(i, tab)| {
                 let active = i == self.active;
                 let title: SharedString = tab_title(tab, cx).into();
+                let keys = tab_keys(i);
                 div()
                     .id(("tab", i))
                     .group("tab")
                     .flex_1()
                     .min_w(px(60.))
-                    .when(titlebar, |tab| tab.max_w(px(260.)))
                     .h_full()
                     .px_3()
                     .flex()
@@ -953,6 +964,7 @@ impl Workspace {
                             this.close_tab(i, window, cx);
                         }),
                     )
+                    .child(terminal_glyph(chrome, active))
                     .child(
                         div()
                             .flex_1()
@@ -962,6 +974,14 @@ impl Workspace {
                             .text_center()
                             .child(title),
                     )
+                    .children(keys.map(|keys| {
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .text_color(chrome.muted_text)
+                            .group_hover("tab", |keys| keys.invisible())
+                            .child(keys)
+                    }))
                     .child(
                         div()
                             .id(("close-tab", i))
@@ -991,22 +1011,37 @@ impl Workspace {
                 )
             });
         // The free part of a title bar moves the window.
+        // With tabs, they fill the bar, as in iTerm, leaving a sliver to
+        // grab; alone, the title takes the room.
         let filler = titlebar.then(|| {
             title_drag_area(
                 "title-free",
                 div()
-                    .flex_1()
+                    .when(lone_title.is_some(), |area| area.flex_1())
+                    .when(lone_title.is_none(), |area| area.flex_none().w(px(28.)))
                     .h_full()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_color(chrome.muted_text)
+                    .when(lone_title.is_some(), |area| {
+                        area.justify_start().px_2().gap_2()
+                    })
+                    .text_color(chrome.text)
                     .children(lone_title.clone().map(|title| {
                         div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
                             .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(title)
+                            .child(terminal_glyph(chrome, true))
+                            .child(
+                                div()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .whitespace_nowrap()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(title),
+                            )
                     })),
             )
         });
@@ -1430,6 +1465,29 @@ fn place<E: Styled>(element: E, rect: Rect) -> E {
 }
 
 /// The tab bar's `+`.
+/// The little terminal that marks a tab, as iTerm draws it.
+fn terminal_glyph(chrome: Chrome, active: bool) -> impl IntoElement {
+    let color = if active {
+        chrome.accent
+    } else {
+        chrome.muted_text
+    };
+    div()
+        .flex_none()
+        .w(px(15.))
+        .h(px(12.))
+        .rounded(px(2.5))
+        .bg(color.opacity(0.9))
+        .flex()
+        .items_center()
+        .pl(px(2.))
+        .text_color(chrome.bar)
+        .text_size(px(9.))
+        .font_weight(gpui::FontWeight::BOLD)
+        .line_height(px(12.))
+        .child(">_")
+}
+
 fn new_tab_button(chrome: Chrome, cx: &mut Context<Workspace>) -> impl IntoElement {
     div()
         .id("new-tab")
