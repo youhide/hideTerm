@@ -113,6 +113,9 @@ pub fn new_window_key() -> String {
 pub struct SavedWindow {
     pub tabs: Vec<SavedTab>,
     pub active: usize,
+    /// Where the window was on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<crate::placement::Placement>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -250,6 +253,7 @@ pub fn saved_windows(cx: &App) -> Vec<(String, SavedWindow)> {
             SavedWindow {
                 tabs: orphans,
                 active: 0,
+                placement: None,
             },
         ));
     }

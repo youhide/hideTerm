@@ -86,6 +86,11 @@ it blurred: on macOS as much as `blur_radius` says, like iTerm2's "Blur
 radius"; an acrylic blur on Windows, or Windows 11's Mica with
 `blur_material`. On Linux it depends on the compositor.
 
+A window opens where the last one was, at the size it had (`columns` and
+`rows` only size the first one); windows that come back with persistent
+sessions each return to their own place. A place on a display that is no
+longer there, or too far off screen to grab, opens centered instead.
+
 The background picture sits under the text of every pane, blended into the
 theme's background so the text stays readable: `background_image_opacity`
 is how much of the picture shows. PNG, JPEG, GIF, BMP and WebP work. In the settings

@@ -16,6 +16,7 @@ mod kitty_keys;
 mod macos;
 mod notification;
 mod open_file;
+mod placement;
 mod sessions;
 mod settings_window;
 mod terminal_view;
@@ -258,10 +259,32 @@ fn open_window_with(saved: Option<(String, sessions::SavedWindow)>, cx: &mut App
             },
     );
 
-    let bounds = Bounds::centered(None, window_size, cx);
+    // Where this window, or else the last one, was; a new window next to
+    // others opens a little below and right of the last one.
+    let place = match saved
+        .as_ref()
+        .and_then(|(_, saved)| saved.placement.clone())
+    {
+        Some(place) => Some(place),
+        None => placement::last().map(|place| {
+            if cx.windows().is_empty() {
+                place
+            } else {
+                place.moved_by(placement::CASCADE)
+            }
+        }),
+    };
+    let (window_bounds, display_id) =
+        place
+            .and_then(|place| place.to_window(cx))
+            .unwrap_or_else(|| {
+                let bounds = Bounds::centered(None, window_size, cx);
+                (WindowBounds::Windowed(bounds), None)
+            });
     cx.open_window(
         WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_bounds: Some(window_bounds),
+            display_id,
             titlebar: Some(TitlebarOptions {
                 title: Some("hideTerm".into()),
                 appears_transparent: titlebar_tabs,

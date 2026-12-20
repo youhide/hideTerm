@@ -150,6 +150,11 @@ pub struct Workspace {
     /// The key this window's layout is kept under on the session server,
     /// if its shells run there.
     session_key: Option<String>,
+    /// Where the window is, once it moved or was resized; kept with the
+    /// layout and for the next window.
+    placement: Option<crate::placement::Placement>,
+    /// Saves the place a moment after the window stops moving.
+    placement_save: Option<gpui::Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -183,6 +188,7 @@ impl Workspace {
     ) -> Self {
         let mut workspace = Self::empty(window, cx);
         workspace.make_persistent(key, window, cx);
+        workspace.placement = saved.placement.clone();
         if let Some(client) = crate::sessions::client(cx) {
             for (index, saved_tab) in saved.tabs.iter().enumerate() {
                 let mut panes = HashMap::new();
@@ -238,6 +244,40 @@ impl Workspace {
             true
         });
         self.session_key = Some(key);
+        // Only regular windows: the hotkey window has its own place.
+        self._subscriptions
+            .push(cx.observe_window_bounds(window, |this, window, cx| {
+                this.placement_changed(window, cx);
+            }));
+    }
+
+    /// Remembers where the window is, once it has stayed there a moment.
+    fn placement_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.placement = Some(crate::placement::Placement::of(window, cx));
+        self.placement_save = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(400))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(placement) = this.placement.clone() {
+                    crate::placement::remember(placement);
+                }
+                this.save_layout(cx);
+            });
+        }));
+    }
+
+    /// Gives the keyboard to the command palette if it is open, else to the
+    /// active tab's focused pane.
+    fn focus_active_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = match &self.palette {
+            Some((palette, _)) => palette.read(cx).focus_handle().clone(),
+            None => match self.tabs.get(self.active) {
+                Some(tab) => tab.focused_view().read(cx).focus_handle().clone(),
+                None => return,
+            },
+        };
+        focus.focus(window, cx);
     }
 
     /// Keeps the tabs and splits on the session server, for the next start.
@@ -252,7 +292,10 @@ impl Workspace {
             client.remove_layout(key);
             return;
         }
-        let mut saved = crate::sessions::SavedWindow::default();
+        let mut saved = crate::sessions::SavedWindow {
+            placement: self.placement.clone(),
+            ..Default::default()
+        };
         for (index, tab) in self.tabs.iter().enumerate() {
             if tab.tmux.is_some() {
                 continue;
@@ -365,6 +408,7 @@ impl Workspace {
     }
 
     fn empty(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus_handle = cx.focus_handle();
         let subscriptions = vec![
             cx.observe_global_in::<AppState>(window, |this, window, cx| {
                 this.refresh_settings(window, cx);
@@ -377,7 +421,7 @@ impl Workspace {
             tabs: Vec::new(),
             active: 0,
             next_pane: 0,
-            focus_handle: cx.focus_handle(),
+            focus_handle,
             dragging: None,
             palette: None,
             dismissed_notice: None,
@@ -386,6 +430,8 @@ impl Workspace {
             spawn_error: None,
             titlebar_tabs: false,
             session_key: None,
+            placement: None,
+            placement_save: None,
             _subscriptions: subscriptions,
         }
     }
@@ -1490,6 +1536,14 @@ impl Render for Workspace {
                 crate::macos::set_blur_radius(window, radius);
                 self.blur_radius = Some(radius);
             }
+        }
+        // A click outside the panes (the tab bar, or dragging the window by
+        // it) focuses the window itself; hand the keys back to the pane, or
+        // typing stops until the pane is clicked.
+        if self.focus_handle.is_focused(window) {
+            cx.defer_in(window, |this, window, cx| {
+                this.focus_active_pane(window, cx)
+            });
         }
         let chrome = self.chrome(cx);
         let tab_bar = (self.tab_bar_height() > 0.).then(|| self.render_tab_bar(chrome, window, cx));
