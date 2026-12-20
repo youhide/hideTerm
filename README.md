@@ -110,6 +110,12 @@ output), WASM plugins and optional AI.
 <td><sub>Triggers: color what a pattern matches, or notify, ring or run a command.</sub></td>
 <td><sub>Cmd-click a path to open it in your editor, at the line printed after it.</sub></td>
 </tr>
+<tr>
+<td colspan="2"><img src="docs/assets/instant-replay.png" alt="Instant replay showing a loop's output from seconds ago, before the screen was cleared, with a timeline along the bottom"></td>
+</tr>
+<tr>
+<td colspan="2"><sub>Instant replay: go back in time and see the screen as it was, even after <code>clear</code>.</sub></td>
+</tr>
 </table>
 
 | | Feature | Milestone |
@@ -138,7 +144,8 @@ output), WASM plugins and optional AI.
 | ✅ | Inline images: iTerm's, kitty's and sixel | M4 |
 | ✅ | Click a file path to open it in your editor, at the line printed after it | M4 |
 | ✅ | Triggers: a pattern in the output highlights, notifies, rings or runs a command | M4 |
-| 🗓️ | `tmux -CC` integration and instant replay | M4 |
+| ✅ | Instant replay: see the screen as it was seconds or minutes ago | M4 |
+| 🗓️ | `tmux -CC` integration | M4 |
 | 🗓️ | Command blocks and persistent sessions | M5 |
 | 🗓️ | WASM plugins and optional AI | M5 |
 

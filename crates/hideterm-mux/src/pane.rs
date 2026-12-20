@@ -6,6 +6,7 @@ use anyhow::Result;
 use hideterm_core::{Modes, Terminal, TerminalEvent, Triggered};
 
 use crate::pty::{Pty, PtySize, PtyWriter, SpawnOptions};
+use crate::replay::{Recorder, Replay};
 
 /// What a [`Pane`] reports to whoever displays it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +35,9 @@ pub enum PaneEvent {
     Exited,
 }
 
+/// The memory instant replay may use until the UI says otherwise.
+pub const DEFAULT_REPLAY_MEMORY: usize = 8 << 20;
+
 /// How long a program may hold off redraws with synchronized output before
 /// the screen is shown anyway, so a program that forgets to end its frame
 /// cannot freeze the display.
@@ -46,6 +50,9 @@ const SYNC_OUTPUT_TIMEOUT: Duration = Duration::from_millis(150);
 /// [`Pane::write`] and reads the screen with [`Pane::terminal`].
 pub struct Pane {
     terminal: Arc<Mutex<Terminal>>,
+    /// What the program wrote, for instant replay. Locked after `terminal`
+    /// when both are.
+    recorder: Arc<Mutex<Recorder>>,
     pty: Pty,
     writer: PtyWriter,
 }
@@ -63,12 +70,14 @@ impl Pane {
             size.cols.into(),
             size.rows.into(),
         )));
+        let recorder = Arc::new(Mutex::new(Recorder::new(DEFAULT_REPLAY_MEMORY)));
         let mut pty = Pty::spawn(options, size)?;
         let writer = pty.writer();
 
         let on_event = Arc::new(on_event);
         pty.start_reading({
             let terminal = terminal.clone();
+            let recorder = recorder.clone();
             let writer = writer.clone();
             let on_event = on_event.clone();
             let mut sync_started: Option<Instant> = None;
@@ -77,6 +86,7 @@ impl Pane {
             move |bytes| {
                 let (responses, events, syncing, title) = {
                     let mut terminal = lock(&terminal);
+                    lock(&recorder).record(&terminal, bytes);
                     terminal.advance(bytes);
                     (
                         terminal.take_responses(),
@@ -132,9 +142,22 @@ impl Pane {
 
         Ok(Self {
             terminal,
+            recorder,
             pty,
             writer,
         })
+    }
+
+    /// The output recorded so far, frozen, to show the screen as it was at
+    /// any moment in it. None if nothing was recorded.
+    pub fn replay(&self) -> Option<Replay> {
+        lock(&self.recorder).freeze()
+    }
+
+    /// How much memory instant replay may use for this pane, in bytes; 0
+    /// turns it off.
+    pub fn set_replay_memory(&self, bytes: usize) {
+        lock(&self.recorder).set_limit(bytes);
     }
 
     /// Whether the process has exited.
@@ -162,6 +185,7 @@ impl Pane {
                 terminal.set_cell_size(cell.0, cell.1);
             }
             terminal.resize(size.cols.into(), size.rows.into());
+            lock(&self.recorder).resized(&terminal);
         }
         self.pty.resize(size)
     }
@@ -184,7 +208,7 @@ impl Pane {
 
 /// Locks `mutex`, ignoring poisoning: a panic elsewhere leaves the terminal
 /// state usable, if possibly incomplete.
-fn lock(mutex: &Mutex<Terminal>) -> MutexGuard<'_, Terminal> {
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 

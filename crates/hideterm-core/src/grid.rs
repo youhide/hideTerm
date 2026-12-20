@@ -199,6 +199,18 @@ impl Grid {
         self.cols
     }
 
+    /// A copy of the screen alone, without the scrollback, numbering its
+    /// lines as this one does.
+    pub(crate) fn screen_copy(&self) -> Self {
+        Self {
+            cols: self.cols,
+            lines: self.lines.clone(),
+            scrollback: VecDeque::new(),
+            max_scrollback: 0,
+            history: self.history,
+        }
+    }
+
     pub fn rows(&self) -> usize {
         self.lines.len()
     }

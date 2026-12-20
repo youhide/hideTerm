@@ -100,6 +100,20 @@ pub(crate) struct KittyImages {
     pending: Option<(Command, Vec<u8>)>,
 }
 
+impl KittyImages {
+    /// A copy of the stored images (shared, not copied), without the
+    /// transmission in progress.
+    pub(crate) fn snapshot(&self) -> Self {
+        Self {
+            stored: self.stored.clone(),
+            order: self.order.clone(),
+            numbers: self.numbers.clone(),
+            next_id: self.next_id,
+            pending: None,
+        }
+    }
+}
+
 /// What to do after a command: place an image, delete placements, or
 /// nothing; and what to answer.
 pub(crate) struct Outcome {

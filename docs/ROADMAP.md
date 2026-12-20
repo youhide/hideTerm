@@ -91,7 +91,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] System notifications: when a long command ends, when a program asks
   (OSC 9, OSC 777), on the bell; and a visual bell.
 - [x] Semantic history: clicking a file path opens it in the editor.
-- [ ] Instant replay: go back in time and see the screen as it was.
+- [x] Instant replay: go back in time and see the screen as it was.
 - [ ] tmux integration (`tmux -CC`): tmux windows and panes become native tabs and splits.
 - [x] Preferences window, writing to the same TOML file (done in M3).
 - [x] New tabs and splits open in the current pane's directory (OSC 7, and

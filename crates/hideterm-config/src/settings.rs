@@ -284,6 +284,8 @@ pub struct TerminalSettings {
     /// (`code`, `nvim`), or a command with `{file}`, `{line}` and
     /// `{column}`. None means the app the system picks.
     pub editor: Option<String>,
+    /// Megabytes of output kept per pane for instant replay; 0 turns it off.
+    pub instant_replay_memory: u32,
 }
 
 impl Default for TerminalSettings {
@@ -298,6 +300,7 @@ impl Default for TerminalSettings {
             shell_integration: true,
             env: BTreeMap::new(),
             editor: None,
+            instant_replay_memory: 8,
         }
     }
 }

@@ -148,6 +148,7 @@ impl AppState {
             notifications: settings.notifications.clone(),
             editor: settings.terminal.editor.clone(),
             triggers: settings.triggers.clone(),
+            replay_memory: settings.terminal.instant_replay_memory as usize * (1 << 20),
         }
     }
 
@@ -210,6 +211,8 @@ pub struct ViewSettings {
     /// What opens clicked file paths; see `open_file::opener`.
     pub editor: Option<String>,
     pub triggers: Vec<TriggerSettings>,
+    /// Bytes of output kept for instant replay.
+    pub replay_memory: usize,
 }
 
 impl ViewSettings {

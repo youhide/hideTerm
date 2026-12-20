@@ -33,6 +33,8 @@ const MIN_OPACITY: f32 = 0.3;
 /// The choices for notifying when a command finishes, in seconds; 0 is off.
 const COMMAND_FINISHED_CHOICES: [u32; 6] = [0, 5, 10, 30, 60, 300];
 const SCROLLBACK_CHOICES: [usize; 5] = [1_000, 5_000, 10_000, 50_000, 100_000];
+/// Megabytes per pane for instant replay; 0 is off.
+const REPLAY_CHOICES: [u32; 5] = [0, 4, 8, 16, 64];
 const SAMPLE: [&str; 3] = [
     "The quick brown fox jumps over the lazy dog",
     "0O 1lI |  -> => != === <= >=  {[( )]}",
@@ -1949,6 +1951,34 @@ impl SettingsWindow {
                 .into_any_element(),
                 (s.terminal.scrollback != base.terminal.scrollback)
                     .then(|| self.reset_listener(&["terminal", "scrollback"], cx)),
+                colors,
+            ),
+            row(
+                "Instant replay",
+                Some(if cfg!(target_os = "macos") {
+                    "Output kept per pane to look back in time with Cmd-Alt-B."
+                } else {
+                    "Output kept per pane to look back in time with Ctrl-Shift-B."
+                }),
+                segmented(
+                    "instant-replay",
+                    &["Off", "4 MB", "8 MB", "16 MB", "64 MB"],
+                    REPLAY_CHOICES
+                        .iter()
+                        .position(|&mb| mb == s.terminal.instant_replay_memory),
+                    colors,
+                    cx.listener(|this, index: &usize, window, cx| {
+                        this.set(
+                            &["terminal", "instant_replay_memory"],
+                            Setting::Integer(REPLAY_CHOICES[*index].into()),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (s.terminal.instant_replay_memory != base.terminal.instant_replay_memory)
+                    .then(|| self.reset_listener(&["terminal", "instant_replay_memory"], cx)),
                 colors,
             ),
             row(

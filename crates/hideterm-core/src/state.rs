@@ -106,6 +106,50 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// A copy of what is on the screens and how the terminal is set, for
+    /// replaying output on: no scrollback, triggers, selection or
+    /// unfinished images, and nothing waiting for the front end.
+    pub(crate) fn snapshot(&self) -> Self {
+        Self {
+            primary: self.primary.screen_copy(),
+            alternate: self.alternate.screen_copy(),
+            alt_active: self.alt_active,
+            cursor: self.cursor,
+            pen: self.pen,
+            wrap_pending: self.wrap_pending,
+            saved_primary: self.saved_primary.clone(),
+            saved_alternate: self.saved_alternate.clone(),
+            scroll_top: self.scroll_top,
+            scroll_bottom: self.scroll_bottom,
+            modes: self.modes,
+            mouse_mode: self.mouse_mode,
+            mouse_encoding: self.mouse_encoding,
+            cursor_shape: self.cursor_shape,
+            default_cursor: self.default_cursor,
+            tab_stops: self.tab_stops.clone(),
+            charsets: self.charsets,
+            active_charset: self.active_charset,
+            last_printed: self.last_printed,
+            title: self.title.clone(),
+            working_directory: self.working_directory.clone(),
+            command_running: self.command_running,
+            links: self.links.clone(),
+            link_ids: self.link_ids.clone(),
+            current_link: self.current_link,
+            palette: self.palette.clone(),
+            base_palette: self.base_palette.clone(),
+            display_offset: 0,
+            selection: None,
+            cell_pixels: self.cell_pixels,
+            kitty: self.kitty.snapshot(),
+            sixel: None,
+            iterm_parts: None,
+            triggers: Vec::new(),
+            responses: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+
     pub(crate) fn new(cols: usize, rows: usize) -> Self {
         let primary = Grid::new(cols, rows, DEFAULT_SCROLLBACK);
         let (cols, rows) = (primary.cols(), primary.rows());

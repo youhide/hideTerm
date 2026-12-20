@@ -12,7 +12,7 @@ use gpui::{
     FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent,
     StrikethroughStyle, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
-    WeakEntity, Window, canvas, div, fill, outline, point, prelude::*, px, size,
+    WeakEntity, Window, canvas, div, fill, outline, point, prelude::*, px, relative, size,
 };
 use hideterm_config::TriggerAction;
 use hideterm_core::{
@@ -20,14 +20,14 @@ use hideterm_core::{
     MouseMode, MouseReport, Palette, Rgb, Row, SearchMatch, SelectionKind, Side, Style, Terminal,
     Triggered, Width,
 };
-use hideterm_mux::{Pane, PaneEvent, PtySize};
+use hideterm_mux::{Pane, PaneEvent, PtySize, Replay};
 
 use crate::app_state::ViewSettings;
 use crate::images::ImageCache;
 use crate::input::{KeyOptions, key_to_bytes};
 use crate::keys::{
-    ClearScrollback, Copy, Find, FindNext, FindPrevious, NextPrompt, Paste, PreviousPrompt,
-    SelectAll, SelectLastOutput,
+    ClearScrollback, Copy, Find, FindNext, FindPrevious, InstantReplay, NextPrompt, Paste,
+    PreviousPrompt, SelectAll, SelectLastOutput,
 };
 use crate::notification;
 use crate::open_file;
@@ -51,6 +51,17 @@ const SEARCH_REFRESH: Duration = Duration::from_millis(200);
 
 /// The key context terminal shortcuts are bound in.
 pub const KEY_CONTEXT: &str = "Terminal";
+
+/// How far Shift-arrows move through instant replay.
+const REPLAY_JUMP: Duration = Duration::from_secs(5);
+
+/// Instant replay in progress: the frozen recording, the moment shown, and
+/// the screen at that moment.
+struct ReplayState {
+    replay: Replay,
+    frame: usize,
+    screen: Rc<Terminal>,
+}
 
 /// What a clicked link opens.
 enum LinkTarget {
@@ -169,6 +180,11 @@ pub struct TerminalView {
     marked_text: Option<String>,
     /// The find bar, while it is open.
     search: Option<Search>,
+    /// Instant replay, while the user looks back in time.
+    replay: Option<ReplayState>,
+    /// Where the replay timeline was drawn, to turn clicks into moments.
+    replay_track: Rc<StdCell<Option<Bounds<Pixels>>>>,
+    replay_dragging: bool,
     /// The link under the mouse while the link modifier is held.
     hovered_link: Option<Link>,
     /// Where the mouse last was, and the modifiers held then.
@@ -370,6 +386,9 @@ impl TerminalView {
             reported_button: None,
             marked_text: None,
             search: None,
+            replay: None,
+            replay_track: Rc::default(),
+            replay_dragging: false,
             hovered_link: None,
             mouse: None,
             _search_refresh: None,
@@ -490,6 +509,8 @@ impl TerminalView {
     }
 
     fn apply_settings(&mut self, settings: &ViewSettings) {
+        // The recorder is locked after the terminal, so first.
+        self.pane.set_replay_memory(settings.replay_memory);
         let mut terminal = self.pane.terminal();
         terminal.set_palette(settings.palette.clone());
         terminal.set_default_cursor(settings.cursor_shape, settings.cursor_blink);
@@ -533,6 +554,10 @@ impl TerminalView {
             return;
         }
         let keystroke = &event.keystroke;
+        if self.replay.is_some() && self.replay_key(keystroke, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let options = KeyOptions {
             app_cursor: self.pane.terminal().modes().contains(Modes::APP_CURSOR),
             option_as_meta: self.settings.option_as_meta,
@@ -552,6 +577,8 @@ impl TerminalView {
 
     /// Sends what the user typed, bringing the view back to the live screen.
     fn send_input(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        // Typing goes back to the present, as in iTerm2.
+        self.replay = None;
         self.last_input = Instant::now();
         self.awaiting_echo.get_or_insert(self.last_input);
         self.blink_on = true;
@@ -577,6 +604,221 @@ impl TerminalView {
     }
 
     // ----- Search -----
+
+    // ----- Instant replay -----
+
+    fn instant_replay(&mut self, _: &InstantReplay, _: &mut Window, cx: &mut Context<Self>) {
+        if self.replay.take().is_some() {
+            cx.notify();
+            return;
+        }
+        let Some(replay) = self.pane.replay() else {
+            return;
+        };
+        // Starts a step before the present, which is on the screen already.
+        let frame = replay.len().saturating_sub(2);
+        let screen = Rc::new(replay.screen(frame));
+        self.replay = Some(ReplayState {
+            replay,
+            frame,
+            screen,
+        });
+        cx.notify();
+    }
+
+    /// Shows moment `frame` of the replay.
+    fn show_replay_frame(&mut self, frame: usize, cx: &mut Context<Self>) {
+        let Some(state) = &mut self.replay else {
+            return;
+        };
+        let frame = frame.min(state.replay.len() - 1);
+        if frame != state.frame {
+            state.frame = frame;
+            state.screen = Rc::new(state.replay.screen(frame));
+            cx.notify();
+        }
+    }
+
+    /// Keys during replay: arrows step through it, Shift-arrows by
+    /// seconds, Home and End go to its ends, Esc leaves. False for keys it
+    /// leaves alone, which go back to the present and to the program.
+    fn replay_key(&mut self, keystroke: &gpui::Keystroke, cx: &mut Context<Self>) -> bool {
+        let Some(state) = &self.replay else {
+            return false;
+        };
+        let (frame, last) = (state.frame, state.replay.len() - 1);
+        let seconds = |forward: bool| {
+            let age = state.replay.age(frame);
+            let age = if forward {
+                age.saturating_sub(REPLAY_JUMP)
+            } else {
+                age + REPLAY_JUMP
+            };
+            let target = state.replay.frame_at_age(age);
+            // Always move at least one step.
+            if forward {
+                target.max(frame + 1)
+            } else {
+                target.min(frame.saturating_sub(1))
+            }
+        };
+        let shift = keystroke.modifiers.shift;
+        let target = match keystroke.key.as_str() {
+            "escape" => {
+                self.replay = None;
+                cx.notify();
+                return true;
+            }
+            "left" if shift => seconds(false),
+            "right" if shift => seconds(true),
+            "left" => frame.saturating_sub(1),
+            "right" => frame + 1,
+            "home" => 0,
+            "end" => last,
+            _ => return false,
+        };
+        self.show_replay_frame(target, cx);
+        true
+    }
+
+    /// The bar along the bottom during replay: when the moment shown was,
+    /// a timeline to click or drag along, and the keys.
+    fn render_replay_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let state = self.replay.as_ref()?;
+        let palette = &self.settings.palette;
+        let (bg, fg) = (palette.background, palette.foreground);
+        let surface = to_hsla(bg.mix(fg, 0.08));
+        let border = to_hsla(bg.mix(fg, 0.22));
+        let track = to_hsla(bg.mix(fg, 0.2));
+        let muted = to_hsla(bg.mix(fg, 0.6));
+        let text = to_hsla(fg);
+        let accent = to_hsla(palette.colors[5]);
+        let last = state.replay.len() - 1;
+        let progress = if last == 0 {
+            1.
+        } else {
+            state.frame as f32 / last as f32
+        };
+        let age = state.replay.age(state.frame);
+        let when = if age < Duration::from_millis(100) {
+            "now".to_owned()
+        } else {
+            format!("{} ago", notification::human_duration(age))
+        };
+        let scrub = |this: &mut Self, x: Pixels, bounds: Bounds<Pixels>, cx: &mut Context<Self>| {
+            let Some(state) = &this.replay else { return };
+            let share = ((x - bounds.left()) / bounds.size.width).clamp(0., 1.);
+            let frame = (share * (state.replay.len() - 1) as f32).round() as usize;
+            this.show_replay_frame(frame, cx);
+        };
+        let timeline = div()
+            .id("replay-timeline")
+            .flex_1()
+            .h(px(20.))
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .child(
+                div()
+                    .w_full()
+                    .h(px(4.))
+                    .rounded_full()
+                    .bg(track)
+                    .relative()
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .h_full()
+                            .w(relative(progress))
+                            .rounded_full()
+                            .bg(accent),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(-4.))
+                            .left(relative(progress))
+                            .ml(px(-6.))
+                            .size(px(12.))
+                            .rounded_full()
+                            .bg(text),
+                    ),
+            );
+        let timeline = {
+            let bounds = self.replay_track.clone();
+            let bounds_for_move = self.replay_track.clone();
+            timeline
+                .child(
+                    canvas(move |b, _, _| bounds.set(Some(b)), |_, _, _, _| {})
+                        .absolute()
+                        .size_full(),
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener({
+                        let bounds = self.replay_track.clone();
+                        move |this, event: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.replay_dragging = true;
+                            if let Some(b) = bounds.get() {
+                                scrub(this, event.position.x, b, cx);
+                            }
+                        }
+                    }),
+                )
+                .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                    if this.replay_dragging
+                        && event.dragging()
+                        && let Some(b) = bounds_for_move.get()
+                    {
+                        scrub(this, event.position.x, b, cx);
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _: &MouseUpEvent, _, _| this.replay_dragging = false),
+                )
+        };
+        Some(
+            div()
+                .absolute()
+                .bottom(px(10.))
+                .left(px(16.))
+                .right(px(16.))
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_3()
+                .py_2()
+                .rounded_lg()
+                .border_1()
+                .border_color(border)
+                .bg(surface)
+                .shadow_lg()
+                .font_family(".SystemUIFont")
+                .text_xs()
+                .cursor_default()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .text_color(accent)
+                        .child("⏪")
+                        .child(div().text_color(text).child("Instant Replay")),
+                )
+                .child(div().min_w(px(84.)).text_color(muted).child(when))
+                .child(timeline)
+                .child(
+                    div()
+                        .text_color(muted)
+                        .child("← → step · ⇧ by 5 s · Esc to leave"),
+                ),
+        )
+    }
 
     fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(search) = &self.search {
@@ -939,6 +1181,10 @@ impl TerminalView {
         cx: &mut Context<Self>,
     ) {
         self.focus_handle.focus(window, cx);
+        // The replayed screen is only to look at.
+        if self.replay.is_some() {
+            return;
+        }
         let Some(layout) = self.layout.get() else {
             return;
         };
@@ -1132,6 +1378,13 @@ impl TerminalView {
         }
         self.pending_scroll -= line_height * lines as f32;
 
+        // During replay, the wheel moves through time: up is older.
+        if let Some(state) = &self.replay {
+            let frame = state.frame.saturating_add_signed(-lines);
+            self.show_replay_frame(frame, cx);
+            return;
+        }
+
         if self.reports_mouse(event.modifiers) {
             if let Some(layout) = self.layout.get() {
                 let position = layout.position(event.position);
@@ -1294,6 +1547,8 @@ impl Render for TerminalView {
         let padding = self.settings.padding;
         let link = hovered_link.clone();
         let search_bar = self.render_search_bar(cx);
+        let replay_bar = self.render_replay_bar(cx);
+        let replay_screen = self.replay.as_ref().map(|state| state.screen.clone());
 
         div()
             .track_focus(&self.focus_handle)
@@ -1308,6 +1563,7 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::previous_prompt))
             .on_action(cx.listener(Self::next_prompt))
             .on_action(cx.listener(Self::select_last_output))
+            .on_action(cx.listener(Self::instant_replay))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
@@ -1338,16 +1594,23 @@ impl Render for TerminalView {
                             ElementInputHandler::new(bounds, entity),
                             cx,
                         );
-                        let terminal = pane.terminal();
+                        let live;
+                        let terminal: &Terminal = match &replay_screen {
+                            Some(screen) => screen,
+                            None => {
+                                live = pane.terminal();
+                                &live
+                            }
+                        };
                         layout.set(Some(GridLayout {
                             origin: bounds.origin,
                             cell,
                             cols: terminal.cols(),
                             rows: terminal.rows(),
                         }));
-                        let palette = effective_palette(&terminal);
+                        let palette = effective_palette(terminal);
                         let painter = Painter {
-                            terminal: &terminal,
+                            terminal,
                             palette: &palette,
                             style: &style,
                             origin: bounds.origin,
@@ -1378,6 +1641,7 @@ impl Render for TerminalView {
                 view.child(div().absolute().inset_0().bg(flash))
             })
             .children(search_bar)
+            .children(replay_bar)
     }
 }
 

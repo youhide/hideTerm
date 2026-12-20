@@ -42,7 +42,7 @@ pub fn command_finished(
 }
 
 /// `42 s`, `3 min 5 s`, `1 h 2 min`.
-fn human_duration(duration: Duration) -> String {
+pub fn human_duration(duration: Duration) -> String {
     let seconds = duration.as_secs();
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     match (hours, minutes) {

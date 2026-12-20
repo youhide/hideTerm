@@ -74,6 +74,18 @@ impl Terminal {
         }
     }
 
+    /// A copy of the screen as it is now, to replay later output on: see
+    /// [`State::snapshot`] for what it leaves out. Take it between
+    /// sequences, as it starts with a fresh parser.
+    pub fn snapshot(&self) -> Self {
+        Self {
+            parser: Parser::new(),
+            state: self.state.snapshot(),
+            apc: None,
+            held_escape: false,
+        }
+    }
+
     /// Feeds output from the program. Sequences may be split across calls.
     pub fn advance(&mut self, mut bytes: &[u8]) {
         while !bytes.is_empty() {

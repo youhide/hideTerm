@@ -61,6 +61,10 @@
 ## {file}, {line} and {column} in it. "$EDITOR" uses that variable. Editors
 ## that run in a terminal open in a new tab. Unset, the system picks the app.
 # editor = "code"
+## Megabytes of output kept per pane for instant replay (Cmd-Alt-B on macOS,
+## Ctrl-Shift-B elsewhere), which shows the screen as it was moments ago.
+## 0 turns it off.
+# instant_replay_memory = 8
 
 [terminal.env]
 ## Extra environment variables.

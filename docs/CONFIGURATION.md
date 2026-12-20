@@ -189,6 +189,32 @@ The syntax is Rust's [`regex`](https://docs.rs/regex/latest/regex/#syntax).
 Triggers belong to a profile: a profile's `triggers` replace the top
 level's. A line that a pattern cannot compile in shows as a config error.
 
+## Instant replay
+
+Instant replay shows the screen as it was moments ago, as in iTerm2: output
+that scrolled by, a screen a program cleared, a progress bar that is gone.
+Press Cmd-Alt-B (Ctrl-Shift-B on Linux and Windows) or pick **Instant
+Replay** in the command palette. Then:
+
+| Key | Does |
+|---|---|
+| ← → | One step back or forward: each step is a piece of output |
+| Shift-← → | Five seconds back or forward |
+| Home, End | The oldest moment kept, the latest |
+| The wheel | Back (up) and forward (down) |
+| Esc | Back to the present |
+
+Click or drag along the timeline to go anywhere. Typing goes back to the
+present and sends the keys as usual. Output keeps coming while you look.
+
+Each pane keeps its recent output for this, 8 MB by default; the oldest goes
+first:
+
+```toml
+[terminal]
+instant_replay_memory = 8  # Megabytes per pane; 0 turns it off.
+```
+
 ## Opening files
 
 Hold Cmd (Ctrl on Linux and Windows) and file paths in the output are
