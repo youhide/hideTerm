@@ -113,6 +113,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 ## M6: release
 
 - [ ] Installers: signed and notarized `.dmg`, `.msi`, AppImage and `.deb`.
+  The icons they need are in `assets/` (`hideterm.icns` for the macOS bundle,
+  `hideterm.desktop` and the PNG for Linux); the Windows executable already
+  carries its icon.
 - [ ] Auto-update.
 - [ ] Performance: profile and optimize based on the M2 measurements.
 - [ ] Website and user documentation.

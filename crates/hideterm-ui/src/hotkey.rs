@@ -174,6 +174,7 @@ fn show(cx: &mut App) {
             window_background: background_appearance(opacity, blur),
             window_decorations: Some(WindowDecorations::Client),
             app_id: Some("hideterm-hotkey".into()),
+            icon: crate::icon::window_icon(),
             ..WindowOptions::default()
         },
         move |window, cx| {

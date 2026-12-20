@@ -3,6 +3,7 @@
 mod app_state;
 mod command_palette;
 mod hotkey;
+mod icon;
 mod input;
 mod keys;
 mod settings_window;
@@ -220,6 +221,7 @@ fn open_window(cx: &mut App) {
             window_background: background_appearance(opacity, blur),
             window_min_size: Some(size(px(200.), px(120.))),
             app_id: Some("hideterm".into()),
+            icon: crate::icon::window_icon(),
             ..Default::default()
         },
         move |window, cx| cx.new(|cx| Workspace::new(&profile, window, cx)),

@@ -56,6 +56,7 @@ pub fn open(cx: &mut App) {
             }),
             window_min_size: Some(size(px(720.), px(480.))),
             app_id: Some("hideterm".into()),
+            icon: crate::icon::window_icon(),
             ..Default::default()
         },
         |window, cx| cx.new(|cx| SettingsWindow::new(window, cx)),

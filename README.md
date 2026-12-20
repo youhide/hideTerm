@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.svg" width="112" alt="hideTerm logo">
+<img src="assets/icons/hideterm.svg" width="112" alt="hideTerm logo">
 
 # hideTerm
 

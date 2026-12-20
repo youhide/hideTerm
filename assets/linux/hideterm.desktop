@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=hideTerm
+GenericName=Terminal
+Comment=A fast, beautiful terminal
+Exec=hideterm
+Icon=hideterm
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;cmd;
+StartupWMClass=hideterm
+StartupNotify=true
