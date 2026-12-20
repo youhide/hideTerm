@@ -1,7 +1,7 @@
 //! Runs real processes in a pane and checks what reaches the screen. This
 //! exercises the native PTY of each platform, ConPTY included.
 
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use hideterm_mux::{Pane, PaneEvent, PtySize, SpawnOptions};
@@ -202,6 +202,8 @@ fn wait_for_prompts(pane: &Pane, events: &mpsc::Receiver<PaneEvent>, count: usiz
 #[cfg(unix)]
 #[test]
 fn shell_integration_reports_prompts_and_directories() {
+    use std::sync::{Arc, Mutex};
+
     use hideterm_core::CommandState::{Failed, Succeeded, Waiting};
 
     let root = std::env::temp_dir().join(format!("hideterm-shells-{}", std::process::id()));
