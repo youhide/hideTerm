@@ -21,7 +21,7 @@ unsafe extern "C" {
 /// Blurs what shows through `window`'s translucent background by `radius`
 /// points; 0 turns the blur off.
 pub fn set_blur_radius(window: &Window, radius: u8) {
-    let Ok(handle) = window.window_handle() else {
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
         return;
     };
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
