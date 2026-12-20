@@ -48,6 +48,8 @@ pub struct AppState {
     pub font_delta: f32,
     /// A theme picked in the command palette, for this session only.
     pub theme_override: Option<String>,
+    /// The font families installed, in lower case; empty until known.
+    pub installed_fonts: std::collections::HashSet<String>,
 }
 
 impl Global for AppState {}
@@ -70,6 +72,7 @@ impl AppState {
             error,
             font_delta: 0.,
             theme_override: None,
+            installed_fonts: Default::default(),
         }
     }
 
@@ -120,11 +123,30 @@ impl AppState {
         })
     }
 
+    /// `family` if it is installed; otherwise the system's monospace font, so
+    /// that a missing font does not make the text proportional.
+    fn font_family(&self, family: &str) -> String {
+        if self.installed_fonts.is_empty() || self.installed_fonts.contains(&family.to_lowercase())
+        {
+            return family.to_owned();
+        }
+        static WARNED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
+        if !warned.iter().any(|name| name == family) {
+            warned.push(family.to_owned());
+            log::warn!(
+                "the font {family:?} is not installed; using {}",
+                hideterm_config::default_font_family()
+            );
+        }
+        hideterm_config::default_font_family().to_owned()
+    }
+
     /// Everything a terminal view of `profile` needs, in a window of
     /// `appearance`.
     pub fn view_settings(&self, profile: &str, appearance: WindowAppearance) -> ViewSettings {
         let settings = self.profile(profile);
-        let mut font = font(settings.font.family.clone());
+        let mut font = font(self.font_family(&settings.font.family));
         if !settings.font.fallback.is_empty() {
             font.fallbacks = Some(FontFallbacks::from_fonts(settings.font.fallback.clone()));
         }

@@ -49,7 +49,14 @@ fn main() {
     }
 
     application().run(|cx: &mut App| {
-        cx.set_global(AppState::load(hideterm_config::config_dir()));
+        let mut state = AppState::load(hideterm_config::config_dir());
+        state.installed_fonts = cx
+            .text_system()
+            .all_font_names()
+            .into_iter()
+            .map(|name| name.to_lowercase())
+            .collect();
+        cx.set_global(state);
         apply_key_bindings(cx);
         watch_config(cx);
         hotkey::init(cx);

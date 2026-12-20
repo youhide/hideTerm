@@ -68,6 +68,9 @@ shell_integration = true   # load the shell integration into bash, zsh and fish
 env = { EDITOR = "vim" }
 ```
 
+If the font family is not installed, hideTerm uses the system's monospace
+font instead and logs a warning, so the text stays aligned.
+
 With `inherit_directory`, a new tab or split of the same profile starts in
 the directory of the pane in focus. hideTerm knows it when the shell reports
 it (OSC 7, which hideTerm's [shell integration](#shell-integration) makes
