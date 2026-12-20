@@ -1,5 +1,8 @@
 //! hideTerm: a GPU-accelerated, cross-platform terminal.
 
+// A release opened from Explorer needs no console window behind it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app_state;
 mod background;
 mod command_palette;

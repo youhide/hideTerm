@@ -54,6 +54,12 @@ unsafe_code = "deny"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+[profile.release]
+# Releases are built once and run everywhere: worth a slower build.
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
 [profile.dev.package."*"]
 # Dependencies (GPUI especially) are much faster to run with some optimization,
 # and they rarely change, so this costs little build time.

@@ -99,6 +99,30 @@ RUST_LOG=hideterm::latency=debug cargo run --release -p hideterm-ui
 - **Licenses:** only dependencies compatible with MIT/Apache-2.0. Never copy GPL
   code (see [ADR 0005](docs/adr/0005-mit-or-apache-license.md)).
 
+## Releasing
+
+1. Set the new version in `Cargo.toml` (`[workspace.package] version`) and
+   commit it.
+2. Tag the commit with the same version and push the tag:
+   `git tag v0.1.0 && git push origin v0.1.0`.
+
+The [release workflow](.github/workflows/release.yml) then builds and
+publishes a GitHub release with:
+
+| System | Package |
+|---|---|
+| macOS | `hideTerm-<version>-macos-universal.dmg`: the app for Apple silicon and Intel |
+| Windows | `hideterm-<version>-windows-x86_64.zip`: `hideterm.exe` |
+| Linux | `hideterm_<version>_amd64.deb`, and a `.tar.gz` to unpack into `~/.local` or `/usr/local` |
+
+and a `SHA256SUMS` file. A tag with a hyphen (`v0.2.0-beta.1`) makes a
+pre-release. Running the workflow by hand from the Actions tab builds the
+packages as artifacts without publishing anything; `scripts/package-linux.sh`
+and `scripts/package-macos.sh` do the packaging and run locally too.
+
+The macOS app is signed ad hoc, not with a Developer ID, so the first time
+macOS asks to confirm opening it (right-click, Open).
+
 ## Upgrading GPUI
 
 GPUI is pinned to an exact version because its API changes between releases.
