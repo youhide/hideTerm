@@ -25,6 +25,8 @@ pub struct Palette {
     pub foreground: Rgb,
     pub background: Rgb,
     pub cursor: Rgb,
+    /// Behind selected text.
+    pub selection: Rgb,
     /// 0–15: the ANSI colors; 16–231: a 6×6×6 color cube; 232–255: grays.
     pub colors: [Rgb; 256],
 }
@@ -54,6 +56,7 @@ impl Default for Palette {
             foreground: Rgb::from_hex(0xcdd6f4),
             background: Rgb::from_hex(0x1e1e2e),
             cursor: Rgb::from_hex(0xf5e0dc),
+            selection: Rgb::from_hex(0x585b70),
             colors,
         }
     }

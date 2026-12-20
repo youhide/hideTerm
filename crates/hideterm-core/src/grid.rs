@@ -85,6 +85,10 @@ pub struct Grid {
     /// Oldest line first.
     scrollback: VecDeque<Row>,
     max_scrollback: usize,
+    /// How many lines have entered the scrollback, ever, minus those that
+    /// came back. It numbers lines so that a line keeps its number while it
+    /// scrolls: screen line `y` is line `history + y`. Selections use it.
+    history: usize,
 }
 
 impl Grid {
@@ -96,6 +100,7 @@ impl Grid {
             lines: vec![Row::new(cols, Color::Default); rows],
             scrollback: VecDeque::new(),
             max_scrollback,
+            history: 0,
         }
     }
 
@@ -135,6 +140,33 @@ impl Grid {
         &self.scrollback[self.scrollback.len() - 1 - i]
     }
 
+    /// The number of screen line `y` (see [`Grid::line`]).
+    pub fn line_of_row(&self, y: usize) -> usize {
+        self.history + y
+    }
+
+    /// The number of the oldest line still kept.
+    pub fn first_line(&self) -> usize {
+        self.history - self.scrollback.len()
+    }
+
+    /// The number of the bottom line of the screen.
+    pub fn last_line(&self) -> usize {
+        self.history + self.rows() - 1
+    }
+
+    /// A line of the scrollback or the screen by its number. Lines keep their
+    /// number as they scroll; the number of screen line `y` is
+    /// [`Grid::line_of_row`]. Lines dropped from the scrollback are `None`.
+    pub fn line(&self, line: usize) -> Option<&Row> {
+        if line >= self.history {
+            self.lines.get(line - self.history)
+        } else {
+            let i = self.history - 1 - line;
+            (i < self.scrollback.len()).then(|| self.scrollback_row(i))
+        }
+    }
+
     pub(crate) fn clear_scrollback(&mut self) {
         self.scrollback.clear();
     }
@@ -150,6 +182,7 @@ impl Grid {
             if keep {
                 let row = std::mem::replace(line, Row::new(self.cols, bg));
                 self.scrollback.push_back(row);
+                self.history += 1;
             } else {
                 line.reset(bg);
             }
@@ -192,6 +225,7 @@ impl Grid {
             let excess = (cursor_y + 1).saturating_sub(rows);
             let removed: Vec<Row> = self.lines.drain(..excess).collect();
             if self.max_scrollback > 0 {
+                self.history += removed.len();
                 self.scrollback.extend(removed);
                 while self.scrollback.len() > self.max_scrollback {
                     self.scrollback.pop_front();
@@ -205,6 +239,7 @@ impl Grid {
             for _ in 0..pulled {
                 if let Some(row) = self.scrollback.pop_back() {
                     self.lines.insert(0, row);
+                    self.history -= 1;
                 }
             }
             cursor_y += pulled;
@@ -280,6 +315,28 @@ mod tests {
         assert_eq!(texts(&grid), ["ab", "de"]);
         grid.resize_cols(4);
         assert_eq!(grid.row(0).len(), 4);
+    }
+
+    #[test]
+    fn lines_keep_their_number_as_they_scroll() {
+        let mut grid = grid_with_rows(&["a", "b", "c"], 10);
+        assert_eq!(grid.line_of_row(1), 1);
+        grid.scroll_up(0, 3, 2, Color::Default);
+        assert_eq!(grid.first_line(), 0);
+        assert_eq!(grid.line(1).unwrap().text(), "b");
+        assert_eq!(grid.line(2).unwrap().text(), "c");
+        assert_eq!(grid.line_of_row(0), 2);
+        assert_eq!(grid.last_line(), 4);
+        assert!(grid.line(5).is_none());
+    }
+
+    #[test]
+    fn dropped_lines_are_gone() {
+        let mut grid = grid_with_rows(&["a", "b"], 1);
+        grid.scroll_up(0, 2, 2, Color::Default);
+        assert_eq!(grid.first_line(), 1);
+        assert!(grid.line(0).is_none());
+        assert_eq!(grid.line(1).unwrap().text(), "b");
     }
 
     #[test]

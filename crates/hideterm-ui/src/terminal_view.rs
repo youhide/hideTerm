@@ -1,15 +1,18 @@
+use std::cell::Cell as StdCell;
 use std::rc::Rc;
 
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    BorderStyle, Bounds, ClipboardItem, Context, FocusHandle, Font, FontStyle, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render, Rgba, ScrollEvent,
-    StrikethroughStyle, Task, TextAlign, TextRun, UnderlineStyle, Window, canvas, div, fill, font,
+    App, BorderStyle, Bounds, ClipboardItem, Context, DispatchPhase, FocusHandle, Font, FontStyle,
+    FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent, StrikethroughStyle, Task,
+    TextAlign, TextRun, UnderlineStyle, WeakEntity, Window, actions, canvas, div, fill, font,
     outline, point, prelude::*, px, size,
 };
 use hideterm_core::{
-    Cell, Color, CursorShape, Flags, Modes, MouseMode, Palette, Rgb, Row, Style, Terminal, Width,
+    Cell, Color, CursorShape, Flags, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row,
+    SelectionKind, Side, Style, Terminal, Width,
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
@@ -21,6 +24,14 @@ const LINE_HEIGHT: f32 = 18.;
 const PADDING: f32 = 8.;
 /// How much of the text color dim (faint) text keeps.
 const DIM_OPACITY: f32 = 0.6;
+/// Selecting text copies it, as in iTerm2.
+// TODO(M3): make this a setting.
+const COPY_ON_SELECT: bool = true;
+
+actions!(terminal, [Copy, Paste, SelectAll]);
+
+/// The key context terminal shortcuts are bound in.
+pub const KEY_CONTEXT: &str = "Terminal";
 
 #[cfg(target_os = "macos")]
 const FONT_FAMILY: &str = "Menlo";
@@ -34,9 +45,68 @@ const FONT_FAMILY: &str = "DejaVu Sans Mono";
 pub struct TerminalView {
     pane: Rc<Pane>,
     focus_handle: FocusHandle,
+    /// Where the grid was last drawn, to turn mouse positions into cells.
+    layout: Rc<StdCell<Option<GridLayout>>>,
     /// Scroll distance not yet turned into whole lines.
     pending_scroll: Pixels,
+    /// The left button is down and dragging out a selection.
+    selecting: bool,
+    /// The button held down while the program receives mouse events.
+    reported_button: Option<hideterm_core::MouseButton>,
     _events: Task<()>,
+}
+
+/// Where the grid is in the window.
+#[derive(Clone, Copy)]
+struct GridLayout {
+    origin: gpui::Point<Pixels>,
+    cell: gpui::Size<Pixels>,
+    cols: usize,
+    rows: usize,
+}
+
+/// A position over the grid: a cell, and which half of it.
+#[derive(Clone, Copy)]
+struct GridPosition {
+    col: usize,
+    row: usize,
+    side: Side,
+    /// Lines above (negative) or below (positive) the grid, when the mouse
+    /// has left it.
+    outside: isize,
+}
+
+impl GridLayout {
+    fn position(&self, mouse: gpui::Point<Pixels>) -> GridPosition {
+        let x = (mouse.x - self.origin.x) / self.cell.width;
+        let y = (mouse.y - self.origin.y) / self.cell.height;
+        let (col, side) = if x < 0. {
+            (0, Side::Left)
+        } else if x >= self.cols as f32 {
+            (self.cols - 1, Side::Right)
+        } else {
+            let side = if x.fract() < 0.5 {
+                Side::Left
+            } else {
+                Side::Right
+            };
+            (x as usize, side)
+        };
+        let outside = if y < 0. {
+            y.floor() as isize
+        } else if y >= self.rows as f32 {
+            (y - self.rows as f32).floor() as isize + 1
+        } else {
+            0
+        };
+        let row = (y.max(0.) as usize).min(self.rows - 1);
+        GridPosition {
+            col,
+            row,
+            side,
+            outside,
+        }
+    }
 }
 
 impl TerminalView {
@@ -87,7 +157,10 @@ impl TerminalView {
         Self {
             pane: Rc::new(pane),
             focus_handle,
+            layout: Rc::default(),
             pending_scroll: px(0.),
+            selecting: false,
+            reported_button: None,
             _events: events_task,
         }
     }
@@ -105,13 +178,190 @@ impl TerminalView {
         };
         cx.stop_propagation();
         // Typing brings the view back to the live screen.
-        self.pane.terminal().scroll_to_bottom();
+        {
+            let mut terminal = self.pane.terminal();
+            terminal.scroll_to_bottom();
+            terminal.clear_selection();
+        }
         self.write(&bytes);
         cx.notify();
     }
 
-    fn on_mouse_down(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    // ----- Clipboard -----
+
+    fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.pane.terminal().selection_text() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.paste_text(&text, cx);
+        }
+    }
+
+    fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
+        self.pane.terminal().select_all();
+        self.copy_selection_on_select(cx);
+        cx.notify();
+    }
+
+    fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let bytes = {
+            let mut terminal = self.pane.terminal();
+            terminal.scroll_to_bottom();
+            terminal.clear_selection();
+            terminal.paste_bytes(text)
+        };
+        self.write(&bytes);
+        cx.notify();
+    }
+
+    /// Pastes the primary selection on Linux, the clipboard elsewhere.
+    fn paste_primary(&mut self, cx: &mut Context<Self>) {
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        let item = cx.read_from_primary();
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+        let item = cx.read_from_clipboard();
+        if let Some(text) = item.and_then(|item| item.text()) {
+            self.paste_text(&text, cx);
+        }
+    }
+
+    /// Puts what was just selected on the primary selection (Linux) and,
+    /// with copy on select, on the clipboard.
+    fn copy_selection_on_select(&self, cx: &mut Context<Self>) {
+        let Some(text) = self.pane.terminal().selection_text() else {
+            return;
+        };
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        cx.write_to_primary(ClipboardItem::new_string(text.clone()));
+        if COPY_ON_SELECT {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    // ----- Mouse -----
+
+    /// Whether mouse events go to the program rather than selecting text.
+    /// Holding Shift selects anyway, as in other terminals.
+    fn reports_mouse(&self, modifiers: Modifiers) -> bool {
+        !modifiers.shift && self.pane.terminal().mouse_mode() != MouseMode::None
+    }
+
+    fn report_mouse(
+        &self,
+        button: hideterm_core::MouseButton,
+        action: MouseAction,
+        position: GridPosition,
+        modifiers: Modifiers,
+    ) {
+        let report = MouseReport {
+            button,
+            action,
+            col: position.col,
+            row: position.row,
+            shift: modifiers.shift,
+            alt: modifiers.alt,
+            ctrl: modifiers.control,
+        };
+        let bytes = self.pane.terminal().mouse_report(&report);
+        if let Some(bytes) = bytes {
+            self.write(&bytes);
+        }
+    }
+
+    fn on_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.focus_handle.focus(window, cx);
+        let Some(layout) = self.layout.get() else {
+            return;
+        };
+        let position = layout.position(event.position);
+
+        if self.reports_mouse(event.modifiers) {
+            let Some(button) = core_button(event.button) else {
+                return;
+            };
+            self.reported_button = Some(button);
+            self.report_mouse(button, MouseAction::Press, position, event.modifiers);
+            return;
+        }
+        match event.button {
+            MouseButton::Left => {
+                let kind = match event.click_count {
+                    0 | 1 => SelectionKind::Simple,
+                    2 => SelectionKind::Word,
+                    _ => SelectionKind::Line,
+                };
+                self.pane.terminal().start_selection(
+                    kind,
+                    position.col,
+                    position.row,
+                    position.side,
+                );
+                self.selecting = true;
+                if kind != SelectionKind::Simple {
+                    self.copy_selection_on_select(cx);
+                }
+                cx.notify();
+            }
+            MouseButton::Middle => self.paste_primary(cx),
+            // TODO(M4): a context menu.
+            _ => {}
+        }
+    }
+
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(layout) = self.layout.get() else {
+            return;
+        };
+        let position = layout.position(event.position);
+
+        if self.selecting {
+            let mut terminal = self.pane.terminal();
+            // Dragging past the top or bottom scrolls.
+            if position.outside != 0 {
+                terminal.scroll_display(-position.outside.signum());
+            }
+            terminal.update_selection(position.col, position.row, position.side);
+            drop(terminal);
+            cx.notify();
+            return;
+        }
+        if let Some(button) = self.reported_button {
+            self.report_mouse(button, MouseAction::Move, position, event.modifiers);
+        } else if position.outside == 0
+            && event.pressed_button.is_none()
+            && self.reports_mouse(event.modifiers)
+        {
+            let none = hideterm_core::MouseButton::None;
+            self.report_mouse(none, MouseAction::Move, position, event.modifiers);
+        }
+    }
+
+    fn on_mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
+        if self.selecting && event.button == MouseButton::Left {
+            self.selecting = false;
+            self.copy_selection_on_select(cx);
+            return;
+        }
+        let Some(button) = self.reported_button else {
+            return;
+        };
+        if core_button(event.button) != Some(button) {
+            return;
+        }
+        self.reported_button = None;
+        if let Some(layout) = self.layout.get() {
+            let position = layout.position(event.position);
+            self.report_mouse(button, MouseAction::Release, position, event.modifiers);
+        }
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -122,6 +372,21 @@ impl TerminalView {
             return;
         }
         self.pending_scroll -= line_height * lines as f32;
+
+        if self.reports_mouse(event.modifiers) {
+            if let Some(layout) = self.layout.get() {
+                let position = layout.position(event.position);
+                let button = if lines > 0 {
+                    hideterm_core::MouseButton::WheelUp
+                } else {
+                    hideterm_core::MouseButton::WheelDown
+                };
+                for _ in 0..lines.unsigned_abs() {
+                    self.report_mouse(button, MouseAction::Press, position, event.modifiers);
+                }
+            }
+            return;
+        }
 
         let mut terminal = self.pane.terminal();
         let modes = terminal.modes();
@@ -140,7 +405,6 @@ impl TerminalView {
             drop(terminal);
             self.write(&key.repeat(lines.unsigned_abs()));
         } else {
-            // TODO(M2): report the wheel to programs that ask for mouse events.
             terminal.scroll_display(lines);
             drop(terminal);
             cx.notify();
@@ -160,12 +424,21 @@ impl Render for TerminalView {
         let pane = self.pane.clone();
         let background = to_hsla(pane.terminal().palette().background);
         let style = TextStyle::new(font(FONT_FAMILY));
+        let view = cx.entity().downgrade();
+        let layout = self.layout.clone();
 
         div()
             .track_focus(&self.focus_handle)
+            .key_context(KEY_CONTEXT)
+            .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::select_all))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_scroll))
+            .cursor_text()
             .size_full()
             .p(px(PADDING))
             .bg(background)
@@ -181,7 +454,14 @@ impl Render for TerminalView {
                         }
                     },
                     move |bounds, cell, window, cx| {
+                        listen_to_mouse(view, window);
                         let terminal = pane.terminal();
+                        layout.set(Some(GridLayout {
+                            origin: bounds.origin,
+                            cell,
+                            cols: terminal.cols(),
+                            rows: terminal.rows(),
+                        }));
                         let painter = Painter {
                             terminal: &terminal,
                             style: &style,
@@ -193,6 +473,33 @@ impl Render for TerminalView {
                 )
                 .size_full(),
             )
+    }
+}
+
+/// Follows the mouse while a button is held, even outside the window, so
+/// drags keep selecting and programs get their release.
+fn listen_to_mouse(view: WeakEntity<TerminalView>, window: &mut Window) {
+    window.on_mouse_event({
+        let view = view.clone();
+        move |event: &MouseMoveEvent, phase, _, cx: &mut App| {
+            if phase == DispatchPhase::Bubble {
+                let _ = view.update(cx, |view, cx| view.on_mouse_move(event, cx));
+            }
+        }
+    });
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx: &mut App| {
+        if phase == DispatchPhase::Bubble {
+            let _ = view.update(cx, |view, cx| view.on_mouse_up(event, cx));
+        }
+    });
+}
+
+fn core_button(button: MouseButton) -> Option<hideterm_core::MouseButton> {
+    match button {
+        MouseButton::Left => Some(hideterm_core::MouseButton::Left),
+        MouseButton::Middle => Some(hideterm_core::MouseButton::Middle),
+        MouseButton::Right => Some(hideterm_core::MouseButton::Right),
+        _ => None,
     }
 }
 
@@ -287,9 +594,18 @@ struct Painter<'a> {
 
 impl Painter<'_> {
     fn paint(&self, focused: bool, window: &mut Window, cx: &mut gpui::App) {
+        let selection = to_hsla(self.terminal.palette().selection);
         for y in 0..self.terminal.rows() {
             let row = self.terminal.visible_row(y);
             self.paint_backgrounds(row, y, window);
+            if let Some(columns) = self.terminal.selected_columns(y) {
+                let width = self.cell.width * columns.len() as f32;
+                let origin = self.cell_origin(columns.start, y);
+                window.paint_quad(fill(
+                    Bounds::new(origin, size(width, self.cell.height)),
+                    selection,
+                ));
+            }
             self.paint_text(row, y, window, cx);
         }
         if self.terminal.cursor_visible() {

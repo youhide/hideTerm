@@ -8,6 +8,7 @@ use crate::cell::{Cell, Color, Flags, Style, Width};
 use crate::grid::Grid;
 use crate::modes::{Charset, CursorShape, Modes, MouseEncoding, MouseMode};
 use crate::palette::{Palette, format_color_spec, parse_color_spec};
+use crate::selection::Selection;
 use crate::terminal::{Cursor, TerminalEvent};
 
 /// Lines kept above the primary screen.
@@ -57,6 +58,8 @@ pub(crate) struct State {
     pub(crate) palette: Palette,
     /// How many lines the view is scrolled back into the scrollback.
     pub(crate) display_offset: usize,
+    /// What the user selected with the mouse, if anything.
+    pub(crate) selection: Option<Selection>,
 
     /// Answers to queries, waiting to be written back to the program.
     pub(crate) responses: Vec<u8>,
@@ -89,6 +92,7 @@ impl State {
             title: String::new(),
             palette: Palette::default(),
             display_offset: 0,
+            selection: None,
             responses: Vec::new(),
             events: Vec::new(),
         }
@@ -139,6 +143,8 @@ impl State {
         self.scroll_bottom = rows;
         self.tab_stops = default_tab_stops(cols);
         self.display_offset = self.display_offset.min(self.grid().scrollback_len());
+        // TODO(M2): keep the selection on its text once lines reflow.
+        self.selection = None;
     }
 
     // ----- Cursor movement -----
@@ -462,6 +468,7 @@ impl State {
         }
         self.alt_active = true;
         self.display_offset = 0;
+        self.selection = None;
         if clear {
             let rows = self.rows();
             self.erase_lines(0, rows);
@@ -475,6 +482,7 @@ impl State {
             return;
         }
         self.alt_active = false;
+        self.selection = None;
         self.scroll_top = 0;
         self.scroll_bottom = self.rows();
         if restore_cursor {
@@ -879,10 +887,14 @@ impl Perform for State {
                     self.erase_lines(0, y);
                     self.erase_cells(y, 0, x + 1);
                 }
-                2 => self.erase_lines(0, rows),
+                2 => {
+                    self.erase_lines(0, rows);
+                    self.selection = None;
+                }
                 3 => {
                     self.grid_mut().clear_scrollback();
                     self.display_offset = 0;
+                    self.selection = None;
                 }
                 _ => {}
             },

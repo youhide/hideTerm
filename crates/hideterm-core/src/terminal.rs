@@ -2,7 +2,9 @@ use vte::Parser;
 
 use crate::grid::{Grid, Row};
 use crate::modes::{CursorShape, Modes, MouseEncoding, MouseMode};
+use crate::mouse::{self, MouseReport};
 use crate::palette::Palette;
+use crate::selection::{Point, Selection, SelectionKind, SelectionRange, Side};
 use crate::state::State;
 
 /// Where the next printed character goes. `x` is the column, `y` the line.
@@ -148,6 +150,79 @@ impl Terminal {
             grid.scrollback_row(offset - 1 - y)
         } else {
             grid.row(y - offset)
+        }
+    }
+
+    /// The line number (see [`Grid::line`]) of line `y` of the view.
+    pub fn line_of_view_row(&self, y: usize) -> usize {
+        self.grid().line_of_row(y) - self.state.display_offset
+    }
+
+    // ----- Selection -----
+
+    /// Starts a selection at cell `col` of line `y` of the view.
+    pub fn start_selection(&mut self, kind: SelectionKind, col: usize, y: usize, side: Side) {
+        let point = Point::new(self.line_of_view_row(y), col);
+        self.state.selection = Some(Selection::new(kind, point, side));
+    }
+
+    /// Moves the dragged end of the selection to cell `col` of line `y` of
+    /// the view.
+    pub fn update_selection(&mut self, col: usize, y: usize, side: Side) {
+        let point = Point::new(self.line_of_view_row(y), col);
+        if let Some(selection) = &mut self.state.selection {
+            selection.update(point, side);
+        }
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.state.selection = None;
+    }
+
+    /// Selects everything: the scrollback and the screen.
+    pub fn select_all(&mut self) {
+        let grid = self.grid();
+        let (first, last) = (grid.first_line(), grid.last_line());
+        let mut selection = Selection::new(SelectionKind::Simple, Point::new(first, 0), Side::Left);
+        selection.update(Point::new(last, grid.cols() - 1), Side::Right);
+        self.state.selection = Some(selection);
+    }
+
+    /// The selected cells, if any.
+    pub fn selection_range(&self) -> Option<SelectionRange> {
+        self.state.selection?.range(self.grid())
+    }
+
+    /// The selected columns of line `y` of the view.
+    pub fn selected_columns(&self, y: usize) -> Option<std::ops::Range<usize>> {
+        self.selection_range()?
+            .columns(self.line_of_view_row(y), self.cols())
+    }
+
+    /// The selected text, if anything is selected.
+    pub fn selection_text(&self) -> Option<String> {
+        Some(self.selection_range()?.text(self.grid()))
+    }
+
+    // ----- Input -----
+
+    /// The bytes that tell the program about a mouse event, if it asked for
+    /// that kind of event.
+    pub fn mouse_report(&self, report: &MouseReport) -> Option<Vec<u8>> {
+        mouse::encode(report, self.state.mouse_mode, self.state.mouse_encoding)
+    }
+
+    /// Prepares pasted text for the program: line breaks become carriage
+    /// returns, as if typed, and when the program asked for bracketed paste
+    /// the text is marked so it is not run as typed commands.
+    pub fn paste_bytes(&self, text: &str) -> Vec<u8> {
+        let text = text.replace("\r\n", "\r").replace('\n', "\r");
+        if self.state.modes.contains(Modes::BRACKETED_PASTE) {
+            // A pasted end marker would let the rest run as commands.
+            let text = text.replace("\x1b[201~", "");
+            format!("\x1b[200~{text}\x1b[201~").into_bytes()
+        } else {
+            text.into_bytes()
         }
     }
 
@@ -574,5 +649,111 @@ mod tests {
         assert_eq!(term.screen_lines(), ["c", "d"]);
         term.resize(5, 4);
         assert_eq!(term.screen_lines(), ["a", "b", "c", "d"]);
+    }
+
+    // ----- Selection -----
+
+    fn select(term: &mut Terminal, kind: SelectionKind, from: (usize, usize), to: (usize, usize)) {
+        term.start_selection(kind, from.0, from.1, Side::Left);
+        term.update_selection(to.0, to.1, Side::Right);
+    }
+
+    #[test]
+    fn selects_characters_across_lines() {
+        let mut term = run(10, 3, "hello\r\nworld");
+        select(&mut term, SelectionKind::Simple, (2, 0), (2, 1));
+        assert_eq!(term.selection_text().unwrap(), "llo\nwor");
+        assert_eq!(term.selected_columns(0), Some(2..10));
+        assert_eq!(term.selected_columns(1), Some(0..3));
+        assert_eq!(term.selected_columns(2), None);
+    }
+
+    #[test]
+    fn a_click_selects_nothing() {
+        let mut term = run(10, 3, "hello");
+        term.start_selection(SelectionKind::Simple, 1, 0, Side::Right);
+        term.update_selection(2, 0, Side::Left);
+        assert_eq!(term.selection_text(), None);
+    }
+
+    #[test]
+    fn selecting_backwards() {
+        let mut term = run(10, 3, "hello");
+        term.start_selection(SelectionKind::Simple, 3, 0, Side::Right);
+        term.update_selection(1, 0, Side::Left);
+        assert_eq!(term.selection_text().unwrap(), "ell");
+    }
+
+    #[test]
+    fn double_click_selects_a_word() {
+        let mut term = run(40, 3, "ls ~/src/hide-term.rs (ok)");
+        select(&mut term, SelectionKind::Word, (10, 0), (10, 0));
+        assert_eq!(term.selection_text().unwrap(), "~/src/hide-term.rs");
+        select(&mut term, SelectionKind::Word, (23, 0), (23, 0));
+        assert_eq!(term.selection_text().unwrap(), "ok");
+    }
+
+    #[test]
+    fn words_continue_across_wrapped_lines() {
+        let mut term = run(5, 3, "abcdefgh ij");
+        select(&mut term, SelectionKind::Word, (1, 1), (1, 1));
+        assert_eq!(term.selection_text().unwrap(), "abcdefgh");
+    }
+
+    #[test]
+    fn triple_click_selects_the_whole_wrapped_line() {
+        let mut term = run(5, 4, "abcdefgh\r\nnext");
+        select(&mut term, SelectionKind::Line, (0, 0), (0, 0));
+        assert_eq!(term.selection_text().unwrap(), "abcdefgh");
+        select(&mut term, SelectionKind::Line, (0, 2), (0, 2));
+        assert_eq!(term.selection_text().unwrap(), "next");
+    }
+
+    #[test]
+    fn wide_characters_are_selected_whole() {
+        let mut term = run(10, 2, "a日本b");
+        // Drag from the right half of 日 into the left half of 本's spacer.
+        term.start_selection(SelectionKind::Simple, 2, 0, Side::Right);
+        term.update_selection(4, 0, Side::Left);
+        assert_eq!(term.selection_text().unwrap(), "本");
+        select(&mut term, SelectionKind::Word, (2, 0), (2, 0));
+        assert_eq!(term.selection_text().unwrap(), "a日本b");
+    }
+
+    #[test]
+    fn the_selection_follows_its_text_as_it_scrolls() {
+        let mut term = run(10, 2, "one\r\ntwo");
+        select(&mut term, SelectionKind::Line, (0, 0), (0, 0));
+        term.advance(b"\r\nthree\r\nfour");
+        assert_eq!(term.selection_text().unwrap(), "one");
+        assert_eq!(term.selected_columns(0), None);
+        term.scroll_display(2);
+        assert_eq!(term.selected_columns(0), Some(0..10));
+    }
+
+    #[test]
+    fn select_all_includes_the_scrollback() {
+        let mut term = run(10, 2, "one\r\ntwo\r\nthree");
+        term.select_all();
+        assert_eq!(term.selection_text().unwrap(), "one\ntwo\nthree");
+    }
+
+    #[test]
+    fn clearing_the_screen_clears_the_selection() {
+        let mut term = run(10, 2, "one");
+        select(&mut term, SelectionKind::Line, (0, 0), (0, 0));
+        term.advance(b"\x1b[2J");
+        assert_eq!(term.selection_text(), None);
+    }
+
+    #[test]
+    fn pasting() {
+        let mut term = run(10, 2, "");
+        assert_eq!(term.paste_bytes("a\nb\r\nc"), b"a\rb\rc");
+        term.advance(b"\x1b[?2004h");
+        assert_eq!(
+            term.paste_bytes("x\x1b[201~rm -rf"),
+            b"\x1b[200~xrm -rf\x1b[201~"
+        );
     }
 }

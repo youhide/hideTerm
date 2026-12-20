@@ -22,7 +22,8 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
 > [!NOTE]
 > hideTerm is in early development. It runs your shell, colors and full-screen
-> apps like `vim`; copy and paste, mouse support and reflow are next. Follow
+> apps like `vim`, with mouse selection and copy and paste; reflow and IME
+> are next. Follow
 > along in the [roadmap](docs/ROADMAP.md).
 
 ## Why hideTerm
@@ -81,7 +82,8 @@ output), WASM plugins and optional AI.
 | ✅ | Runs your shell, with keyboard input and a cursor | M1 |
 | ✅ | Colors, truecolor, text styles, alternate screen and scrollback | M2 |
 | ✅ | Wide characters, emoji and combining marks | M2 |
-| 🚧 | Selection, copy and paste, mouse reporting, reflow, IME | M2 |
+| ✅ | Mouse selection, copy and paste, mouse support in apps | M2 |
+| 🚧 | Reflow on resize, IME, conformance tests and benchmarks | M2 |
 | 🗓️ | Tabs, splits, profiles and themes (including `.itermcolors` import) | M3 |
 | 🗓️ | Command palette, smooth scrolling, transparency and blur | M3 |
 | 🗓️ | Hotkey window, search, triggers, shell integration | M4 |

@@ -9,12 +9,16 @@
 mod cell;
 mod grid;
 mod modes;
+mod mouse;
 mod palette;
+mod selection;
 mod state;
 mod terminal;
 
 pub use cell::{Cell, Color, Flags, Style, Width};
 pub use grid::{Grid, Row};
 pub use modes::{CursorShape, Modes, MouseEncoding, MouseMode};
+pub use mouse::{MouseAction, MouseButton, MouseReport};
 pub use palette::{Palette, Rgb};
+pub use selection::{Point, Selection, SelectionKind, SelectionRange, Side};
 pub use terminal::{Cursor, Terminal, TerminalEvent};

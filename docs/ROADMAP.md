@@ -41,8 +41,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [ ] Emoji sequences joined with ZWJ (👩‍💻) drawn as one character.
 - [x] DEC line-drawing characters (borders in `tmux`, `htop`, `dialog`).
 - [x] Modes: application cursor keys, cursor visibility and shape, autowrap, origin, insert.
-- [ ] Modes: bracketed paste and mouse reporting, used by the UI.
-- [ ] Mouse selection, copy and paste.
+- [x] Modes: bracketed paste and mouse reporting (1000, 1002, 1003, SGR 1006), used by the UI.
+- [x] Mouse selection (drag, double-click word, triple-click line, Shift to select over
+      mouse apps), copy on select, copy and paste shortcuts, middle-click paste.
 - [ ] Reflow lines on resize.
 - [ ] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS.
 - [x] Synchronized output (mode 2026), curly and colored underlines, OSC 52 (clipboard).
