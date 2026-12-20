@@ -1,12 +1,13 @@
 //! Sessions, tabs and panes for hideTerm, and the PTYs behind them.
 //!
 //! A [`Pane`] is one terminal session: a process in a [`Pty`] and the screen
-//! it draws. The tree of windows, tabs and split panes lands here in
-//! milestone M3 (see `docs/ROADMAP.md`). Like `hideterm-core`, this crate must
-//! not depend on the GUI.
+//! it draws. A [`Layout`] is how a tab's panes split its area. Like
+//! `hideterm-core`, this crate must not depend on the GUI.
 
+mod layout;
 mod pane;
 mod pty;
 
+pub use layout::{Axis, Direction, Divider, Layout, PaneId, Rect};
 pub use pane::{Pane, PaneEvent};
-pub use pty::{Pty, PtySize, PtyWriter};
+pub use pty::{Pty, PtySize, PtyWriter, SpawnOptions};

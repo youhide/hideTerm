@@ -191,6 +191,19 @@ impl Grid {
         }
     }
 
+    /// How many lines the scrollback keeps at most.
+    pub fn max_scrollback(&self) -> usize {
+        self.max_scrollback
+    }
+
+    /// Changes how many lines the scrollback keeps, dropping the oldest ones
+    /// if it now holds too many.
+    pub(crate) fn set_max_scrollback(&mut self, max: usize) {
+        self.max_scrollback = max;
+        let excess = self.scrollback.len().saturating_sub(max);
+        self.scrollback.drain(..excess);
+    }
+
     pub(crate) fn clear_scrollback(&mut self) {
         self.scrollback.clear();
     }

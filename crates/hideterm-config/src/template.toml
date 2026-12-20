@@ -1,0 +1,80 @@
+## hideTerm settings.
+##
+## hideTerm reloads this file as soon as you save it. Every setting is
+## optional: remove the "# " in front of a line to change it from its
+## default, shown here.
+
+## The profile new tabs and windows use.
+# default_profile = "Default"
+
+## A theme for light mode and one for dark mode, following the system. Or
+## one theme always: theme = "Dracula". The command palette lists every
+## theme. Your own go in [themes] below, or as files in the "themes" folder
+## next to this file: <name>.toml, or <name>.itermcolors from iTerm2.
+# theme = { light = "Catppuccin Latte", dark = "Catppuccin Mocha" }
+
+[font]
+## Defaults to Menlo on macOS, Consolas on Windows, DejaVu Sans Mono elsewhere.
+# family = "JetBrains Mono"
+# size = 14
+## A multiple of the font size.
+# line_height = 1.3
+## Fonts to try, in order, for characters the main font lacks.
+# fallback = ["Noto Color Emoji"]
+# ligatures = false
+
+[window]
+## Space around the text, in pixels.
+# padding = 8
+## Background opacity, from 0 (clear) to 1 (opaque).
+# opacity = 1.0
+## Blur what shows through the background, where the system can.
+# blur = false
+## The size of new windows, in characters.
+# columns = 100
+# rows = 30
+
+[cursor]
+## "block", "bar" or "underline".
+# shape = "block"
+# blink = true
+
+[terminal]
+## Lines kept above the screen.
+# scrollback = 10000
+## Selecting text copies it.
+# copy_on_select = true
+## On macOS, Option sends Meta (ESC + key) instead of typing special characters.
+# option_as_meta = false
+## The program to run, with its arguments. Defaults to your shell.
+# command = ["/bin/zsh", "--login"]
+## Where it starts. Defaults to your home folder.
+# working_directory = "~/code"
+
+[terminal.env]
+## Extra environment variables.
+# EDITOR = "vim"
+
+## A profile is the settings above, with its own changes on top.
+# [profiles.Example]
+# theme = "Solarized Light"
+# font = { size = 16 }
+# terminal = { working_directory = "~/notes" }
+
+## Keys, and the command each runs ("none" removes a default binding).
+## "secondary" is Cmd on macOS and Ctrl elsewhere. The command palette shows
+## every command and its keys; names are in snake case, like new_tab.
+[keys]
+# "secondary-shift-t" = "new_tab"
+# "ctrl-shift-w" = "none"
+
+## Your own themes. Missing colors are worked out from the others.
+# [themes."My Theme"]
+# foreground = "#c0caf5"
+# background = "#1a1b26"
+# cursor = "#c0caf5"
+# selection = "#33467c"
+# palette = [
+#     "#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6",
+#     "#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5",
+# ]

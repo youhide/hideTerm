@@ -1,0 +1,199 @@
+//! The configuration as the UI uses it: loaded once, reloaded when its files
+//! change, and turned into what each terminal view needs.
+
+use std::path::PathBuf;
+
+use gpui::{App, Font, FontFallbacks, FontFeatures, Global, Pixels, WindowAppearance, font, px};
+use hideterm_config::{Config, CursorStyle, Settings, Theme};
+use hideterm_core::{CursorShape, Palette};
+use hideterm_mux::SpawnOptions;
+
+/// The smallest font size zooming out goes to.
+const MIN_FONT_SIZE: f32 = 6.;
+/// The largest font size zooming in goes to.
+const MAX_FONT_SIZE: f32 = 72.;
+/// The theme used when the one asked for does not exist.
+const FALLBACK_THEME: &str = "Catppuccin Mocha";
+
+/// The application's configuration, shared by every window.
+pub struct AppState {
+    pub config: Config,
+    /// Where the configuration lives, if the platform has such a place.
+    pub config_dir: Option<PathBuf>,
+    /// Why the configuration could not be loaded, shown until it is fixed.
+    /// The last good configuration stays in use meanwhile.
+    pub error: Option<String>,
+    /// How much zooming changed the font size, in points.
+    pub font_delta: f32,
+    /// A theme picked in the command palette, for this session only.
+    pub theme_override: Option<String>,
+}
+
+impl Global for AppState {}
+
+impl AppState {
+    pub fn load(config_dir: Option<PathBuf>) -> Self {
+        let (config, error) = match &config_dir {
+            Some(dir) => match Config::load(dir) {
+                Ok(config) => (config, None),
+                Err(error) => (Config::default(), Some(format!("{error:#}"))),
+            },
+            None => (Config::default(), None),
+        };
+        if let Some(error) = &error {
+            log::error!("could not load the configuration: {error}");
+        }
+        Self {
+            config,
+            config_dir,
+            error,
+            font_delta: 0.,
+            theme_override: None,
+        }
+    }
+
+    /// Takes a reloaded configuration, or keeps the last good one and
+    /// remembers why the new one failed.
+    pub fn reloaded(&mut self, result: anyhow::Result<Config>) {
+        match result {
+            Ok(config) => {
+                self.config = config;
+                self.error = None;
+            }
+            Err(error) => {
+                let error = format!("{error:#}");
+                log::error!("could not reload the configuration: {error}");
+                self.error = Some(error);
+            }
+        }
+    }
+
+    pub fn config_file(&self) -> Option<PathBuf> {
+        self.config_dir
+            .as_ref()
+            .map(|dir| dir.join(hideterm_config::CONFIG_FILE))
+    }
+
+    /// The profile new tabs use.
+    pub fn default_profile(&self) -> String {
+        self.config.default_profile_name().to_owned()
+    }
+
+    fn profile(&self, name: &str) -> &Settings {
+        self.config.profile(name)
+    }
+
+    /// The theme `profile` uses in a window of `appearance`.
+    pub fn theme(&self, profile: &str, appearance: WindowAppearance) -> Theme {
+        let dark = matches!(
+            appearance,
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        );
+        let name = self
+            .theme_override
+            .as_deref()
+            .unwrap_or_else(|| self.profile(profile).theme.name(dark));
+        self.config.theme(name).unwrap_or_else(|| {
+            log::warn!("there is no theme named {name:?}; using {FALLBACK_THEME}");
+            hideterm_config::builtin_theme(FALLBACK_THEME).expect("the fallback theme is built in")
+        })
+    }
+
+    /// Everything a terminal view of `profile` needs, in a window of
+    /// `appearance`.
+    pub fn view_settings(&self, profile: &str, appearance: WindowAppearance) -> ViewSettings {
+        let settings = self.profile(profile);
+        let mut font = font(settings.font.family.clone());
+        if !settings.font.fallback.is_empty() {
+            font.fallbacks = Some(FontFallbacks::from_fonts(settings.font.fallback.clone()));
+        }
+        if !settings.font.ligatures {
+            font.features = FontFeatures::disable_ligatures();
+        }
+        let font_size = (settings.font.size + self.font_delta).clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+        ViewSettings {
+            font,
+            font_size: px(font_size),
+            line_height: settings.font.line_height.max(0.5),
+            padding: px(settings.window.padding.max(0.)),
+            palette: self.theme(profile, appearance).to_palette(),
+            opacity: settings.window.opacity.clamp(0., 1.),
+            cursor_shape: match settings.cursor.shape {
+                CursorStyle::Block => CursorShape::Block,
+                CursorStyle::Bar => CursorShape::Bar,
+                CursorStyle::Underline => CursorShape::Underline,
+            },
+            cursor_blink: settings.cursor.blink,
+            copy_on_select: settings.terminal.copy_on_select,
+            option_as_meta: settings.terminal.option_as_meta,
+            scrollback: settings.terminal.scrollback,
+        }
+    }
+
+    /// What a new pane of `profile` runs.
+    pub fn spawn_options(&self, profile: &str) -> SpawnOptions {
+        let terminal = &self.profile(profile).terminal;
+        SpawnOptions {
+            command: terminal.command.clone().filter(|argv| !argv.is_empty()),
+            working_directory: terminal
+                .working_directory
+                .as_ref()
+                .map(|dir| expand_home(dir)),
+            env: terminal
+                .env
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect(),
+        }
+    }
+
+    /// The size, in cells, of new windows.
+    pub fn window_cells(&self) -> (u16, u16) {
+        let window = &self.config.settings().window;
+        (window.columns.max(10), window.rows.max(3))
+    }
+
+    /// The opacity and blur of new windows.
+    pub fn window_background(&self) -> (f32, bool) {
+        let window = &self.config.settings().window;
+        (window.opacity.clamp(0., 1.), window.blur)
+    }
+
+    pub fn zoom(&mut self, points: f32) {
+        let size = self.config.settings().font.size;
+        self.font_delta =
+            (self.font_delta + points).clamp(MIN_FONT_SIZE - size, MAX_FONT_SIZE - size);
+    }
+}
+
+/// Settings resolved for one terminal view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewSettings {
+    pub font: Font,
+    pub font_size: Pixels,
+    /// The line height, as a multiple of the font size.
+    pub line_height: f32,
+    pub padding: Pixels,
+    pub palette: Palette,
+    pub opacity: f32,
+    pub cursor_shape: CursorShape,
+    pub cursor_blink: bool,
+    pub copy_on_select: bool,
+    pub option_as_meta: bool,
+    pub scrollback: usize,
+}
+
+impl ViewSettings {
+    /// The settings of `profile` for a window of `appearance`.
+    pub fn of(profile: &str, appearance: WindowAppearance, cx: &App) -> Self {
+        cx.global::<AppState>().view_settings(profile, appearance)
+    }
+}
+
+/// `~/dir` → the home directory's `dir`.
+fn expand_home(path: &std::path::Path) -> PathBuf {
+    match path.strip_prefix("~") {
+        Ok(rest) => dirs::home_dir().map_or_else(|| path.to_owned(), |home| home.join(rest)),
+        Err(_) => path.to_owned(),
+    }
+}

@@ -1,0 +1,163 @@
+# Configuration
+
+hideTerm reads its settings from `config.toml`:
+
+| System | Location |
+|---|---|
+| macOS and Linux | `~/.config/hideterm/config.toml` (or `$XDG_CONFIG_HOME/hideterm/config.toml`) |
+| Windows | `%APPDATA%\hideterm\config.toml` |
+
+The file is optional: without it, everything has its default. **Open Settings
+File** in the command palette (`cmd-,` on macOS, `ctrl-,` elsewhere) creates
+it with every setting listed, commented out, with its default. Remove the `# `
+in front of a line to change it.
+
+hideTerm reloads the file as soon as it is saved. If the new file has a
+mistake, the window says what and where, and the last good settings stay in
+use until it is fixed.
+
+## Settings
+
+```toml
+theme = { light = "Catppuccin Latte", dark = "Catppuccin Mocha" }
+
+[font]
+family = "JetBrains Mono"
+size = 14
+line_height = 1.3          # a multiple of the font size
+fallback = ["Noto Color Emoji"]
+ligatures = false
+
+[window]
+padding = 8                # pixels around the text
+opacity = 1.0              # 0 is clear, 1 is opaque
+blur = false               # blur what shows through, where the system can
+columns = 100              # size of new windows, in characters
+rows = 30
+
+[cursor]
+shape = "block"            # "block", "bar" or "underline"
+blink = true
+
+[terminal]
+scrollback = 10000         # lines kept above the screen
+copy_on_select = true
+option_as_meta = false     # macOS: Option sends ESC + key
+command = ["/bin/zsh", "--login"]   # defaults to your shell
+working_directory = "~/code"        # defaults to your home folder
+env = { EDITOR = "vim" }
+```
+
+Programs can still change the cursor and colors; they go back to these
+settings when the program resets them or the terminal is reset.
+
+## Themes
+
+`theme` is one theme name, or one for light mode and one for dark mode:
+hideTerm follows the system's appearance as it changes.
+
+Built in: Catppuccin Latte, Catppuccin Mocha, Dracula, Gruvbox Dark, iTerm2
+Default, Nord, One Dark, Solarized Dark, Solarized Light, Tokyo Night.
+
+Your own themes go in a `[themes]` table, or as files in the `themes` folder
+next to `config.toml`:
+
+- `<name>.itermcolors`: a color preset exported from iTerm2, or downloaded
+  from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes).
+- `<name>.toml`: the same fields as a `[themes.<name>]` table.
+
+```toml
+[themes."My Theme"]
+foreground = "#c0caf5"
+background = "#1a1b26"
+cursor = "#c0caf5"           # optional: defaults to the foreground
+cursor_text = "#1a1b26"      # optional: defaults to the background
+selection = "#33467c"        # optional: worked out from the others
+selection_text = "#c0caf5"   # optional: the text keeps its colors
+palette = [                  # the 16 ANSI colors: 8 normal, then 8 bright
+    "#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6",
+    "#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5",
+]
+```
+
+The command palette lists every theme; picking one switches to it until
+hideTerm quits, to try it before writing it in the file.
+
+## Profiles
+
+A profile is the settings above with its own changes on top. New tabs and
+windows use `default_profile`; the command palette opens a tab of any
+profile, and splits keep the profile of the pane they split.
+
+```toml
+default_profile = "Work"
+
+[profiles.Work]
+theme = "Solarized Light"
+font = { size = 16 }
+terminal = { working_directory = "~/work" }
+```
+
+## Keys
+
+`[keys]` maps keys to commands. It adds to the defaults below, replaces a
+default for the same keys, and `"none"` removes one.
+
+```toml
+[keys]
+"secondary-shift-t" = "new_tab"   # "secondary" is cmd on macOS, ctrl elsewhere
+"ctrl-shift-w" = "none"
+"ctrl-alt-d" = "split_down"
+```
+
+Keys are written as modifiers and a key joined by `-`: `ctrl`, `alt`,
+`shift`, `cmd` (the Windows key, or Super, outside macOS), `secondary`; keys
+such as `a`, `1`, `-`, `[`, `enter`, `tab`, `escape`, `left`, `pageup`, `f5`.
+Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
+
+| Command | Name in `[keys]` | macOS | Linux and Windows |
+|---|---|---|---|
+| New Tab | `new_tab` | `cmd-t` | `ctrl-shift-t` |
+| New Window | `new_window` | `cmd-n` | `ctrl-shift-n` |
+| Split Right | `split_right` | `cmd-d` | `ctrl-shift-e` |
+| Split Down | `split_down` | `cmd-shift-d` | `ctrl-shift-o` |
+| Close Pane | `close_pane` | `cmd-w` | `ctrl-shift-w` |
+| Close Tab | `close_tab` | `cmd-shift-w` | `ctrl-shift-q` |
+| Next Tab | `next_tab` | `cmd-shift-]`, `ctrl-tab` | `ctrl-tab`, `ctrl-pagedown` |
+| Previous Tab | `previous_tab` | `cmd-shift-[`, `ctrl-shift-tab` | `ctrl-shift-tab`, `ctrl-pageup` |
+| Go to Tab 1 | `select_tab_1` | `cmd-1` | `alt-1` |
+| Go to Tab 2 | `select_tab_2` | `cmd-2` | `alt-2` |
+| Go to Tab 3 | `select_tab_3` | `cmd-3` | `alt-3` |
+| Go to Tab 4 | `select_tab_4` | `cmd-4` | `alt-4` |
+| Go to Tab 5 | `select_tab_5` | `cmd-5` | `alt-5` |
+| Go to Tab 6 | `select_tab_6` | `cmd-6` | `alt-6` |
+| Go to Tab 7 | `select_tab_7` | `cmd-7` | `alt-7` |
+| Go to Tab 8 | `select_tab_8` | `cmd-8` | `alt-8` |
+| Go to Last Tab | `select_last_tab` | `cmd-9` | `alt-9` |
+| Focus Pane Left | `focus_pane_left` | `cmd-alt-left` | `ctrl-alt-left` |
+| Focus Pane Right | `focus_pane_right` | `cmd-alt-right` | `ctrl-alt-right` |
+| Focus Pane Above | `focus_pane_up` | `cmd-alt-up` | `ctrl-alt-up` |
+| Focus Pane Below | `focus_pane_down` | `cmd-alt-down` | `ctrl-alt-down` |
+| Focus Next Pane | `focus_next_pane` | `cmd-]` | `ctrl-shift-]` |
+| Focus Previous Pane | `focus_previous_pane` | `cmd-[` | `ctrl-shift-[` |
+| Move Divider Left | `resize_pane_left` | `cmd-ctrl-left` | `ctrl-alt-shift-left` |
+| Move Divider Right | `resize_pane_right` | `cmd-ctrl-right` | `ctrl-alt-shift-right` |
+| Move Divider Up | `resize_pane_up` | `cmd-ctrl-up` | `ctrl-alt-shift-up` |
+| Move Divider Down | `resize_pane_down` | `cmd-ctrl-down` | `ctrl-alt-shift-down` |
+| Make Panes the Same Size | `equalize_panes` | `cmd-ctrl-=` | `ctrl-alt-=` |
+| Zoom Pane | `toggle_zoom` | `cmd-shift-enter` | `ctrl-shift-x` |
+| Copy | `copy` | `cmd-c` | `ctrl-shift-c` |
+| Paste | `paste` | `cmd-v` | `ctrl-shift-v`, `shift-insert` |
+| Select All | `select_all` | `cmd-a` | `ctrl-shift-a` |
+| Clear Scrollback | `clear_scrollback` | `cmd-k` | `ctrl-shift-k` |
+| Make Text Bigger | `increase_font_size` | `cmd-=`, `cmd-+` | `ctrl-=`, `ctrl-+` |
+| Make Text Smaller | `decrease_font_size` | `cmd--` | `ctrl--` |
+| Reset Text Size | `reset_font_size` | `cmd-0` | `ctrl-0` |
+| Command Palette | `command_palette` | `cmd-shift-p` | `ctrl-shift-p` |
+| Open Settings File | `open_config` | `cmd-,` | `ctrl-,` |
+| Reload Settings | `reload_config` | — | — |
+| Quit hideTerm | `quit` | `cmd-q` | — |
+
+Panes are split with a 1-pixel divider you can drag. "Move Divider" moves the
+divider nearest to the focused pane in that direction; "Zoom Pane" makes the
+focused pane fill the tab until it is pressed again or focus moves.

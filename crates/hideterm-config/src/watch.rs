@@ -1,0 +1,97 @@
+//! Reloading the configuration when its files change.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use notify::{RecursiveMode, Watcher};
+
+use crate::{CONFIG_FILE, Config, THEMES_DIR};
+
+/// Editors save in several steps (write a temporary file, rename it...):
+/// wait this long after the last change before reloading.
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// Keeps watching while it lives.
+pub struct ConfigWatcher {
+    _watcher: notify::RecommendedWatcher,
+}
+
+/// Calls `on_change` with the reloaded configuration (or why it could not be
+/// read) whenever `config.toml` or a theme file in `dir` changes. Creates
+/// `dir` if needed, so the file can be created later and still be noticed.
+///
+/// The directory is watched rather than the file: editors often replace the
+/// file instead of writing to it, which ends a watch on the file itself.
+pub fn watch(
+    dir: &Path,
+    on_change: impl Fn(Result<Config>) + Send + 'static,
+) -> Result<ConfigWatcher> {
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let (tx, rx) = mpsc::channel::<notify::Result<notify::Event>>();
+    let mut watcher = notify::recommended_watcher(tx).context("watching the config directory")?;
+    watcher
+        .watch(dir, RecursiveMode::Recursive)
+        .with_context(|| format!("watching {}", dir.display()))?;
+
+    let dir = dir.to_owned();
+    std::thread::Builder::new()
+        .name("config-watcher".into())
+        .spawn(move || {
+            // Ends when the watcher, and with it the sender, is dropped.
+            while let Ok(event) = rx.recv() {
+                if !is_relevant(&dir, &event) {
+                    continue;
+                }
+                while rx.recv_timeout(SETTLE).is_ok() {}
+                on_change(Config::load(&dir));
+            }
+        })
+        .context("starting the config watcher")?;
+    Ok(ConfigWatcher { _watcher: watcher })
+}
+
+fn is_relevant(dir: &Path, event: &notify::Result<notify::Event>) -> bool {
+    let Ok(event) = event else {
+        return false;
+    };
+    if event.kind.is_access() {
+        return false;
+    }
+    let config = dir.join(CONFIG_FILE);
+    let themes = dir.join(THEMES_DIR);
+    event.paths.iter().any(|path: &PathBuf| {
+        path == &config
+            || (path.starts_with(&themes)
+                && matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("toml" | "itermcolors")
+                ))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reloads_when_the_file_changes() {
+        let dir = std::env::temp_dir().join(format!("hideterm-watch-test-{}", std::process::id()));
+        let (tx, rx) = mpsc::channel();
+        let _watcher = watch(&dir, move |config| {
+            let _ = tx.send(config.map(|c| c.settings().font.size));
+        })
+        .unwrap();
+
+        std::fs::write(dir.join(CONFIG_FILE), "font.size = 20").unwrap();
+        let size = rx.recv_timeout(Duration::from_secs(10)).expect("a reload");
+        assert_eq!(size.unwrap(), 20.);
+
+        std::fs::write(dir.join(CONFIG_FILE), "font.size = \"big\"").unwrap();
+        let result = rx.recv_timeout(Duration::from_secs(10)).expect("a reload");
+        assert!(result.is_err());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

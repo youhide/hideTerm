@@ -2,15 +2,17 @@ use std::borrow::Cow;
 use std::cell::Cell as StdCell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     App, BorderStyle, Bounds, ClipboardItem, Context, DispatchPhase, ElementInputHandler,
-    EntityInputHandler, FocusHandle, Font, FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba,
-    ScrollEvent, StrikethroughStyle, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
-    WeakEntity, Window, actions, canvas, div, fill, font, outline, point, prelude::*, px, size,
+    EntityInputHandler, EventEmitter, FocusHandle, FontStyle, FontWeight, Hsla, IntoElement,
+    KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Render, Rgba, ScrollEvent, StrikethroughStyle, Subscription, Task, TextAlign, TextRun,
+    UTF16Selection, UnderlineStyle, WeakEntity, Window, canvas, div, fill, outline, point,
+    prelude::*, px, size,
 };
 use hideterm_core::{
     Cell, Color, CursorShape, Flags, Modes, MouseAction, MouseMode, MouseReport, Palette, Rgb, Row,
@@ -18,39 +20,51 @@ use hideterm_core::{
 };
 use hideterm_mux::{Pane, PaneEvent, PtySize};
 
+use crate::app_state::ViewSettings;
 use crate::input::{KeyOptions, key_to_bytes};
+use crate::keys::{ClearScrollback, Copy, Paste, SelectAll};
 
-// TODO(M3): take the font from the user's profile.
-const FONT_SIZE: f32 = 14.;
-const LINE_HEIGHT: f32 = 18.;
-const PADDING: f32 = 8.;
 /// How much of the text color dim (faint) text keeps.
 const DIM_OPACITY: f32 = 0.6;
-/// Selecting text copies it, as in iTerm2.
-// TODO(M3): make this a setting.
-const COPY_ON_SELECT: bool = true;
-/// Whether Option is Meta on macOS. Off, as in iTerm2, so Option types
-/// accented and special characters.
-// TODO(M3): make this a profile setting.
-const OPTION_AS_META: bool = false;
-
-actions!(terminal, [Copy, Paste, SelectAll]);
+/// How much of the background covers a pane without focus, when a tab has
+/// several, so the focused one stands out.
+const UNFOCUSED_DIMMING: f32 = 0.3;
+/// How long the cursor stays on, then off, when it blinks.
+const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 
 /// The key context terminal shortcuts are bound in.
 pub const KEY_CONTEXT: &str = "Terminal";
 
-#[cfg(target_os = "macos")]
-const FONT_FAMILY: &str = "Menlo";
-#[cfg(target_os = "windows")]
-const FONT_FAMILY: &str = "Consolas";
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const FONT_FAMILY: &str = "DejaVu Sans Mono";
+/// What a terminal view tells the tab it is in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TerminalViewEvent {
+    /// The program set a new title.
+    TitleChanged,
+    /// The view got focus.
+    Focused,
+    /// The process exited; the view should go.
+    Exited,
+}
 
 /// A terminal pane in a window: draws the screen, sends keys to the process,
 /// and keeps the PTY's size in step with the window.
 pub struct TerminalView {
     pane: Rc<Pane>,
+    /// The profile the pane was opened with.
+    profile: String,
+    settings: ViewSettings,
     focus_handle: FocusHandle,
+    /// Whether to dim the pane while it has no focus.
+    dim_unfocused: bool,
+    /// Whether a blinking cursor is in its visible phase.
+    blink_on: bool,
+    /// When the user last typed, so the cursor stays solid while they do.
+    last_input: Instant,
+    /// When a key was sent that the program has not answered yet.
+    awaiting_echo: Option<Instant>,
+    /// When a key was sent whose answer is on the screen but not yet drawn.
+    /// The next frame logs the latency (`RUST_LOG=hideterm::latency=debug`).
+    echoed: Rc<StdCell<Option<Instant>>>,
     /// Where the grid was last drawn, to turn mouse positions into cells.
     layout: Rc<StdCell<Option<GridLayout>>>,
     /// Scroll distance not yet turned into whole lines.
@@ -62,7 +76,11 @@ pub struct TerminalView {
     /// Text an input method is still composing, shown at the cursor.
     marked_text: Option<String>,
     _events: Task<()>,
+    _blink: Task<()>,
+    _focus: Subscription,
 }
+
+impl EventEmitter<TerminalViewEvent> for TerminalView {}
 
 /// Where the grid is in the window.
 #[derive(Clone, Copy)]
@@ -118,11 +136,12 @@ impl GridLayout {
 }
 
 impl TerminalView {
-    /// Shows `pane`, redrawing whenever `events` reports a change and closing
-    /// the window when the process exits.
+    /// Shows `pane`, redrawing whenever `events` reports a change.
     pub fn new(
         pane: Pane,
         mut events: UnboundedReceiver<PaneEvent>,
+        profile: String,
+        settings: ViewSettings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -134,13 +153,13 @@ impl TerminalView {
                     batch.push(event);
                 }
                 let exited = batch.contains(&PaneEvent::Exited);
-                let updated = this.update_in(cx, |_, window, cx| {
+                let updated = this.update(cx, |this, cx| {
+                    if let Some(sent) = this.awaiting_echo.take() {
+                        this.echoed.set(Some(sent));
+                    }
                     for event in batch {
                         match event {
-                            PaneEvent::TitleChanged(title) => {
-                                let title = if title.is_empty() { "hideTerm" } else { &title };
-                                window.set_window_title(title);
-                            }
+                            PaneEvent::TitleChanged(_) => cx.emit(TerminalViewEvent::TitleChanged),
                             PaneEvent::ClipboardStore(text) => {
                                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                             }
@@ -149,7 +168,7 @@ impl TerminalView {
                         }
                     }
                     if exited {
-                        window.remove_window();
+                        cx.emit(TerminalViewEvent::Exited);
                     } else {
                         cx.notify();
                     }
@@ -160,17 +179,96 @@ impl TerminalView {
             }
         });
 
+        let blink_task = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(BLINK_INTERVAL).await;
+                let alive = this.update_in(cx, |this, window, cx| this.blink(window, cx));
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
+
         let focus_handle = cx.focus_handle();
-        focus_handle.focus(window, cx);
-        Self {
+        let focus = cx.on_focus(&focus_handle, window, |this, _, cx| {
+            this.blink_on = true;
+            cx.emit(TerminalViewEvent::Focused);
+        });
+        let mut view = Self {
             pane: Rc::new(pane),
+            profile,
+            settings: settings.clone(),
             focus_handle,
+            dim_unfocused: false,
+            blink_on: true,
+            last_input: Instant::now(),
+            awaiting_echo: None,
+            echoed: Rc::default(),
             layout: Rc::default(),
             pending_scroll: px(0.),
             selecting: false,
             reported_button: None,
             marked_text: None,
             _events: events_task,
+            _blink: blink_task,
+            _focus: focus,
+        };
+        view.apply_settings(&settings);
+        view
+    }
+
+    pub fn settings(&self) -> &ViewSettings {
+        &self.settings
+    }
+
+    pub fn profile(&self) -> &str {
+        &self.profile
+    }
+
+    pub fn focus_handle(&self) -> &FocusHandle {
+        &self.focus_handle
+    }
+
+    /// The program's title for the pane, if it set one.
+    pub fn title(&self) -> String {
+        self.pane.terminal().title().to_owned()
+    }
+
+    /// Switches to new settings, keeping the screen.
+    pub fn set_settings(&mut self, settings: ViewSettings, cx: &mut Context<Self>) {
+        if settings != self.settings {
+            self.apply_settings(&settings);
+            self.settings = settings;
+            cx.notify();
+        }
+    }
+
+    fn apply_settings(&mut self, settings: &ViewSettings) {
+        let mut terminal = self.pane.terminal();
+        terminal.set_palette(settings.palette.clone());
+        terminal.set_default_cursor(settings.cursor_shape, settings.cursor_blink);
+        terminal.set_scrollback_limit(settings.scrollback);
+    }
+
+    /// Dims the pane while another pane of its tab has focus.
+    pub fn set_dim_unfocused(&mut self, dim: bool, cx: &mut Context<Self>) {
+        if self.dim_unfocused != dim {
+            self.dim_unfocused = dim;
+            cx.notify();
+        }
+    }
+
+    /// Turns a blinking cursor on or off. The cursor stays on while the user
+    /// types and in panes without focus.
+    fn blink(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let blinks = self.focus_handle.is_focused(window)
+            && window.is_window_active()
+            && self.pane.terminal().cursor_blinks()
+            && self.last_input.elapsed() >= BLINK_INTERVAL;
+        let on = !blinks || !self.blink_on;
+        if on != self.blink_on {
+            self.blink_on = on;
+            cx.notify();
         }
     }
 
@@ -182,7 +280,7 @@ impl TerminalView {
         let keystroke = &event.keystroke;
         let options = KeyOptions {
             app_cursor: self.pane.terminal().modes().contains(Modes::APP_CURSOR),
-            option_as_meta: OPTION_AS_META,
+            option_as_meta: self.settings.option_as_meta,
         };
         let Some(bytes) = key_to_bytes(
             &keystroke.key,
@@ -199,6 +297,9 @@ impl TerminalView {
 
     /// Sends what the user typed, bringing the view back to the live screen.
     fn send_input(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        self.last_input = Instant::now();
+        self.awaiting_echo.get_or_insert(self.last_input);
+        self.blink_on = true;
         {
             let mut terminal = self.pane.terminal();
             terminal.scroll_to_bottom();
@@ -240,6 +341,11 @@ impl TerminalView {
         cx.notify();
     }
 
+    fn clear_scrollback(&mut self, _: &ClearScrollback, _: &mut Window, cx: &mut Context<Self>) {
+        self.pane.terminal().clear_scrollback();
+        cx.notify();
+    }
+
     fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let bytes = self.pane.terminal().paste_bytes(text);
         self.send_input(&bytes, cx);
@@ -264,7 +370,7 @@ impl TerminalView {
         };
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         cx.write_to_primary(ClipboardItem::new_string(text.clone()));
-        if COPY_ON_SELECT {
+        if self.settings.copy_on_select {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
@@ -391,8 +497,8 @@ impl TerminalView {
         }
     }
 
-    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let line_height = px(LINE_HEIGHT);
+    fn on_scroll(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let line_height = TextStyle::new(&self.settings).cell_size(window).height;
         self.pending_scroll += event.delta.pixel_delta(line_height).y;
         let lines = (self.pending_scroll / line_height) as isize;
         if lines == 0 {
@@ -539,13 +645,17 @@ impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
         let pane = self.pane.clone();
-        let background = to_hsla(effective_palette(&pane.terminal()).background);
-        let style = TextStyle::new(font(FONT_FAMILY));
+        let opacity = self.settings.opacity;
+        let background = to_hsla(effective_palette(&pane.terminal()).background).opacity(opacity);
+        let style = TextStyle::new(&self.settings);
+        let cursor_on = self.blink_on;
+        let shade = (self.dim_unfocused && !focused).then(|| background.opacity(UNFOCUSED_DIMMING));
         let entity = cx.entity();
         let view = entity.downgrade();
         let layout = self.layout.clone();
         let focus_handle = self.focus_handle.clone();
         let marked_text = self.marked_text.clone();
+        let echoed = self.echoed.clone();
 
         div()
             .track_focus(&self.focus_handle)
@@ -553,14 +663,16 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::clear_scrollback))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_scroll))
             .cursor_text()
+            .relative()
             .size_full()
-            .p(px(PADDING))
+            .p(self.settings.padding)
             .bg(background)
             .child(
                 canvas(
@@ -595,11 +707,21 @@ impl Render for TerminalView {
                             origin: bounds.origin,
                             cell,
                         };
-                        painter.paint(focused, marked_text.as_deref(), window, cx);
+                        painter.paint(focused, cursor_on, marked_text.as_deref(), window, cx);
+                        if let Some(sent) = echoed.take() {
+                            log::debug!(
+                                target: "hideterm::latency",
+                                "key to frame: {:.1} ms",
+                                sent.elapsed().as_secs_f64() * 1000.
+                            );
+                        }
                     },
                 )
                 .size_full(),
             )
+            .when_some(shade, |view, shade| {
+                view.child(div().absolute().inset_0().bg(shade))
+            })
     }
 }
 
@@ -633,17 +755,17 @@ fn core_button(button: MouseButton) -> Option<hideterm_core::MouseButton> {
 /// The font and metrics for drawing the grid.
 #[derive(Clone)]
 struct TextStyle {
-    font: Font,
+    font: gpui::Font,
     font_size: Pixels,
     line_height: Pixels,
 }
 
 impl TextStyle {
-    fn new(font: Font) -> Self {
+    fn new(settings: &ViewSettings) -> Self {
         Self {
-            font,
-            font_size: px(FONT_SIZE),
-            line_height: px(LINE_HEIGHT),
+            font: settings.font.clone(),
+            font_size: settings.font_size,
+            line_height: (settings.font_size * settings.line_height).round(),
         }
     }
 
@@ -668,7 +790,7 @@ fn fit_pane_to(pane: &Pane, bounds: Bounds<Pixels>, cell: gpui::Size<Pixels>) {
     }
 }
 
-fn to_hsla(rgb: Rgb) -> Hsla {
+pub fn to_hsla(rgb: Rgb) -> Hsla {
     Rgba {
         r: f32::from(rgb.r) / 255.,
         g: f32::from(rgb.g) / 255.,
@@ -735,12 +857,20 @@ struct Painter<'a> {
 }
 
 impl Painter<'_> {
-    fn paint(&self, focused: bool, marked: Option<&str>, window: &mut Window, cx: &mut gpui::App) {
+    fn paint(
+        &self,
+        focused: bool,
+        cursor_on: bool,
+        marked: Option<&str>,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) {
         let selection = to_hsla(self.palette.selection);
         for y in 0..self.terminal.rows() {
             let row = self.terminal.visible_row(y);
             self.paint_backgrounds(row, y, window);
-            if let Some(columns) = self.terminal.selected_columns(y) {
+            let selected = self.terminal.selected_columns(y);
+            if let Some(columns) = &selected {
                 let width = self.cell.width * columns.len() as f32;
                 let origin = self.cell_origin(columns.start, y);
                 window.paint_quad(fill(
@@ -748,11 +878,31 @@ impl Painter<'_> {
                     selection,
                 ));
             }
-            self.paint_text(row, y, window, cx);
+            match (selected, self.palette.selection_text) {
+                // Selected text in the theme's own color, if it has one.
+                (Some(columns), Some(text)) => {
+                    let cells = row.cells();
+                    let end = columns.end.min(cells.len());
+                    let start = columns.start.min(end);
+                    let recolored: Vec<Cell> = cells[start..end]
+                        .iter()
+                        .map(|cell| {
+                            let mut cell = cell.clone();
+                            cell.style.fg = Color::Rgb(text.r, text.g, text.b);
+                            cell.style.flags.remove(Flags::INVERSE | Flags::DIM);
+                            cell
+                        })
+                        .collect();
+                    self.paint_text(&cells[..start], 0, y, window, cx);
+                    self.paint_text(&recolored, start, y, window, cx);
+                    self.paint_text(&cells[end..], end, y, window, cx);
+                }
+                _ => self.paint_text(row.cells(), 0, y, window, cx),
+            }
         }
         if let Some(marked) = marked {
             self.paint_marked_text(marked, window, cx);
-        } else if self.terminal.cursor_visible() {
+        } else if self.terminal.cursor_visible() && (cursor_on || !focused) {
             self.paint_cursor(focused, window, cx);
         }
     }
@@ -818,12 +968,19 @@ impl Painter<'_> {
     /// Draws the row's text. Single-width cells are shaped together, with one
     /// run per style; each wide character is drawn on its own, so it can take
     /// two cells.
-    fn paint_text(&self, row: &Row, y: usize, window: &mut Window, cx: &mut gpui::App) {
-        let cells = row.cells();
+    fn paint_text(
+        &self,
+        cells: &[Cell],
+        first_col: usize,
+        y: usize,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) {
         let mut x = 0;
         while x < cells.len() {
             if cells[x].width == Width::Wide {
-                self.paint_cells(&cells[x..=x], x, y, Some(self.cell.width * 2.), window, cx);
+                let force = Some(self.cell.width * 2.);
+                self.paint_cells(&cells[x..=x], first_col + x, y, force, window, cx);
                 x += 1;
                 continue;
             }
@@ -841,7 +998,7 @@ impl Painter<'_> {
             {
                 self.paint_cells(
                     &cells[start..x],
-                    start,
+                    first_col + start,
                     y,
                     Some(self.cell.width),
                     window,
@@ -948,11 +1105,8 @@ impl Painter<'_> {
                 // stays readable.
                 if cell.c != ' ' {
                     let mut style = cell.style;
-                    style.fg = Color::Rgb(
-                        palette.background.r,
-                        palette.background.g,
-                        palette.background.b,
-                    );
+                    let text = palette.cursor_text.unwrap_or(palette.background);
+                    style.fg = Color::Rgb(text.r, text.g, text.b);
                     style
                         .flags
                         .remove(Flags::INVERSE | Flags::HIDDEN | Flags::DIM);

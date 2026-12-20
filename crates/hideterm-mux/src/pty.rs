@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -22,6 +23,27 @@ impl From<PtySize> for portable_pty::PtySize {
             // TODO(M4): pass the cell size in pixels, for programs that draw images.
             pixel_width: 0,
             pixel_height: 0,
+        }
+    }
+}
+
+/// What to run in a new PTY, and where.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpawnOptions {
+    /// The program and its arguments; the user's default shell if `None`.
+    pub command: Option<Vec<String>>,
+    /// The directory to start in; the user's home directory if `None`.
+    pub working_directory: Option<PathBuf>,
+    /// Variables added to the environment the program inherits.
+    pub env: Vec<(String, String)>,
+}
+
+impl SpawnOptions {
+    /// Runs `argv` instead of the shell.
+    pub fn command<S: AsRef<str>>(argv: &[S]) -> Self {
+        Self {
+            command: Some(argv.iter().map(|arg| arg.as_ref().to_owned()).collect()),
+            ..Self::default()
         }
     }
 }
@@ -55,23 +77,30 @@ pub struct Pty {
 }
 
 impl Pty {
-    /// Starts `argv` in a new PTY, or the user's default shell if `argv` is
-    /// `None`. The shell starts in the user's home directory.
-    pub fn spawn(argv: Option<&[&str]>, size: PtySize) -> Result<Self> {
+    /// Starts what `options` describes in a new PTY of `size`.
+    pub fn spawn(options: &SpawnOptions, size: PtySize) -> Result<Self> {
         let pair = native_pty_system()
             .openpty(size.into())
             .context("failed to open a PTY")?;
 
-        let mut command = match argv {
-            Some(argv) => CommandBuilder::from_argv(argv.iter().map(OsString::from).collect()),
-            None => {
-                let mut command = CommandBuilder::new_default_prog();
-                if let Some(home) = home_dir() {
-                    command.cwd(home);
-                }
-                command
+        let mut command = match &options.command {
+            Some(argv) if !argv.is_empty() => {
+                CommandBuilder::from_argv(argv.iter().map(OsString::from).collect())
             }
+            _ => CommandBuilder::new_default_prog(),
         };
+        let cwd = options
+            .working_directory
+            .as_ref()
+            .filter(|dir| dir.is_dir())
+            .map(|dir| dir.as_os_str().to_owned())
+            .or_else(home_dir);
+        if let Some(cwd) = cwd {
+            command.cwd(cwd);
+        }
+        for (name, value) in &options.env {
+            command.env(name, value);
+        }
         command.env("TERM", "xterm-256color");
         command.env("TERM_PROGRAM", "hideTerm");
         command.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));

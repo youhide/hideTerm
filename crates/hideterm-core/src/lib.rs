@@ -21,4 +21,5 @@ pub use modes::{CursorShape, Modes, MouseEncoding, MouseMode};
 pub use mouse::{MouseAction, MouseButton, MouseReport};
 pub use palette::{Palette, Rgb};
 pub use selection::{Point, Selection, SelectionKind, SelectionRange, Side};
+pub use state::DEFAULT_SCROLLBACK;
 pub use terminal::{Cursor, Terminal, TerminalEvent};

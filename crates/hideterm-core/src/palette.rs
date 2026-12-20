@@ -16,6 +16,23 @@ impl Rgb {
     pub const fn from_hex(hex: u32) -> Self {
         Self::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
     }
+
+    /// The color `amount` of the way from this one to `other` (0 to 1).
+    pub fn mix(self, other: Self, amount: f32) -> Self {
+        let channel =
+            |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * amount).round() as u8;
+        Self::new(
+            channel(self.r, other.r),
+            channel(self.g, other.g),
+            channel(self.b, other.b),
+        )
+    }
+
+    /// How bright the color looks, from 0 (black) to 1 (white).
+    pub fn luminance(self) -> f32 {
+        (0.2126 * f32::from(self.r) + 0.7152 * f32::from(self.g) + 0.0722 * f32::from(self.b))
+            / 255.
+    }
 }
 
 /// What each [`Color`] looks like. Programs can query and change it (OSC 4,
@@ -25,8 +42,12 @@ pub struct Palette {
     pub foreground: Rgb,
     pub background: Rgb,
     pub cursor: Rgb,
+    /// The character under a block cursor; `None` uses the background.
+    pub cursor_text: Option<Rgb>,
     /// Behind selected text.
     pub selection: Rgb,
+    /// Selected text; `None` keeps each character's own color.
+    pub selection_text: Option<Rgb>,
     /// 0–15: the ANSI colors; 16–231: a 6×6×6 color cube; 232–255: grays.
     pub colors: [Rgb; 256],
 }
@@ -56,7 +77,9 @@ impl Default for Palette {
             foreground: Rgb::from_hex(0xcdd6f4),
             background: Rgb::from_hex(0x1e1e2e),
             cursor: Rgb::from_hex(0xf5e0dc),
+            cursor_text: None,
             selection: Rgb::from_hex(0x585b70),
+            selection_text: None,
             colors,
         }
     }

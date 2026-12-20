@@ -1,0 +1,21 @@
+[package]
+name = "hideterm-config"
+description = "hideTerm's settings: TOML profiles, themes and key bindings, reloaded live."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+dirs.workspace = true
+hideterm-core.workspace = true
+log.workspace = true
+notify.workspace = true
+plist.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

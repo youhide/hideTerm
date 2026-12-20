@@ -14,9 +14,9 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![Status](https://img.shields.io/badge/status-early%20development-yellow)
 
-<img src="docs/assets/screenshot.png" width="760" alt="hideTerm window showing the terminal grid">
+<img src="docs/assets/screenshot.png" width="760" alt="hideTerm window with two tabs; the first is split into vim, git log and top">
 
-<sub>On Linux: <code>vim</code> with syntax highlighting, running in hideTerm.</sub>
+<sub>On Linux, with the Catppuccin Mocha theme: two tabs, the first split three ways into <code>vim</code>, <code>git log</code> and <code>top</code>.</sub>
 
 </div>
 
@@ -86,8 +86,12 @@ output), WASM plugins and optional AI.
 | ✅ | Lines reflow when the window is resized | M2 |
 | ✅ | Dead keys and input methods (Japanese, Chinese, Korean) | M2 |
 | ✅ | `vttest`, snapshot and fuzz tests, throughput benchmarks in CI | M2 |
-| 🗓️ | Tabs, splits, profiles and themes (including `.itermcolors` import) | M3 |
-| 🗓️ | Command palette, smooth scrolling, transparency and blur | M3 |
+| ✅ | Tabs and splits, with keyboard navigation and draggable dividers | M3 |
+| ✅ | Profiles and themes (including `.itermcolors` import), live reload | M3 |
+| ✅ | Light and dark themes that follow the system; built-in theme gallery | M3 |
+| ✅ | Command palette and configurable key bindings | M3 |
+| ✅ | Transparency and blur, configurable fonts, padding and line spacing | M3 |
+| 🗓️ | Smooth scrolling, tabs in the title bar, background image | M3 |
 | 🗓️ | Hotkey window, search, triggers, shell integration | M4 |
 | 🗓️ | Inline images (iTerm, kitty and sixel protocols) | M4 |
 | 🗓️ | `tmux -CC` integration and instant replay | M4 |
@@ -118,6 +122,10 @@ git clone https://github.com/youhide/hideTerm.git
 cd hideTerm && cargo run -p hideterm-ui
 ```
 
+**Make it yours:** open the command palette (`cmd-shift-p` on macOS,
+`ctrl-shift-p` elsewhere) and pick **Open Settings File**, or see
+[CONFIGURATION.md](docs/CONFIGURATION.md).
+
 **Test it**
 
 ```bash
@@ -129,8 +137,9 @@ cargo test --workspace
 ```
 crates/
 ├── hideterm-core   VT parser and terminal grid. No I/O, no GUI.
-├── hideterm-mux    Panes: a process in a PTY plus its screen. Later, tabs and splits.
-└── hideterm-ui     The app: windows, drawing and input, on GPUI.
+├── hideterm-mux    Panes (a process in a PTY plus its screen) and split layouts.
+├── hideterm-config Settings: profiles, themes and key bindings, reloaded live.
+└── hideterm-ui     The app: windows, tabs, drawing and input, on GPUI.
 ```
 
 The terminal core knows nothing about windows, GPUs or processes: bytes go in,
@@ -139,6 +148,7 @@ without touching it. Details in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentation
 
+- [Configuration](docs/CONFIGURATION.md): settings, themes, profiles and key bindings.
 - [Architecture](docs/ARCHITECTURE.md): how the code is split and how data flows.
 - [Roadmap](docs/ROADMAP.md): milestones, from M0 to the first release.
 - [Architecture Decision Records](docs/adr/README.md): the reasoning behind each major choice.

@@ -11,8 +11,8 @@ use crate::palette::{Palette, format_color_spec, parse_color_spec};
 use crate::selection::Selection;
 use crate::terminal::{Cursor, TerminalEvent};
 
-/// Lines kept above the primary screen.
-pub(crate) const MAX_SCROLLBACK: usize = 10_000;
+/// Lines kept above the primary screen, unless the user chose otherwise.
+pub const DEFAULT_SCROLLBACK: usize = 10_000;
 
 const TAB_WIDTH: usize = 8;
 
@@ -28,7 +28,7 @@ struct SavedCursor {
 }
 
 pub(crate) struct State {
-    primary: Grid,
+    pub(crate) primary: Grid,
     alternate: Grid,
     pub(crate) alt_active: bool,
 
@@ -49,6 +49,9 @@ pub(crate) struct State {
     pub(crate) mouse_mode: MouseMode,
     pub(crate) mouse_encoding: MouseEncoding,
     pub(crate) cursor_shape: CursorShape,
+    /// The cursor the user chose, which programs return to with DECSCUSR 0
+    /// and resets.
+    pub(crate) default_cursor: (CursorShape, bool),
     tab_stops: Vec<bool>,
     charsets: [Charset; 4],
     active_charset: usize,
@@ -56,6 +59,9 @@ pub(crate) struct State {
 
     pub(crate) title: String,
     pub(crate) palette: Palette,
+    /// The colors the user chose, which programs return to with OSC 104,
+    /// 110, 111 and 112.
+    pub(crate) base_palette: Palette,
     /// How many lines the view is scrolled back into the scrollback.
     pub(crate) display_offset: usize,
     /// What the user selected with the mouse, if anything.
@@ -68,7 +74,7 @@ pub(crate) struct State {
 
 impl State {
     pub(crate) fn new(cols: usize, rows: usize) -> Self {
-        let primary = Grid::new(cols, rows, MAX_SCROLLBACK);
+        let primary = Grid::new(cols, rows, DEFAULT_SCROLLBACK);
         let (cols, rows) = (primary.cols(), primary.rows());
         Self {
             alternate: Grid::new(cols, rows, 0),
@@ -85,12 +91,14 @@ impl State {
             mouse_mode: MouseMode::None,
             mouse_encoding: MouseEncoding::Default,
             cursor_shape: CursorShape::Block,
+            default_cursor: (CursorShape::Block, false),
             tab_stops: default_tab_stops(cols),
             charsets: [Charset::Ascii; 4],
             active_charset: 0,
             last_printed: None,
             title: String::new(),
             palette: Palette::default(),
+            base_palette: Palette::default(),
             display_offset: 0,
             selection: None,
             responses: Vec::new(),
@@ -689,15 +697,30 @@ impl State {
         self.saved_primary = SavedCursor::default();
         self.saved_alternate = SavedCursor::default();
         self.wrap_pending = false;
-        self.cursor_shape = CursorShape::Block;
+        self.reset_cursor_style();
     }
 
-    /// RIS: back to the state of a new terminal, keeping its size and palette.
+    /// Back to the cursor shape and blinking the user chose.
+    pub(crate) fn reset_cursor_style(&mut self) {
+        let (shape, blink) = self.default_cursor;
+        self.cursor_shape = shape;
+        self.modes.set(Modes::CURSOR_BLINK, blink);
+    }
+
+    /// RIS: back to the state of a new terminal, keeping its size and the
+    /// user's settings. Colors the program changed go back to the user's.
     fn full_reset(&mut self) {
-        let palette = std::mem::take(&mut self.palette);
         let (cols, rows) = (self.cols(), self.rows());
+        let palette = std::mem::take(&mut self.base_palette);
+        let scrollback = self.primary.max_scrollback();
+        let default_cursor = self.default_cursor;
         *self = Self::new(cols, rows);
-        self.palette = palette;
+        self.primary.set_max_scrollback(scrollback);
+        self.palette = palette.clone();
+        self.base_palette = palette;
+        self.default_cursor = default_cursor;
+        self.reset_cursor_style();
+        self.events.push(TerminalEvent::PaletteChanged);
         self.events.push(TerminalEvent::TitleChanged);
     }
 
@@ -755,6 +778,32 @@ impl State {
             }
             _ => {}
         }
+    }
+
+    /// OSC 104 (palette entries, or all of them), 110 (foreground), 111
+    /// (background), 112 (cursor): back to the user's colors.
+    fn reset_color_osc(&mut self, params: &[&[u8]]) {
+        let base = &self.base_palette;
+        match params[0] {
+            b"104" => {
+                let indices: Vec<usize> = params[1..]
+                    .iter()
+                    .filter_map(|index| parse_number(index))
+                    .filter(|&i| i < 256)
+                    .collect();
+                if params[1..].iter().all(|p| p.is_empty()) {
+                    self.palette.colors = base.colors;
+                } else {
+                    for i in indices {
+                        self.palette.colors[i] = base.colors[i];
+                    }
+                }
+            }
+            b"110" => self.palette.foreground = base.foreground,
+            b"111" => self.palette.background = base.background,
+            _ => self.palette.cursor = base.cursor,
+        }
+        self.events.push(TerminalEvent::PaletteChanged);
     }
 
     /// OSC 52: the program puts text on the clipboard. Reading the clipboard
@@ -1059,13 +1108,17 @@ impl Perform for State {
             // DECSCUSR: cursor shape.
             ('q', [b' ']) => {
                 let style = first.unwrap_or(0);
-                self.cursor_shape = match style {
-                    3 | 4 => CursorShape::Underline,
-                    5 | 6 => CursorShape::Bar,
-                    _ => CursorShape::Block,
-                };
-                self.modes
-                    .set(Modes::CURSOR_BLINK, matches!(style, 0 | 1 | 3 | 5));
+                if style == 0 {
+                    self.reset_cursor_style();
+                } else {
+                    self.cursor_shape = match style {
+                        3 | 4 => CursorShape::Underline,
+                        5 | 6 => CursorShape::Bar,
+                        _ => CursorShape::Block,
+                    };
+                    self.modes
+                        .set(Modes::CURSOR_BLINK, matches!(style, 1 | 3 | 5));
+                }
             }
             // DECSTR: soft reset.
             ('p', [b'!']) => self.soft_reset(),
@@ -1133,6 +1186,7 @@ impl Perform for State {
                 self.set_title(title);
             }
             Some(b"4" | b"10" | b"11" | b"12") => self.color_osc(params, terminator),
+            Some(b"104" | b"110" | b"111" | b"112") => self.reset_color_osc(params),
             Some(b"52") => self.clipboard_osc(params),
             // TODO(M4): OSC 7 (working directory), 8 (hyperlinks), 133 (prompt marks).
             _ => {}

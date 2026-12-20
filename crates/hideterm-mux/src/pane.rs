@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use hideterm_core::{Modes, Terminal, TerminalEvent};
 
-use crate::pty::{Pty, PtySize, PtyWriter};
+use crate::pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 
 /// What a [`Pane`] reports to whoever displays it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,11 +38,11 @@ pub struct Pane {
 }
 
 impl Pane {
-    /// Starts `argv` (or the default shell, if `None`) in a pane of `size`.
+    /// Starts what `options` describes in a pane of `size`.
     ///
     /// `on_event` runs on the reader thread: keep it short, e.g. send the
     /// event over a channel.
-    pub fn spawn<F>(argv: Option<&[&str]>, size: PtySize, on_event: F) -> Result<Self>
+    pub fn spawn<F>(options: &SpawnOptions, size: PtySize, on_event: F) -> Result<Self>
     where
         F: Fn(PaneEvent) + Send + Sync + 'static,
     {
@@ -50,7 +50,7 @@ impl Pane {
             size.cols.into(),
             size.rows.into(),
         )));
-        let mut pty = Pty::spawn(argv, size)?;
+        let mut pty = Pty::spawn(options, size)?;
         let writer = pty.writer();
 
         let on_event = Arc::new(on_event);

@@ -125,8 +125,49 @@ impl Terminal {
         self.state.modes.contains(Modes::REVERSE_VIDEO)
     }
 
+    /// Sets the user's colors. Colors the program changed are replaced too.
     pub fn set_palette(&mut self, palette: Palette) {
-        self.state.palette = palette;
+        self.state.palette = palette.clone();
+        self.state.base_palette = palette;
+    }
+
+    /// Sets the cursor the user chose. Programs may change it; a reset or
+    /// DECSCUSR 0 brings it back.
+    pub fn set_default_cursor(&mut self, shape: CursorShape, blink: bool) {
+        let changed_by_program =
+            (self.state.cursor_shape, self.cursor_blinks()) != self.state.default_cursor;
+        self.state.default_cursor = (shape, blink);
+        if !changed_by_program {
+            self.state.reset_cursor_style();
+        }
+    }
+
+    /// Whether the cursor should blink.
+    pub fn cursor_blinks(&self) -> bool {
+        self.state.modes.contains(Modes::CURSOR_BLINK)
+    }
+
+    /// Forgets the lines above the screen.
+    pub fn clear_scrollback(&mut self) {
+        self.state.primary.clear_scrollback();
+        self.state.display_offset = 0;
+        self.state.selection = None;
+    }
+
+    /// How many lines the scrollback keeps at most.
+    pub fn scrollback_limit(&self) -> usize {
+        self.state.primary.max_scrollback()
+    }
+
+    /// Changes how many lines the scrollback keeps, dropping the oldest if
+    /// there are too many.
+    pub fn set_scrollback_limit(&mut self, lines: usize) {
+        self.state.primary.set_max_scrollback(lines);
+        self.state.display_offset = self
+            .state
+            .display_offset
+            .min(self.state.primary.scrollback_len());
+        self.state.selection = None;
     }
 
     // ----- Viewing the scrollback -----
@@ -250,6 +291,7 @@ impl Terminal {
 mod tests {
     use super::*;
     use crate::cell::{Color, Flags, Width};
+    use crate::palette::Rgb;
 
     fn run(cols: usize, rows: usize, input: &str) -> Terminal {
         let mut term = Terminal::new(cols, rows);
@@ -863,5 +905,74 @@ mod tests {
             term.paste_bytes("x\x1b[201~rm -rf"),
             b"\x1b[200~xrm -rf\x1b[201~"
         );
+    }
+
+    // ----- User settings -----
+
+    fn user_palette() -> Palette {
+        let mut palette = Palette {
+            foreground: Rgb::new(1, 2, 3),
+            ..Palette::default()
+        };
+        palette.colors[1] = Rgb::new(4, 5, 6);
+        palette
+    }
+
+    #[test]
+    fn programs_can_reset_colors_to_the_users() {
+        let mut term = Terminal::new(10, 2);
+        term.set_palette(user_palette());
+        term.advance(b"\x1b]4;1;#ffffff\x07\x1b]10;#ffffff\x07");
+        assert_eq!(term.palette().colors[1], Rgb::new(255, 255, 255));
+        term.advance(b"\x1b]104;1\x07\x1b]110\x07");
+        assert_eq!(term.palette().colors[1], Rgb::new(4, 5, 6));
+        assert_eq!(term.palette().foreground, Rgb::new(1, 2, 3));
+
+        term.advance(b"\x1b]4;1;#ffffff\x07\x1b]104\x07");
+        assert_eq!(term.palette().colors[1], Rgb::new(4, 5, 6));
+    }
+
+    #[test]
+    fn full_reset_keeps_the_users_settings() {
+        let mut term = Terminal::new(10, 2);
+        term.set_palette(user_palette());
+        term.set_default_cursor(CursorShape::Bar, true);
+        term.set_scrollback_limit(5);
+        term.advance(b"\x1b]10;#ffffff\x07\x1b[2 q\x1bc");
+        assert_eq!(term.palette().foreground, Rgb::new(1, 2, 3));
+        assert_eq!(term.cursor_shape(), CursorShape::Bar);
+        assert!(term.cursor_blinks());
+        assert_eq!(term.scrollback_limit(), 5);
+    }
+
+    #[test]
+    fn decscusr_zero_returns_to_the_users_cursor() {
+        let mut term = Terminal::new(10, 2);
+        term.set_default_cursor(CursorShape::Underline, false);
+        assert_eq!(term.cursor_shape(), CursorShape::Underline);
+        term.advance(b"\x1b[5 q");
+        assert_eq!(term.cursor_shape(), CursorShape::Bar);
+        assert!(term.cursor_blinks());
+        // A program's choice survives the user changing their default...
+        term.set_default_cursor(CursorShape::Block, false);
+        assert_eq!(term.cursor_shape(), CursorShape::Bar);
+        // ...until the program asks for the default.
+        term.advance(b"\x1b[0 q");
+        assert_eq!(term.cursor_shape(), CursorShape::Block);
+        assert!(!term.cursor_blinks());
+    }
+
+    #[test]
+    fn lowering_the_scrollback_limit_drops_the_oldest_lines() {
+        let mut term = run(5, 2, "1\r\n2\r\n3\r\n4\r\n5");
+        assert_eq!(term.grid().scrollback_len(), 3);
+        term.scroll_display(3);
+        term.set_scrollback_limit(1);
+        assert_eq!(term.grid().scrollback_len(), 1);
+        assert_eq!(term.display_offset(), 1);
+        term.scroll_display(-1);
+        term.advance(b"\r\n6");
+        assert_eq!(term.grid().scrollback_len(), 1);
+        assert_eq!(term.screen_lines(), ["5", "6"]);
     }
 }

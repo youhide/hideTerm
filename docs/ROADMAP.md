@@ -57,18 +57,22 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 
 ## M3: everyday use
 
-- [ ] Tabs and splits (horizontal and vertical), with keyboard navigation.
-- [ ] `hideterm-config` crate: TOML profiles with live reload.
-- [ ] Color themes, including importing `.itermcolors` files.
-- [ ] Configurable fonts, ligatures and fallback.
-- [ ] Configurable key bindings.
-- [ ] Command palette: every action searchable by name.
+- [x] Tabs and splits (horizontal and vertical), with keyboard navigation,
+      draggable dividers and pane zoom.
+- [x] `hideterm-config` crate: TOML profiles with live reload.
+- [x] Color themes, including importing `.itermcolors` files.
+- [x] Configurable fonts, ligatures and fallback.
+- [x] Configurable key bindings.
+- [x] Command palette: every action searchable by name, plus themes and profiles.
 - [ ] Smooth scrolling and 120 Hz frame pacing.
-- [ ] Measure input latency (key press to glyph on screen) and track it.
-- [ ] Background transparency and blur (vibrancy on macOS, Mica/Acrylic on Windows).
-- [ ] Looks: integrated tabs and title bar, animated cursor, background image,
-      adjustable padding and line spacing, light/dark themes that follow the system.
-- [ ] Built-in theme gallery (Catppuccin, Dracula, Solarized, Tokyo Night...).
+- [x] Measure input latency (key press to the program's answer on screen).
+- [ ] Track input latency over time, in CI.
+- [x] Background transparency and blur.
+- [ ] Vibrancy on macOS, Mica/Acrylic on Windows.
+- [x] Adjustable padding and line spacing; light/dark themes that follow the system;
+      blinking cursor; dimmed panes without focus.
+- [ ] Tabs integrated in the title bar, animated cursor, background image.
+- [x] Built-in theme gallery (Catppuccin, Dracula, Solarized, Tokyo Night...).
 
 ## M4: the iTerm touch
 

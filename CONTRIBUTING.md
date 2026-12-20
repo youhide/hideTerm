@@ -75,6 +75,16 @@ To profile, `examples/feed.rs` feeds a file to a terminal, which suits
 cargo run --release -p hideterm-core --example feed -- some-output.txt
 ```
 
+### Input latency
+
+With `RUST_LOG=hideterm::latency=debug`, hideTerm logs how long each key
+takes to come back on screen: from sending it to the program to the first
+frame drawn after the program answers.
+
+```bash
+RUST_LOG=hideterm::latency=debug cargo run --release -p hideterm-ui
+```
+
 ## Code rules
 
 - **Crate boundaries** (see [ARCHITECTURE.md](docs/ARCHITECTURE.md)):

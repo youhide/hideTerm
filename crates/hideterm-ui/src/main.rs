@@ -1,51 +1,82 @@
 //! hideTerm: a GPU-accelerated, cross-platform terminal.
 
+mod app_state;
+mod command_palette;
 mod input;
+mod keys;
 mod terminal_view;
+mod workspace;
 
+use futures::StreamExt;
 use gpui::{
-    App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, actions,
-    prelude::*, px, size,
+    App, Bounds, Global, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, prelude::*,
+    px, size,
 };
 use gpui_platform::application;
-use hideterm_mux::{Pane, PtySize};
+use hideterm_config::ConfigWatcher;
 
-use crate::terminal_view::{Copy, KEY_CONTEXT, Paste, SelectAll, TerminalView};
+use crate::app_state::AppState;
+use crate::keys::*;
+use crate::workspace::{Workspace, background_appearance};
 
-actions!(hideterm, [Quit]);
+/// How much the zoom commands change the font size, in points.
+const ZOOM_STEP: f32 = 1.;
 
-/// The size the shell starts with; the window corrects it on the first frame.
-const INITIAL_SIZE: PtySize = PtySize { cols: 80, rows: 24 };
+/// Keeps the configuration watched for as long as the application runs.
+struct Watcher(#[allow(dead_code)] ConfigWatcher);
 
-/// Copy, paste and select all. Elsewhere than macOS they take Shift as well,
-/// because Ctrl+C and Ctrl+V belong to the program in the terminal.
-// TODO(M3): let the user change key bindings.
-fn bind_terminal_keys(cx: &mut App) {
-    let context = Some(KEY_CONTEXT);
-    if cfg!(target_os = "macos") {
-        cx.bind_keys([
-            KeyBinding::new("cmd-c", Copy, context),
-            KeyBinding::new("cmd-v", Paste, context),
-            KeyBinding::new("cmd-a", SelectAll, context),
-        ]);
-    } else {
-        cx.bind_keys([
-            KeyBinding::new("ctrl-shift-c", Copy, context),
-            KeyBinding::new("ctrl-shift-v", Paste, context),
-            KeyBinding::new("shift-insert", Paste, context),
-            KeyBinding::new("ctrl-shift-a", SelectAll, context),
-        ]);
-    }
-}
+impl Global for Watcher {}
 
 fn main() {
     env_logger::init();
 
     application().run(|cx: &mut App| {
+        cx.set_global(AppState::load(hideterm_config::config_dir()));
+        apply_key_bindings(cx);
+        watch_config(cx);
+
         cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-        bind_terminal_keys(cx);
-        cx.set_menus([Menu::new("hideTerm").items([MenuItem::action("Quit hideTerm", Quit)])]);
+        cx.on_action(|_: &NewWindow, cx| open_window(cx));
+        cx.on_action(|_: &OpenConfig, cx| open_config(cx));
+        cx.on_action(|_: &ReloadConfig, cx| reload_config(cx));
+        cx.on_action(|_: &IncreaseFontSize, cx| zoom(ZOOM_STEP, cx));
+        cx.on_action(|_: &DecreaseFontSize, cx| zoom(-ZOOM_STEP, cx));
+        cx.on_action(|_: &ResetFontSize, cx| {
+            cx.update_global::<AppState, _>(|state, _| state.font_delta = 0.);
+        });
+        cx.set_menus([
+            Menu::new("hideTerm").items([
+                MenuItem::action("Settings…", OpenConfig),
+                MenuItem::separator(),
+                MenuItem::action("Quit hideTerm", Quit),
+            ]),
+            Menu::new("Shell").items([
+                MenuItem::action("New Window", NewWindow),
+                MenuItem::action("New Tab", NewTab),
+                MenuItem::separator(),
+                MenuItem::action("Split Right", SplitRight),
+                MenuItem::action("Split Down", SplitDown),
+                MenuItem::separator(),
+                MenuItem::action("Close Pane", ClosePane),
+                MenuItem::action("Close Tab", CloseTab),
+            ]),
+            Menu::new("Edit").items([
+                MenuItem::action("Copy", Copy),
+                MenuItem::action("Paste", Paste),
+                MenuItem::action("Select All", SelectAll),
+                MenuItem::separator(),
+                MenuItem::action("Clear Scrollback", ClearScrollback),
+            ]),
+            Menu::new("View").items([
+                MenuItem::action("Command Palette", ToggleCommandPalette),
+                MenuItem::separator(),
+                MenuItem::action("Make Text Bigger", IncreaseFontSize),
+                MenuItem::action("Make Text Smaller", DecreaseFontSize),
+                MenuItem::action("Reset Text Size", ResetFontSize),
+                MenuItem::separator(),
+                MenuItem::action("Zoom Pane", ToggleZoom),
+            ]),
+        ]);
 
         // Closing the last window quits, on every platform.
         cx.on_window_closed(|cx, _| {
@@ -55,31 +86,120 @@ fn main() {
         })
         .detach();
 
-        let (events_tx, events_rx) = futures::channel::mpsc::unbounded();
-        let pane = match Pane::spawn(None, INITIAL_SIZE, move |event| {
-            let _ = events_tx.unbounded_send(event);
-        }) {
-            Ok(pane) => pane,
-            Err(error) => {
-                eprintln!("hideterm: could not start the shell: {error:#}");
-                cx.quit();
-                return;
-            }
-        };
-
-        let bounds = Bounds::centered(None, size(px(900.), px(600.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("hideTerm".into()),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-            |window, cx| cx.new(|cx| TerminalView::new(pane, events_rx, window, cx)),
-        )
-        .detach_and_log_err(cx);
+        open_window(cx);
         cx.activate(true);
     });
+}
+
+/// Binds the keys, reporting mistakes in `[keys]` with the other settings
+/// errors.
+fn apply_key_bindings(cx: &mut App) {
+    let errors = keys::bind_keys(cx);
+    if !errors.is_empty() {
+        let message = errors.join("; ");
+        log::error!("{message}");
+        cx.update_global::<AppState, _>(|state, _| {
+            state.error = Some(match state.error.take() {
+                Some(error) => format!("{error}; {message}"),
+                None => message,
+            });
+        });
+    }
+}
+
+/// Reloads the configuration whenever its files change.
+fn watch_config(cx: &mut App) {
+    let Some(dir) = cx.global::<AppState>().config_dir.clone() else {
+        return;
+    };
+    let (tx, mut rx) = futures::channel::mpsc::unbounded();
+    match hideterm_config::watch(&dir, move |result| {
+        let _ = tx.unbounded_send(result);
+    }) {
+        Ok(watcher) => cx.set_global(Watcher(watcher)),
+        Err(error) => {
+            log::warn!("settings will not reload by themselves: {error:#}");
+            return;
+        }
+    }
+    cx.spawn(async move |cx| {
+        while let Some(result) = rx.next().await {
+            cx.update(|cx| {
+                cx.update_global::<AppState, _>(|state, _| state.reloaded(result));
+                apply_key_bindings(cx);
+            });
+        }
+    })
+    .detach();
+}
+
+fn reload_config(cx: &mut App) {
+    let Some(dir) = cx.global::<AppState>().config_dir.clone() else {
+        return;
+    };
+    let result = hideterm_config::Config::load(&dir);
+    cx.update_global::<AppState, _>(|state, _| state.reloaded(result));
+    apply_key_bindings(cx);
+}
+
+/// Opens the config file in the system's editor, creating it first.
+fn open_config(cx: &mut App) {
+    let Some(path) = cx.global::<AppState>().config_file() else {
+        log::warn!("this system has no place for a config file");
+        return;
+    };
+    if !path.exists() {
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, hideterm_config::TEMPLATE));
+        if let Err(error) = written {
+            log::error!("could not create {}: {error}", path.display());
+            return;
+        }
+    }
+    cx.open_with_system(&path);
+}
+
+fn zoom(points: f32, cx: &mut App) {
+    cx.update_global::<AppState, _>(|state, _| state.zoom(points));
+}
+
+/// Opens a window with a tab of the default profile, sized to the
+/// configured number of cells.
+fn open_window(cx: &mut App) {
+    let state = cx.global::<AppState>();
+    let profile = state.default_profile();
+    let settings = state.view_settings(&profile, gpui::WindowAppearance::Dark);
+    let (columns, rows) = state.window_cells();
+    let (opacity, blur) = state.window_background();
+
+    let text_system = cx.text_system();
+    let font_id = text_system.resolve_font(&settings.font);
+    let cell_width = text_system
+        .advance(font_id, settings.font_size, 'm')
+        .map(|advance| advance.width)
+        .unwrap_or(settings.font_size * 0.6);
+    let cell_height = (settings.font_size * settings.line_height).round();
+    let window_size = size(
+        cell_width * f32::from(columns) + settings.padding * 2. + px(1.),
+        cell_height * f32::from(rows) + settings.padding * 2.,
+    );
+
+    let bounds = Bounds::centered(None, window_size, cx);
+    cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("hideTerm".into()),
+                ..Default::default()
+            }),
+            window_background: background_appearance(opacity, blur),
+            window_min_size: Some(size(px(200.), px(120.))),
+            app_id: Some("hideterm".into()),
+            ..Default::default()
+        },
+        move |window, cx| cx.new(|cx| Workspace::new(&profile, window, cx)),
+    )
+    .detach_and_log_err(cx);
 }

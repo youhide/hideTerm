@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use hideterm_mux::{Pane, PaneEvent, PtySize};
+use hideterm_mux::{Pane, PaneEvent, PtySize, SpawnOptions};
 
 const SIZE: PtySize = PtySize { cols: 80, rows: 24 };
 
@@ -50,10 +50,36 @@ fn wait_for_text(pane: &Pane, events: &mpsc::Receiver<PaneEvent>, text: &str) {
 }
 
 #[test]
+fn processes_get_the_environment_and_directory_asked_for() {
+    #[cfg(unix)]
+    let argv = ["sh", "-c", "echo \"$HIDETERM_TEST:$(pwd)\""];
+    #[cfg(windows)]
+    let argv = ["cmd.exe", "/C", "echo %HIDETERM_TEST%:%CD%"];
+    let dir = std::env::temp_dir().join(format!("hideterm-cwd-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create a directory to start in");
+    let options = SpawnOptions {
+        working_directory: Some(dir.clone()),
+        env: vec![("HIDETERM_TEST".into(), "env-ok".into())],
+        ..SpawnOptions::command(&argv)
+    };
+    let (tx, rx) = mpsc::channel();
+    let pane = Pane::spawn(&options, SIZE, move |event| {
+        let _ = tx.send(event);
+    })
+    .expect("spawn a shell in a pane");
+    // The directory's name is enough, and avoids the symlinks (macOS) and
+    // short names (Windows) a full path can come back with.
+    wait_for_text(&pane, &rx, "env-ok:");
+    wait_for_text(&pane, &rx, &format!("hideterm-cwd-{}", std::process::id()));
+    drop(pane);
+    let _ = std::fs::remove_dir(&dir);
+}
+
+#[test]
 fn process_output_reaches_the_screen() {
     let (tx, rx) = mpsc::channel();
     let argv = echo("hideterm-pane-ok");
-    let pane = Pane::spawn(Some(&argv), SIZE, move |event| {
+    let pane = Pane::spawn(&SpawnOptions::command(&argv), SIZE, move |event| {
         let _ = tx.send(event);
     })
     .expect("spawn echo in a pane");
@@ -65,7 +91,7 @@ fn process_output_reaches_the_screen() {
 fn reports_exit() {
     let (tx, rx) = mpsc::channel();
     let argv = echo("bye");
-    let _pane = Pane::spawn(Some(&argv), SIZE, move |event| {
+    let _pane = Pane::spawn(&SpawnOptions::command(&argv), SIZE, move |event| {
         let _ = tx.send(event);
     })
     .expect("spawn echo in a pane");
@@ -82,7 +108,7 @@ fn reports_exit() {
 #[test]
 fn reports_title_changes() {
     let (tx, rx) = mpsc::channel();
-    let _pane = Pane::spawn(Some(SET_TITLE), SIZE, move |event| {
+    let _pane = Pane::spawn(&SpawnOptions::command(SET_TITLE), SIZE, move |event| {
         let _ = tx.send(event);
     })
     .expect("spawn printf in a pane");
@@ -105,7 +131,7 @@ fn reports_title_changes() {
 #[test]
 fn input_reaches_the_process() {
     let (tx, rx) = mpsc::channel();
-    let pane = Pane::spawn(Some(&["cat"]), SIZE, move |event| {
+    let pane = Pane::spawn(&SpawnOptions::command(&["cat"]), SIZE, move |event| {
         let _ = tx.send(event);
     })
     .expect("spawn cat in a pane");

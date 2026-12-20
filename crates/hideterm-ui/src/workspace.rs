@@ -1,0 +1,807 @@
+//! A window's tabs, the split panes in each, and the tab bar.
+
+use std::collections::HashMap;
+
+use gpui::{
+    App, ClickEvent, Context, DispatchPhase, Entity, FocusHandle, Hsla, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString, Subscription, WeakEntity,
+    Window, WindowBackgroundAppearance, canvas, div, prelude::*, px,
+};
+use hideterm_core::Rgb;
+use hideterm_mux::{Axis, Direction, Divider, Layout, Pane, PaneId, PtySize, Rect};
+
+use crate::app_state::{AppState, ViewSettings};
+use crate::command_palette::{CommandPalette, PaletteEvent, PaletteItem};
+use crate::keys::*;
+use crate::terminal_view::{TerminalView, TerminalViewEvent};
+
+/// The key context workspace shortcuts are bound in.
+pub const KEY_CONTEXT: &str = "Workspace";
+
+/// The size a new pane starts with; it fits itself to its place on the
+/// first frame.
+const INITIAL_SIZE: PtySize = PtySize { cols: 80, rows: 24 };
+const TAB_BAR_HEIGHT: f32 = 34.;
+/// The space between split panes, where the divider line is drawn.
+const DIVIDER: f32 = 1.;
+/// How far on each side of a divider the mouse can grab it.
+const DIVIDER_GRAB: f32 = 4.;
+/// How much a resize command moves a divider, as a share of the split.
+const RESIZE_STEP: f32 = 0.05;
+
+struct Tab {
+    layout: Layout,
+    panes: HashMap<PaneId, PaneView>,
+}
+
+struct PaneView {
+    view: Entity<TerminalView>,
+    _subscription: Subscription,
+}
+
+impl Tab {
+    fn focused_view(&self) -> &Entity<TerminalView> {
+        &self.panes[&self.layout.focused()].view
+    }
+}
+
+/// The colors of the window's own parts, taken from the focused pane's theme.
+#[derive(Clone, Copy)]
+pub struct Chrome {
+    pub background: Hsla,
+    pub bar: Hsla,
+    pub hover: Hsla,
+    pub text: Hsla,
+    pub muted_text: Hsla,
+    pub divider: Hsla,
+    pub accent: Hsla,
+    pub error: Hsla,
+}
+
+impl Chrome {
+    pub fn from_settings(settings: &ViewSettings) -> Self {
+        let palette = &settings.palette;
+        let (bg, fg) = (palette.background, palette.foreground);
+        let color = |rgb: Rgb| crate::terminal_view::to_hsla(rgb);
+        Self {
+            background: color(bg).opacity(settings.opacity),
+            bar: color(bg.mix(fg, 0.07)).opacity(settings.opacity.max(0.85)),
+            hover: color(bg.mix(fg, 0.14)),
+            text: color(fg),
+            muted_text: color(bg.mix(fg, 0.6)),
+            divider: color(bg.mix(fg, 0.25)),
+            accent: color(palette.colors[4]),
+            error: color(palette.colors[1]),
+        }
+    }
+}
+
+/// A window: tabs of terminal panes.
+pub struct Workspace {
+    tabs: Vec<Tab>,
+    active: usize,
+    next_pane: u64,
+    focus_handle: FocusHandle,
+    /// The divider being dragged with the mouse.
+    dragging: Option<Divider>,
+    palette: Option<(Entity<CommandPalette>, Subscription)>,
+    /// A message hidden by the user, so it is not shown again until it changes.
+    dismissed_notice: Option<String>,
+    /// Why the last pane could not be started, if it failed.
+    spawn_error: Option<String>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Workspace {
+    /// A window with one tab of `profile`. If its shell cannot start, the
+    /// window shows why instead.
+    pub fn new(profile: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let subscriptions = vec![
+            cx.observe_global_in::<AppState>(window, |this, window, cx| {
+                this.refresh_settings(window, cx);
+            }),
+            cx.observe_window_appearance(window, |this, window, cx| {
+                this.refresh_settings(window, cx);
+            }),
+        ];
+        let mut workspace = Self {
+            tabs: Vec::new(),
+            active: 0,
+            next_pane: 0,
+            focus_handle: cx.focus_handle(),
+            dragging: None,
+            palette: None,
+            dismissed_notice: None,
+            spawn_error: None,
+            _subscriptions: subscriptions,
+        };
+        workspace.open_tab(profile, window, cx);
+        workspace
+    }
+
+    // ----- Panes -----
+
+    /// Starts a pane of `profile`. Shows why if it cannot.
+    fn spawn_pane(
+        &mut self,
+        profile: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(PaneId, PaneView)> {
+        let state = cx.global::<AppState>();
+        let options = state.spawn_options(profile);
+        let settings = state.view_settings(profile, window.appearance());
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        let pane = match Pane::spawn(&options, INITIAL_SIZE, move |event| {
+            let _ = tx.unbounded_send(event);
+        }) {
+            Ok(pane) => pane,
+            Err(error) => {
+                let message = format!("Could not start {}: {error:#}", describe(&options));
+                log::error!("{message}");
+                self.spawn_error = Some(message);
+                cx.notify();
+                return None;
+            }
+        };
+        self.spawn_error = None;
+        let id = PaneId(self.next_pane);
+        self.next_pane += 1;
+        let profile = profile.to_owned();
+        let view = cx.new(|cx| TerminalView::new(pane, rx, profile, settings, window, cx));
+        let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
+            this.on_terminal_event(id, event, window, cx);
+        });
+        Some((
+            id,
+            PaneView {
+                view,
+                _subscription: subscription,
+            },
+        ))
+    }
+
+    fn on_terminal_event(
+        &mut self,
+        id: PaneId,
+        event: &TerminalViewEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            TerminalViewEvent::TitleChanged => {
+                self.update_title(window, cx);
+                cx.notify();
+            }
+            TerminalViewEvent::Focused => {
+                if let Some(tab) = self.tabs.get_mut(self.active)
+                    && tab.layout.contains(id)
+                    && tab.layout.focused() != id
+                {
+                    tab.layout.focus(id);
+                    self.update_title(window, cx);
+                    cx.notify();
+                }
+            }
+            TerminalViewEvent::Exited => self.close_pane_id(id, window, cx),
+        }
+    }
+
+    fn close_pane_id(&mut self, id: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.tabs.iter().position(|tab| tab.layout.contains(id)) else {
+            return;
+        };
+        let tab = &mut self.tabs[index];
+        if tab.layout.remove(id) {
+            tab.panes.remove(&id);
+        } else {
+            self.tabs.remove(index);
+            if self.active > index || self.active >= self.tabs.len() {
+                self.active = self.active.saturating_sub(1);
+            }
+        }
+        self.after_change(window, cx);
+    }
+
+    /// Brings focus, titles and dimming in line after tabs or panes changed,
+    /// and closes the window once the last tab is gone.
+    fn after_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs.is_empty() {
+            window.remove_window();
+            return;
+        }
+        self.active = self.active.min(self.tabs.len() - 1);
+        let tab = &self.tabs[self.active];
+        let split = tab.layout.len() > 1 && tab.layout.zoomed().is_none();
+        for pane in tab.panes.values() {
+            pane.view
+                .update(cx, |view, cx| view.set_dim_unfocused(split, cx));
+        }
+        if self.palette.is_none() {
+            let focus = tab.focused_view().read(cx).focus_handle().clone();
+            focus.focus(window, cx);
+        }
+        self.update_title(window, cx);
+        cx.notify();
+    }
+
+    fn update_title(&self, window: &mut Window, cx: &App) {
+        if let Some(tab) = self.tabs.get(self.active) {
+            window.set_window_title(&tab_title(tab, cx));
+        }
+    }
+
+    fn open_tab(&mut self, profile: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, pane)) = self.spawn_pane(profile, window, cx) else {
+            return;
+        };
+        self.tabs.push(Tab {
+            layout: Layout::new(id),
+            panes: HashMap::from([(id, pane)]),
+        });
+        self.active = self.tabs.len() - 1;
+        self.after_change(window, cx);
+    }
+
+    fn split(&mut self, axis: Axis, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        let profile = tab.focused_view().read(cx).profile().to_owned();
+        let Some((id, pane)) = self.spawn_pane(&profile, window, cx) else {
+            return;
+        };
+        let tab = &mut self.tabs[self.active];
+        let target = tab.layout.focused();
+        tab.layout.split(target, axis, id);
+        tab.panes.insert(id, pane);
+        self.after_change(window, cx);
+    }
+
+    /// The area panes share, in the pane area's own coordinates.
+    fn pane_area(&self, window: &Window) -> Rect {
+        let size = window.viewport_size();
+        let top = if self.tabs.len() > 1 {
+            TAB_BAR_HEIGHT
+        } else {
+            0.
+        };
+        Rect::new(0., 0., f32::from(size.width), f32::from(size.height) - top)
+    }
+
+    fn with_layout(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Layout, Rect),
+    ) {
+        let area = self.pane_area(window);
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            change(&mut tab.layout, area);
+            self.after_change(window, cx);
+        }
+    }
+
+    fn focus_direction(
+        &mut self,
+        direction: Direction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.with_layout(window, cx, |layout, area| {
+            if let Some(next) = layout.neighbor(layout.focused(), direction, area) {
+                layout.focus(next);
+            }
+        });
+    }
+
+    fn focus_cycle(&mut self, step: isize, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_layout(window, cx, |layout, _| {
+            let panes = layout.panes();
+            let i = panes
+                .iter()
+                .position(|&p| p == layout.focused())
+                .unwrap_or(0);
+            let next = (i as isize + step).rem_euclid(panes.len() as isize) as usize;
+            layout.focus(panes[next]);
+        });
+    }
+
+    fn resize(&mut self, direction: Direction, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_layout(window, cx, |layout, _| {
+            layout.resize(layout.focused(), direction, RESIZE_STEP);
+        });
+    }
+
+    fn select_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if index < self.tabs.len() {
+            self.active = index;
+            self.after_change(window, cx);
+        }
+    }
+
+    fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if index < self.tabs.len() {
+            self.tabs.remove(index);
+            if self.active > index {
+                self.active -= 1;
+            }
+            self.after_change(window, cx);
+        }
+    }
+
+    /// Gives every view the current settings, after the config, the font
+    /// size or the system's appearance changed.
+    fn refresh_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let appearance = window.appearance();
+        for tab in &self.tabs {
+            for pane in tab.panes.values() {
+                pane.view.update(cx, |view, cx| {
+                    let settings = ViewSettings::of(view.profile(), appearance, cx);
+                    view.set_settings(settings, cx);
+                });
+            }
+        }
+        let (opacity, blur) = cx.global::<AppState>().window_background();
+        window.set_background_appearance(background_appearance(opacity, blur));
+        cx.notify();
+    }
+
+    // ----- Command palette -----
+
+    fn toggle_palette(
+        &mut self,
+        _: &ToggleCommandPalette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.palette.is_some() {
+            self.close_palette(window, cx);
+            return;
+        }
+        let chrome = self.chrome(cx);
+        let palette = cx.new(|cx| CommandPalette::new(chrome, cx));
+        let subscription =
+            cx.subscribe_in(&palette, window, |this, _, event, window, cx| match event {
+                PaletteEvent::Dismissed => this.close_palette(window, cx),
+                PaletteEvent::Run(item) => {
+                    let item = item.clone();
+                    this.close_palette(window, cx);
+                    this.run_palette_item(item, window, cx);
+                }
+            });
+        let focus = palette.read(cx).focus_handle().clone();
+        focus.focus(window, cx);
+        self.palette = Some((palette, subscription));
+        cx.notify();
+    }
+
+    fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
+        self.after_change(window, cx);
+    }
+
+    fn run_palette_item(&mut self, item: PaletteItem, window: &mut Window, cx: &mut Context<Self>) {
+        match item {
+            PaletteItem::Command(command) => {
+                // Run it from the focused pane, as if its keys were pressed.
+                let action = (command.action)();
+                window.defer(cx, move |window, cx| window.dispatch_action(action, cx));
+            }
+            PaletteItem::Theme(name) => {
+                cx.update_global::<AppState, _>(|state, _| state.theme_override = Some(name));
+            }
+            PaletteItem::Profile(profile) => self.open_tab(&profile, window, cx),
+        }
+    }
+
+    fn chrome(&self, cx: &App) -> Chrome {
+        let settings = match self.tabs.get(self.active) {
+            Some(tab) => tab.focused_view().read(cx).settings().clone(),
+            None => {
+                let state = cx.global::<AppState>();
+                state.view_settings(&state.default_profile(), gpui::WindowAppearance::Dark)
+            }
+        };
+        Chrome::from_settings(&settings)
+    }
+
+    // ----- Dividers -----
+
+    fn on_divider_drag(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(divider) = self.dragging.clone() else {
+            return;
+        };
+        if !event.dragging() {
+            self.dragging = None;
+            return;
+        }
+        let top = if self.tabs.len() > 1 {
+            TAB_BAR_HEIGHT
+        } else {
+            0.
+        };
+        let position = match divider.axis {
+            Axis::Horizontal => f32::from(event.position.x),
+            Axis::Vertical => f32::from(event.position.y) - top,
+        };
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.layout.drag_divider(&divider, position);
+        }
+        let _ = window;
+        cx.notify();
+    }
+
+    // ----- Drawing -----
+
+    fn render_tab_bar(&self, chrome: Chrome, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let tabs = self.tabs.iter().enumerate().map(|(i, tab)| {
+            let active = i == self.active;
+            let title: SharedString = tab_title(tab, cx).into();
+            div()
+                .id(("tab", i))
+                .group("tab")
+                .flex_1()
+                .min_w(px(60.))
+                .h_full()
+                .px_3()
+                .flex()
+                .items_center()
+                .gap_1()
+                .border_r_1()
+                .border_color(chrome.divider.opacity(0.5))
+                .text_color(if active {
+                    chrome.text
+                } else {
+                    chrome.muted_text
+                })
+                .relative()
+                .when(active, |tab| {
+                    tab.bg(chrome.background).child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .h(px(2.))
+                            .bg(chrome.accent),
+                    )
+                })
+                .when(!active, |tab| tab.hover(|tab| tab.bg(chrome.hover)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.select_tab(i, window, cx);
+                }))
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        this.close_tab(i, window, cx);
+                    }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .text_center()
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .id(("close-tab", i))
+                        .w(px(18.))
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_sm()
+                        .text_color(chrome.muted_text)
+                        .invisible()
+                        .group_hover("tab", |close| close.visible())
+                        .hover(|close| close.bg(chrome.hover).text_color(chrome.text))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.close_tab(i, window, cx);
+                        }))
+                        .child("×"),
+                )
+        });
+        div()
+            .flex()
+            .flex_none()
+            .h(px(TAB_BAR_HEIGHT))
+            .w_full()
+            .bg(chrome.bar)
+            .text_sm()
+            .border_b_1()
+            .border_color(chrome.divider.opacity(0.5))
+            .children(tabs)
+            .child(
+                div()
+                    .id("new-tab")
+                    .w(px(TAB_BAR_HEIGHT))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(chrome.muted_text)
+                    .hover(|button| button.bg(chrome.hover).text_color(chrome.text))
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        let profile = cx.global::<AppState>().default_profile();
+                        this.open_tab(&profile, window, cx);
+                    }))
+                    .child("+"),
+            )
+    }
+
+    fn render_panes(
+        &self,
+        chrome: Chrome,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let area = self.pane_area(window);
+        let mut panes = div().relative().flex_1().w_full().overflow_hidden();
+        let Some(tab) = self.tabs.get(self.active) else {
+            return panes;
+        };
+        for (id, rect) in tab.layout.rects(area, DIVIDER) {
+            let view = tab.panes[&id].view.clone();
+            panes = panes.child(place(div(), rect).child(view));
+        }
+        for (i, divider) in tab.layout.dividers(area, DIVIDER).into_iter().enumerate() {
+            let grab = match divider.axis {
+                Axis::Horizontal => Rect::new(
+                    divider.rect.x - DIVIDER_GRAB,
+                    divider.rect.y,
+                    divider.rect.width + 2. * DIVIDER_GRAB,
+                    divider.rect.height,
+                ),
+                Axis::Vertical => Rect::new(
+                    divider.rect.x,
+                    divider.rect.y - DIVIDER_GRAB,
+                    divider.rect.width,
+                    divider.rect.height + 2. * DIVIDER_GRAB,
+                ),
+            };
+            panes = panes.child(place(div(), divider.rect).bg(chrome.divider));
+            let handle = place(div().id(("divider", i)), grab)
+                .when(divider.axis == Axis::Horizontal, |d| d.cursor_col_resize())
+                .when(divider.axis == Axis::Vertical, |d| d.cursor_row_resize())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.dragging = Some(divider.clone());
+                    }),
+                );
+            panes = panes.child(handle);
+        }
+        if self.dragging.is_some() {
+            let view = cx.entity().downgrade();
+            panes = panes.child(
+                canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| follow_drag(view, window),
+                )
+                .absolute()
+                .size_full(),
+            );
+        }
+        panes
+    }
+
+    fn render_notice(
+        &self,
+        chrome: Chrome,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let state = cx.global::<AppState>();
+        let message = self.spawn_error.clone().or_else(|| {
+            state
+                .error
+                .clone()
+                .map(|e| format!("Settings not applied: {e}"))
+        })?;
+        if self.dismissed_notice.as_ref() == Some(&message) {
+            return None;
+        }
+        let dismissed = message.clone();
+        Some(
+            div()
+                .absolute()
+                .bottom_3()
+                .left_3()
+                .right_3()
+                .flex()
+                .items_start()
+                .gap_2()
+                .p_2()
+                .rounded_md()
+                .border_1()
+                .border_color(chrome.error)
+                .bg(chrome.bar)
+                .text_color(chrome.text)
+                .text_sm()
+                .shadow_lg()
+                .child(div().flex_1().min_w_0().overflow_hidden().child(message))
+                .child(
+                    div()
+                        .id("dismiss-notice")
+                        .px_1()
+                        .rounded_sm()
+                        .text_color(chrome.muted_text)
+                        .hover(|button| button.bg(chrome.hover).text_color(chrome.text))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.dismissed_notice = Some(dismissed.clone());
+                            cx.notify();
+                        }))
+                        .child("×"),
+                ),
+        )
+    }
+}
+
+impl Render for Workspace {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let chrome = self.chrome(cx);
+        let tab_bar = (self.tabs.len() > 1).then(|| self.render_tab_bar(chrome, cx));
+        let panes = self.render_panes(chrome, window, cx);
+        let notice = self.render_notice(chrome, cx);
+        let palette = self.palette.as_ref().map(|(palette, _)| palette.clone());
+
+        div()
+            .track_focus(&self.focus_handle)
+            .key_context(KEY_CONTEXT)
+            .on_action(cx.listener(|this, _: &NewTab, window, cx| {
+                let profile = cx.global::<AppState>().default_profile();
+                this.open_tab(&profile, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SplitRight, window, cx| {
+                this.split(Axis::Horizontal, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SplitDown, window, cx| {
+                this.split(Axis::Vertical, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ClosePane, window, cx| {
+                if let Some(tab) = this.tabs.get(this.active) {
+                    let id = tab.layout.focused();
+                    this.close_pane_id(id, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+                this.close_tab(this.active, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| {
+                let next = (this.active + 1) % this.tabs.len().max(1);
+                this.select_tab(next, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
+                let count = this.tabs.len().max(1);
+                this.select_tab((this.active + count - 1) % count, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab1, w, cx| this.select_tab(0, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectTab2, w, cx| this.select_tab(1, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectTab3, w, cx| this.select_tab(2, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectTab4, w, cx| this.select_tab(3, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectTab5, w, cx| this.select_tab(4, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectTab6, w, cx| this.select_tab(5, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectTab7, w, cx| this.select_tab(6, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectTab8, w, cx| this.select_tab(7, w, cx)))
+            .on_action(cx.listener(|this, _: &SelectLastTab, w, cx| {
+                this.select_tab(this.tabs.len().saturating_sub(1), w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusPaneLeft, w, cx| {
+                this.focus_direction(Direction::Left, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusPaneRight, w, cx| {
+                this.focus_direction(Direction::Right, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusPaneUp, w, cx| {
+                this.focus_direction(Direction::Up, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusPaneDown, w, cx| {
+                this.focus_direction(Direction::Down, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusNextPane, w, cx| this.focus_cycle(1, w, cx)))
+            .on_action(cx.listener(|this, _: &FocusPreviousPane, w, cx| {
+                this.focus_cycle(-1, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ResizePaneLeft, w, cx| {
+                this.resize(Direction::Left, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ResizePaneRight, w, cx| {
+                this.resize(Direction::Right, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ResizePaneUp, w, cx| {
+                this.resize(Direction::Up, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ResizePaneDown, w, cx| {
+                this.resize(Direction::Down, w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &EqualizePanes, w, cx| {
+                this.with_layout(w, cx, |layout, _| layout.equalize());
+            }))
+            .on_action(cx.listener(|this, _: &ToggleZoom, w, cx| {
+                this.with_layout(w, cx, |layout, _| layout.toggle_zoom());
+            }))
+            .on_action(cx.listener(Self::toggle_palette))
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(chrome.background)
+            .children(tab_bar)
+            .child(panes)
+            .children(notice)
+            .children(palette)
+    }
+}
+
+/// Follows the mouse while a divider is dragged, even outside the panes.
+fn follow_drag(view: WeakEntity<Workspace>, window: &mut Window) {
+    window.on_mouse_event({
+        let view = view.clone();
+        move |event: &MouseMoveEvent, phase, window, cx: &mut App| {
+            if phase == DispatchPhase::Bubble {
+                let _ = view.update(cx, |this, cx| this.on_divider_drag(event, window, cx));
+            }
+        }
+    });
+    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx: &mut App| {
+        if phase == DispatchPhase::Bubble {
+            let _ = view.update(cx, |this, cx| {
+                this.dragging = None;
+                cx.notify();
+            });
+        }
+    });
+}
+
+/// Positions `element` at `rect` within its parent.
+fn place<E: Styled>(element: E, rect: Rect) -> E {
+    element
+        .absolute()
+        .left(px(rect.x))
+        .top(px(rect.y))
+        .w(px(rect.width))
+        .h(px(rect.height))
+}
+
+/// A tab's title: the focused pane's title, or its profile's name.
+fn tab_title(tab: &Tab, cx: &App) -> String {
+    let view = tab.focused_view().read(cx);
+    let title = view.title();
+    let title = if title.is_empty() {
+        view.profile().to_owned()
+    } else {
+        title
+    };
+    if tab.layout.len() > 1 {
+        format!("{title} ({})", tab.layout.len())
+    } else {
+        title
+    }
+}
+
+/// How a pane's command reads in an error message.
+fn describe(options: &hideterm_mux::SpawnOptions) -> String {
+    match &options.command {
+        Some(argv) => format!("{:?}", argv.join(" ")),
+        None => "the shell".into(),
+    }
+}
+
+/// The window background for a terminal `opacity`, blurred or not.
+pub fn background_appearance(opacity: f32, blur: bool) -> WindowBackgroundAppearance {
+    match (opacity < 1., blur) {
+        (false, _) => WindowBackgroundAppearance::Opaque,
+        (true, false) => WindowBackgroundAppearance::Transparent,
+        (true, true) => WindowBackgroundAppearance::Blurred,
+    }
+}

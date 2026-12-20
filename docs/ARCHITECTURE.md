@@ -32,23 +32,27 @@ though they are implemented later:
 - **Fluidity:** the reader thread never waits for the UI, and the UI never waits
   for the reader. The UI draws from a snapshot of the screen, at most once per
   frame.
-- **Customization (M3):** colors, fonts and spacing come from a theme or
-  profile, never from constants in the drawing code. Today's constants are
-  placeholders.
+- **Customization:** colors, fonts and spacing come from a theme or profile,
+  never from constants in the drawing code. `hideterm-config` turns the file
+  into settings; the UI resolves them per pane (profile, light or dark
+  appearance, font zoom) and pushes them to the views when anything changes.
 
 ## Crates
 
 ```mermaid
 graph TD
     ui["hideterm-ui<br/><i>hideterm binary</i><br/>windows, tabs, drawing, keyboard"]
+    config["hideterm-config<br/>profiles, themes, key bindings"]
     mux["hideterm-mux<br/>sessions, tabs, panes, PTYs"]
     core["hideterm-core<br/>VT parser, grid, cursor"]
     gpui(["gpui"])
     pty(["portable-pty"])
     vte(["vte"])
 
+    ui --> config
     ui --> mux
     ui --> core
+    config --> core
     ui --> gpui
     mux --> core
     mux --> pty
@@ -58,12 +62,9 @@ graph TD
 | Crate | Responsibility | May depend on |
 |---|---|---|
 | `hideterm-core` | Interprets program output (VT/ANSI sequences) and maintains the grid, cursor, scrollback and terminal modes. | `vte`. No I/O, threads or GUI. |
-| `hideterm-mux` | `Pane`: a process in a PTY plus its `Terminal`. Later, the tree of windows, tabs and splits. | `hideterm-core`, `portable-pty`. No GUI. |
-| `hideterm-ui` | The application: windows, tabs, grid drawing, keyboard, mouse, menus and preferences. | All of the above, plus `gpui`. |
-
-Crates planned for when the need arrives:
-
-- `hideterm-config`: profiles, themes and key bindings in TOML, with live reload (M3).
+| `hideterm-mux` | `Pane`: a process in a PTY plus its `Terminal`. `Layout`: how a tab's panes split its area, with focus, resizing, zoom and finding the neighbor in a direction. | `hideterm-core`, `portable-pty`. No GUI. |
+| `hideterm-config` | Reads `config.toml`: profiles, themes (built-in, TOML and `.itermcolors`) and key bindings, and reloads them when the files change. | `hideterm-core` (for colors), `serde`, `toml`, `notify`. No GUI. |
+| `hideterm-ui` | The application: windows (`Workspace`: tabs, splits, tab bar), grid drawing (`TerminalView`), keyboard, mouse, commands and key bindings, the command palette, menus. | All of the above, plus `gpui`. |
 
 Do not create crates before there is code for them. Split one out when the
 boundary is already clear inside an existing crate.
