@@ -111,10 +111,12 @@ output), WASM plugins and optional AI.
 <td><sub>Cmd-click a path to open it in your editor, at the line printed after it.</sub></td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/assets/instant-replay.png" alt="Instant replay showing a loop's output from seconds ago, before the screen was cleared, with a timeline along the bottom"></td>
+<td width="50%"><img src="docs/assets/instant-replay.png" alt="Instant replay showing a loop's output from seconds ago, before the screen was cleared, with a timeline along the bottom"></td>
+<td width="50%"><img src="docs/assets/context-menu.png" alt="The right-click menu over a link: open or copy it, copy, paste, find, instant replay, splits, settings"></td>
 </tr>
 <tr>
-<td colspan="2"><sub>Instant replay: go back in time and see the screen as it was, even after <code>clear</code>.</sub></td>
+<td><sub>Instant replay: go back in time and see the screen as it was, even after <code>clear</code>.</sub></td>
+<td><sub>The right-click menu, with each command's keys.</sub></td>
 </tr>
 </table>
 

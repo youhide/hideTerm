@@ -12,7 +12,8 @@ use gpui::{
     FontWeight, Hsla, IntoElement, KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Rgba, ScrollEvent,
     StrikethroughStyle, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
-    WeakEntity, Window, canvas, div, fill, outline, point, prelude::*, px, relative, size,
+    WeakEntity, Window, anchored, canvas, deferred, div, fill, outline, point, prelude::*, px,
+    relative, size,
 };
 use hideterm_config::TriggerAction;
 use hideterm_core::{
@@ -26,8 +27,8 @@ use crate::app_state::ViewSettings;
 use crate::images::ImageCache;
 use crate::input::{KeyOptions, key_to_bytes};
 use crate::keys::{
-    ClearScrollback, Copy, Find, FindNext, FindPrevious, InstantReplay, NextPrompt, Paste,
-    PreviousPrompt, SelectAll, SelectLastOutput,
+    ClearScrollback, Copy, Find, FindNext, FindPrevious, InstantReplay, NewTab, NextPrompt,
+    OpenSettings, Paste, PreviousPrompt, SelectAll, SelectLastOutput, SplitDown, SplitRight,
 };
 use crate::notification;
 use crate::open_file;
@@ -51,6 +52,25 @@ const SEARCH_REFRESH: Duration = Duration::from_millis(200);
 
 /// The key context terminal shortcuts are bound in.
 pub const KEY_CONTEXT: &str = "Terminal";
+
+/// The menu the right button opens: where, and what was under it.
+struct ContextMenu {
+    position: gpui::Point<Pixels>,
+    link: Option<Link>,
+    has_selection: bool,
+}
+
+enum MenuItem {
+    Action {
+        label: &'static str,
+        command: &'static str,
+        action: Box<dyn gpui::Action>,
+        enabled: bool,
+    },
+    OpenLink(&'static str),
+    CopyLink(&'static str),
+    Separator,
+}
 
 /// How far Shift-arrows move through instant replay.
 const REPLAY_JUMP: Duration = Duration::from_secs(5);
@@ -185,6 +205,8 @@ pub struct TerminalView {
     /// Where the replay timeline was drawn, to turn clicks into moments.
     replay_track: Rc<StdCell<Option<Bounds<Pixels>>>>,
     replay_dragging: bool,
+    /// The menu the right button opened, if open.
+    context_menu: Option<ContextMenu>,
     /// The link under the mouse while the link modifier is held.
     hovered_link: Option<Link>,
     /// Where the mouse last was, and the modifiers held then.
@@ -389,6 +411,7 @@ impl TerminalView {
             replay: None,
             replay_track: Rc::default(),
             replay_dragging: false,
+            context_menu: None,
             hovered_link: None,
             mouse: None,
             _search_refresh: None,
@@ -554,6 +577,14 @@ impl TerminalView {
             return;
         }
         let keystroke = &event.keystroke;
+        if self.context_menu.is_some() {
+            self.context_menu = None;
+            cx.notify();
+            if keystroke.key == "escape" {
+                cx.stop_propagation();
+                return;
+            }
+        }
         if self.replay.is_some() && self.replay_key(keystroke, cx) {
             cx.stop_propagation();
             return;
@@ -817,6 +848,156 @@ impl TerminalView {
                         .text_color(muted)
                         .child("← → step · ⇧ by 5 s · Esc to leave"),
                 ),
+        )
+    }
+
+    // ----- Context menu -----
+
+    fn render_context_menu(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let menu = self.context_menu.as_ref()?;
+        let palette = &self.settings.palette;
+        let (bg, fg) = (palette.background, palette.foreground);
+        let surface = to_hsla(bg.mix(fg, 0.07));
+        let hover = to_hsla(palette.colors[5]).opacity(0.28);
+        let border = to_hsla(bg.mix(fg, 0.2));
+        let muted = to_hsla(bg.mix(fg, 0.55));
+        let faint = to_hsla(bg.mix(fg, 0.35));
+        let text = to_hsla(fg);
+        let shortcuts = crate::keys::shortcuts(cx);
+
+        let mut items: Vec<MenuItem> = Vec::new();
+        if let Some(link) = &menu.link {
+            let (open, copy) = match link.kind {
+                LinkKind::Url => ("Open Link", "Copy Link"),
+                LinkKind::File { .. } => ("Open File", "Copy Path"),
+            };
+            items.push(MenuItem::OpenLink(open));
+            items.push(MenuItem::CopyLink(copy));
+            items.push(MenuItem::Separator);
+        }
+        let action = |label, command, action: Box<dyn gpui::Action>, enabled| MenuItem::Action {
+            label,
+            command,
+            action,
+            enabled,
+        };
+        items.extend([
+            action("Copy", "copy", Box::new(Copy), menu.has_selection),
+            action("Paste", "paste", Box::new(Paste), true),
+            action("Select All", "select_all", Box::new(SelectAll), true),
+            MenuItem::Separator,
+            action("Find…", "find", Box::new(Find), true),
+            action(
+                "Instant Replay",
+                "instant_replay",
+                Box::new(InstantReplay),
+                true,
+            ),
+            MenuItem::Separator,
+            action("Split Right", "split_right", Box::new(SplitRight), true),
+            action("Split Down", "split_down", Box::new(SplitDown), true),
+            action("New Tab", "new_tab", Box::new(NewTab), true),
+            MenuItem::Separator,
+            action(
+                "Clear Scrollback",
+                "clear_scrollback",
+                Box::new(ClearScrollback),
+                true,
+            ),
+            action("Settings…", "open_settings", Box::new(OpenSettings), true),
+        ]);
+
+        let link = menu.link.clone();
+        let rows = items.into_iter().enumerate().map(|(index, item)| {
+            let row = |label: &'static str, shortcut: Option<String>, enabled: bool| {
+                div()
+                    .id(("menu-item", index))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_6()
+                    .px_2()
+                    .py(px(3.))
+                    .rounded(px(4.))
+                    .text_color(if enabled { text } else { faint })
+                    .when(enabled, |row| {
+                        row.cursor_pointer().hover(|row| row.bg(hover))
+                    })
+                    .child(label)
+                    .children(shortcut.map(|keys| div().text_color(muted).child(keys)))
+            };
+            match item {
+                MenuItem::Separator => div().my_1().mx_1().h(px(1.)).bg(border).into_any_element(),
+                MenuItem::Action {
+                    label,
+                    command,
+                    action,
+                    enabled,
+                } => row(label, shortcuts.get(command).cloned(), enabled)
+                    .when(enabled, |row| {
+                        row.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.context_menu = None;
+                            window.dispatch_action(action.boxed_clone(), cx);
+                            cx.notify();
+                        }))
+                    })
+                    .into_any_element(),
+                MenuItem::OpenLink(label) => {
+                    let link = link.clone();
+                    row(label, None, true)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.context_menu = None;
+                            if let Some(link) = &link {
+                                this.open_link(link, cx);
+                            }
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                }
+                MenuItem::CopyLink(label) => {
+                    let link = link.clone();
+                    row(label, None, true)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.context_menu = None;
+                            if let Some(link) = &link {
+                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                    link.target.clone(),
+                                ));
+                            }
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                }
+            }
+        });
+
+        Some(
+            deferred(
+                anchored()
+                    .position(menu.position)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(
+                        div()
+                            .id("context-menu")
+                            .occlude()
+                            .min_w(px(220.))
+                            .p_1()
+                            .rounded_lg()
+                            .border_1()
+                            .border_color(border)
+                            .bg(surface)
+                            .shadow_lg()
+                            .font_family(".SystemUIFont")
+                            .text_sm()
+                            .cursor_default()
+                            .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                this.context_menu = None;
+                                cx.notify();
+                            }))
+                            .children(rows),
+                    ),
+            )
+            .with_priority(1),
         )
     }
 
@@ -1230,7 +1411,20 @@ impl TerminalView {
                 cx.notify();
             }
             MouseButton::Middle => self.paste_primary(cx),
-            // TODO(M4): a context menu.
+            MouseButton::Right => {
+                let link = layout
+                    .contains(event.position)
+                    .then(|| self.pane.terminal().link_at(position.col, position.row))
+                    .flatten()
+                    .filter(|link| self.link_target(link).is_some());
+                let has_selection = self.pane.terminal().selection_text().is_some();
+                self.context_menu = Some(ContextMenu {
+                    position: event.position,
+                    link,
+                    has_selection,
+                });
+                cx.notify();
+            }
             _ => {}
         }
     }
@@ -1548,6 +1742,7 @@ impl Render for TerminalView {
         let link = hovered_link.clone();
         let search_bar = self.render_search_bar(cx);
         let replay_bar = self.render_replay_bar(cx);
+        let context_menu = self.render_context_menu(cx);
         let replay_screen = self.replay.as_ref().map(|state| state.screen.clone());
 
         div()
@@ -1642,6 +1837,7 @@ impl Render for TerminalView {
             })
             .children(search_bar)
             .children(replay_bar)
+            .children(context_menu)
     }
 }
 
