@@ -237,7 +237,14 @@ fn shell_integration_reports_prompts_and_directories() {
         }
         let options = SpawnOptions {
             shell_integration: Some(dir.clone()),
-            env: vec![("HOME".into(), home.display().to_string())],
+            env: vec![
+                ("HOME".into(), home.display().to_string()),
+                // CI machines may point this elsewhere; fish reads it.
+                (
+                    "XDG_CONFIG_HOME".into(),
+                    home.join(".config").display().to_string(),
+                ),
+            ],
             ..SpawnOptions::command(&[shell])
         };
         let (tx, rx) = mpsc::channel();
