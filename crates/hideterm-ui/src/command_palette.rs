@@ -13,8 +13,11 @@ use crate::app_state::AppState;
 use crate::keys::{COMMANDS, Command};
 use crate::workspace::Chrome;
 
-/// How many matches are listed at once.
-const VISIBLE_ITEMS: usize = 12;
+/// How many matches are listed at once, at most.
+const MAX_VISIBLE_ITEMS: usize = 12;
+/// The height of a listed match, and of the query line plus margins.
+const ITEM_HEIGHT: f32 = 35.;
+const CHROME_HEIGHT: f32 = 60. + 50. + 24.;
 const WIDTH: f32 = 560.;
 
 /// Something the palette can run.
@@ -50,6 +53,8 @@ pub struct CommandPalette {
     /// Indices into `items` that match the query, best first.
     matches: Vec<usize>,
     selected: usize,
+    /// How many matches fit in the window.
+    visible_items: usize,
 }
 
 impl EventEmitter<PaletteEvent> for CommandPalette {}
@@ -82,6 +87,7 @@ impl CommandPalette {
             items,
             matches: Vec::new(),
             selected: 0,
+            visible_items: MAX_VISIBLE_ITEMS,
         };
         palette.filter();
         palette
@@ -140,9 +146,9 @@ impl CommandPalette {
     fn visible(&self) -> Range<usize> {
         let start = self
             .selected
-            .saturating_sub(VISIBLE_ITEMS - 1)
-            .min(self.matches.len().saturating_sub(VISIBLE_ITEMS));
-        start..(start + VISIBLE_ITEMS).min(self.matches.len())
+            .saturating_sub(self.visible_items - 1)
+            .min(self.matches.len().saturating_sub(self.visible_items));
+        start..(start + self.visible_items).min(self.matches.len())
     }
 }
 
@@ -222,7 +228,10 @@ impl EntityInputHandler for CommandPalette {
 }
 
 impl Render for CommandPalette {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let height = f32::from(window.viewport_size().height);
+        self.visible_items = (((height - CHROME_HEIGHT) / ITEM_HEIGHT).floor().max(1.) as usize)
+            .min(MAX_VISIBLE_ITEMS);
         let chrome = self.chrome;
         let entity = cx.entity();
         let focus_handle = self.focus_handle.clone();
@@ -275,7 +284,6 @@ impl Render for CommandPalette {
                     .on_key_down(cx.listener(Self::on_key_down))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .w(px(WIDTH))
-                    .max_h(px(480.))
                     .flex()
                     .flex_col()
                     .overflow_hidden()

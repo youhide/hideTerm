@@ -71,9 +71,22 @@ output), WASM plugins and optional AI.
 
 ## Features
 
-<p align="center">
-  <img src="docs/assets/colors.png" width="640" alt="hideTerm showing text styles, the 256-color palette, a truecolor gradient, box drawing, Japanese text, emoji and colored ls output">
-</p>
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/colors.png" alt="hideTerm showing text styles, the 256-color palette, a truecolor gradient, box drawing, Japanese text, emoji and colored ls output"></td>
+<td width="50%"><img src="docs/assets/command-palette.png" alt="The command palette listing themes"></td>
+</tr>
+<tr>
+<td><sub>Colors, text styles, wide characters and emoji.</sub></td>
+<td><sub>The command palette: every command, theme and profile.</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/assets/screenshot-light.png" alt="hideTerm in light mode with the Alucard theme: vim, git log and top in split panes"></td>
+</tr>
+<tr>
+<td colspan="2"><sub>In light mode, hideTerm switches to Alucard, Dracula's light variant.</sub></td>
+</tr>
+</table>
 
 | | Feature | Milestone |
 |---|---|---|

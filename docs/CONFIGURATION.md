@@ -19,7 +19,7 @@ use until it is fixed.
 ## Settings
 
 ```toml
-theme = { light = "Catppuccin Latte", dark = "Dracula" }
+theme = { light = "Alucard", dark = "Dracula" }
 
 [font]
 family = "JetBrains Mono"
@@ -55,9 +55,9 @@ settings when the program resets them or the terminal is reset.
 
 `theme` is one theme name, or one for light mode and one for dark mode:
 hideTerm follows the system's appearance as it changes. Out of the box it is
-Dracula in dark mode and Catppuccin Latte in light mode.
+Dracula in dark mode and Alucard, its official light variant, in light mode.
 
-Built in: Catppuccin Latte, Catppuccin Mocha, Dracula, Gruvbox Dark, iTerm2
+Built in: Alucard, Catppuccin Latte, Catppuccin Mocha, Dracula, Gruvbox Dark, iTerm2
 Default, Nord, One Dark, Solarized Dark, Solarized Light, Tokyo Night.
 
 Your own themes go in a `[themes]` table, or as files in the `themes` folder

@@ -29,7 +29,7 @@ pub enum ThemeChoice {
 impl Default for ThemeChoice {
     fn default() -> Self {
         Self::ByAppearance {
-            light: "Catppuccin Latte".into(),
+            light: "Alucard".into(),
             dark: "Dracula".into(),
         }
     }

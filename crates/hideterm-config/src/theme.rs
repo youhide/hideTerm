@@ -206,6 +206,18 @@ const BUILTIN: &[Builtin] = &[
             0x6c6f85, 0xd20f39, 0x40a02b, 0xdf8e1d, 0x1e66f5, 0xea76cb, 0x179299, 0xbcc0cc,
         ],
     },
+    // Dracula's official light variant, from draculatheme.com/spec.
+    Builtin {
+        name: "Alucard",
+        foreground: 0x1f1f1f,
+        background: 0xfffbeb,
+        cursor: 0x1f1f1f,
+        selection: 0xcfcfde,
+        palette: [
+            0xfffbeb, 0xcb3a2a, 0x14710a, 0x846e15, 0x644ac9, 0xa3144d, 0x036a96, 0x1f1f1f,
+            0x6c664b, 0xd74c3d, 0x198d0c, 0x9e841a, 0x7862d0, 0xbf185a, 0x047fb4, 0x2c2b31,
+        ],
+    },
     Builtin {
         name: "Dracula",
         foreground: 0xf8f8f2,
@@ -331,6 +343,7 @@ mod tests {
         }
         assert!(builtin("dracula").is_some());
         assert!(builtin("Catppuccin Latte").unwrap().is_light());
+        assert!(builtin("Alucard").unwrap().is_light());
         assert!(!builtin("Catppuccin Mocha").unwrap().is_light());
     }
 

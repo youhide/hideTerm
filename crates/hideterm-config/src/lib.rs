@@ -5,7 +5,7 @@
 //! profile; each `[profiles.<name>]` table changes only what it lists:
 //!
 //! ```toml
-//! theme = { light = "Catppuccin Latte", dark = "Dracula" }
+//! theme = { light = "Alucard", dark = "Dracula" }
 //!
 //! [font]
 //! family = "JetBrains Mono"
@@ -255,11 +255,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_themes_are_dracula_and_latte_and_built_in() {
+    fn the_default_themes_are_dracula_and_alucard_and_built_in() {
         let config = Config::default();
         let theme = &config.settings().theme;
         assert_eq!(theme.name(true), "Dracula");
-        assert_eq!(theme.name(false), "Catppuccin Latte");
+        assert_eq!(theme.name(false), "Alucard");
         assert!(!config.theme(theme.name(true)).unwrap().is_light());
         assert!(config.theme(theme.name(false)).unwrap().is_light());
     }
