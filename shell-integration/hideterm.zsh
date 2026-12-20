@@ -22,8 +22,21 @@ __hideterm_precmd() {
     builtin print -n "\e]133;A\a"
 }
 
+# The command's output starts, and which command it is (percent-encoded,
+# at most its first 1024 characters).
 __hideterm_preexec() {
-    builtin print -n "\e]133;C\a"
+    builtin emulate -L zsh
+    local LC_ALL=C
+    local text=${1[1,1024]} out= c hex
+    local -i i
+    for (( i = 1; i <= ${#text}; i++ )); do
+        c=${text[i]}
+        case $c in
+            ([a-zA-Z0-9.~_/=:,+-]) out+=$c ;;
+            (*) builtin printf -v hex '%%%02X' "'$c"; out+=$hex ;;
+        esac
+    done
+    builtin print -rn -- $'\e]133;C;cmdline_url='"$out"$'\a'
 }
 
 add-zsh-hook precmd __hideterm_precmd

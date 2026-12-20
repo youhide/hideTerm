@@ -37,8 +37,8 @@ use serde::Deserialize;
 
 pub use edit::{ConfigFile, Setting};
 pub use settings::{
-    CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, Settings, TerminalSettings,
-    ThemeChoice, WindowSettings, default_font_family,
+    CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, NotificationSettings,
+    Settings, TerminalSettings, ThemeChoice, WindowSettings, default_font_family,
 };
 pub use theme::{Theme, builtin as builtin_theme, builtin_names as builtin_theme_names, parse_hex};
 pub use watch::{ConfigWatcher, watch};
@@ -105,6 +105,8 @@ struct RawConfig {
     cursor: CursorSettings,
     #[serde(default)]
     terminal: TerminalSettings,
+    #[serde(default)]
+    notifications: NotificationSettings,
 }
 
 impl Config {
@@ -132,6 +134,7 @@ impl Config {
             window: raw.window,
             cursor: raw.cursor,
             terminal: raw.terminal,
+            notifications: raw.notifications,
         };
 
         // A profile is the top level with its own table laid over it.

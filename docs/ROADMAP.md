@@ -88,7 +88,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Links (OSC 8 and detected URLs): underlined while Cmd (Ctrl elsewhere)
       is held, opened with a click.
 - [ ] Inline images: iTerm's protocol (OSC 1337), kitty and sixel.
-- [ ] System notifications.
+- [x] System notifications: when a long command ends, when a program asks
+  (OSC 9, OSC 777), on the bell; and a visual bell.
 - [ ] Semantic history: clicking a file path opens it in the editor.
 - [ ] Instant replay: go back in time and see the screen as it was.
 - [ ] tmux integration (`tmux -CC`): tmux windows and panes become native tabs and splits.

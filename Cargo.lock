@@ -2575,6 +2575,7 @@ dependencies = [
  "hideterm-mux",
  "image",
  "log",
+ "notify-rust",
  "winresource",
 ]
 

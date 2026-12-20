@@ -6,6 +6,7 @@ mod hotkey;
 mod icon;
 mod input;
 mod keys;
+mod notification;
 mod settings_window;
 mod terminal_view;
 mod text_field;

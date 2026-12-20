@@ -85,6 +85,7 @@ directory it is in (OSC 7). With that:
 - **Copy Last Command's Output** selects and copies what the last command
   printed (passing over commands that printed nothing).
 - New tabs and splits know which directory to open in, on every system.
+- hideTerm can [notify you](#notifications) when a long command ends.
 
 The scripts are in [`shell-integration/`](../shell-integration). To use them
 where hideTerm cannot load them itself, such as on a server you reach over
@@ -95,6 +96,32 @@ bash needs version 4 or later. The bash that comes with macOS is 3.2, too
 old for hideTerm to load the integration into; zsh, the default shell on
 macOS, and a newer bash from Homebrew both work. bash 4.0 to 4.3 cannot say
 when a command starts, so only their prompts are marked.
+
+## Notifications
+
+hideTerm shows desktop notifications while you are not looking at the pane
+they are about: its window is in the background, or another pane has the
+focus.
+
+```toml
+[notifications]
+command_finished_after = 10  # Seconds; 0 turns it off.
+from_programs = true         # OSC 9 and OSC 777 notifications.
+bell = false                 # Notify when the bell rings.
+visual_bell = true           # Flash the pane when the bell rings.
+```
+
+- **When a long command finishes**: needs [shell integration](#shell-integration).
+  The notification says whether the command succeeded and how long it ran,
+  and names the command: zsh and fish always report it; bash reports it
+  when the command goes into its history, so not for commands that
+  `HISTCONTROL` leaves out.
+- **When a program asks**: `printf '\e]9;Build done\a'` (iTerm2's form) or
+  `printf '\e]777;notify;Title;Body\a'` (rxvt's). ConEmu's OSC 9 progress
+  codes are not notifications.
+
+On macOS, until hideTerm comes as an app bundle, notifications show the
+Terminal app's icon.
 
 ## Hotkey window
 

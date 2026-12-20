@@ -26,6 +26,7 @@ use crate::keys::{
     ClearScrollback, Copy, Find, FindNext, FindPrevious, NextPrompt, Paste, PreviousPrompt,
     SelectAll, SelectLastOutput,
 };
+use crate::notification;
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
 
 /// How much of the text color dim (faint) text keeps.
@@ -37,6 +38,10 @@ const UNFOCUSED_DIMMING: f32 = 0.3;
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 
 /// How often a search runs again while the program keeps writing.
+/// How strongly the visual bell tints the pane with the text color.
+const VISUAL_BELL_OPACITY: f32 = 0.18;
+/// How long the visual bell flashes.
+const VISUAL_BELL: Duration = Duration::from_millis(120);
 const SEARCH_REFRESH: Duration = Duration::from_millis(200);
 
 /// The key context terminal shortcuts are bound in.
@@ -123,6 +128,8 @@ pub struct TerminalView {
     dim_unfocused: bool,
     /// Whether a blinking cursor is in its visible phase.
     blink_on: bool,
+    /// The visual bell is showing.
+    flashing: bool,
     /// When the user last typed, so the cursor stays solid while they do.
     last_input: Instant,
     /// When a key was sent that the program has not answered yet.
@@ -247,7 +254,7 @@ impl TerminalView {
                     batch.push(event);
                 }
                 let exited = batch.contains(&PaneEvent::Exited);
-                let updated = this.update(cx, |this, cx| {
+                let updated = this.update_in(cx, |this, window, cx| {
                     if let Some(sent) = this.awaiting_echo.take() {
                         this.echoed.set(Some(sent));
                     }
@@ -264,8 +271,36 @@ impl TerminalView {
                             PaneEvent::ClipboardStore(text) => {
                                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                             }
-                            // TODO(M4): visual bell and notifications.
-                            PaneEvent::Bell | PaneEvent::Changed | PaneEvent::Exited => {}
+                            PaneEvent::Bell => this.ring(window, cx),
+                            PaneEvent::Notification { title, body } => {
+                                if this.settings.notifications.from_programs
+                                    && !this.looked_at(window, cx)
+                                {
+                                    let title =
+                                        title.unwrap_or_else(|| this.name_for_notifications());
+                                    notification::show(title, body, cx);
+                                }
+                            }
+                            PaneEvent::CommandFinished {
+                                command,
+                                status,
+                                duration,
+                            } => {
+                                let after = this.settings.notifications.command_finished_after;
+                                if after > 0
+                                    && duration >= Duration::from_secs(after.into())
+                                    && !this.looked_at(window, cx)
+                                {
+                                    let (title, body) = notification::command_finished(
+                                        command.as_deref(),
+                                        status,
+                                        duration,
+                                        &this.name_for_notifications(),
+                                    );
+                                    notification::show(title, body, cx);
+                                }
+                            }
+                            PaneEvent::Changed | PaneEvent::Exited => {}
                         }
                     }
                     if exited {
@@ -303,6 +338,7 @@ impl TerminalView {
             focus_handle,
             dim_unfocused: false,
             blink_on: true,
+            flashing: false,
             last_input: Instant::now(),
             awaiting_echo: None,
             echoed: Rc::default(),
@@ -348,6 +384,42 @@ impl TerminalView {
     /// The program's title for the pane, if it set one.
     pub fn title(&self) -> String {
         self.pane.terminal().title().to_owned()
+    }
+
+    /// What notifications call the pane: its title, or else its directory.
+    fn name_for_notifications(&self) -> String {
+        let title = self.title();
+        if !title.trim().is_empty() {
+            return title;
+        }
+        self.pane
+            .working_directory()
+            .map_or_else(|| "hideTerm".to_owned(), |dir| dir.display().to_string())
+    }
+
+    /// Whether the user can see the pane and is typing into it: its window
+    /// is in front and it has the focus. Notifications only come otherwise.
+    fn looked_at(&self, window: &Window, cx: &App) -> bool {
+        window.is_window_active() && self.focus_handle.contains_focused(window, cx)
+    }
+
+    /// The program rang the bell: flash the pane and notify, as set.
+    fn ring(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = &self.settings.notifications;
+        if settings.bell && !self.looked_at(window, cx) {
+            notification::show("Bell".into(), self.name_for_notifications(), cx);
+        }
+        if settings.visual_bell && !self.flashing {
+            self.flashing = true;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(VISUAL_BELL).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.flashing = false;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
     }
 
     /// Switches to new settings, keeping the screen.
@@ -1086,6 +1158,9 @@ impl Render for TerminalView {
         let focus_within = self.focus_handle.contains_focused(window, cx);
         let shade =
             (self.dim_unfocused && !focus_within).then(|| background.opacity(UNFOCUSED_DIMMING));
+        let flash = self.flashing.then(|| {
+            to_hsla(effective_palette(&pane.terminal()).foreground).opacity(VISUAL_BELL_OPACITY)
+        });
         let entity = cx.entity();
         let view = entity.downgrade();
         let layout = self.layout.clone();
@@ -1174,6 +1249,9 @@ impl Render for TerminalView {
             )
             .when_some(shade, |view, shade| {
                 view.child(div().absolute().inset_0().bg(shade))
+            })
+            .when_some(flash, |view, flash| {
+                view.child(div().absolute().inset_0().bg(flash))
             })
             .children(search_bar)
     }

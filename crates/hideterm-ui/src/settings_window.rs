@@ -30,6 +30,8 @@ const HOTKEY: &str = "hotkey_window";
 const CARD_WIDTH: f32 = 148.;
 /// The range of the opacity slider.
 const MIN_OPACITY: f32 = 0.3;
+/// The choices for notifying when a command finishes, in seconds; 0 is off.
+const COMMAND_FINISHED_CHOICES: [u32; 6] = [0, 5, 10, 30, 60, 300];
 const SCROLLBACK_CHOICES: [usize; 5] = [1_000, 5_000, 10_000, 50_000, 100_000];
 const SAMPLE: [&str; 3] = [
     "The quick brown fox jumps over the lazy dog",
@@ -80,17 +82,19 @@ enum Section {
     Window,
     Cursor,
     Terminal,
+    Notifications,
     Keys,
     Hotkey,
 }
 
 impl Section {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Appearance,
         Self::Text,
         Self::Window,
         Self::Cursor,
         Self::Terminal,
+        Self::Notifications,
         Self::Keys,
         Self::Hotkey,
     ];
@@ -102,6 +106,7 @@ impl Section {
             Self::Window => "Window",
             Self::Cursor => "Cursor",
             Self::Terminal => "Terminal",
+            Self::Notifications => "Notifications",
             Self::Keys => "Keys",
             Self::Hotkey => "Hotkey Window",
         }
@@ -114,6 +119,7 @@ impl Section {
             Self::Window => "▢",
             Self::Cursor => "▍",
             Self::Terminal => "❯_",
+            Self::Notifications => "◉",
             Self::Keys => "⌘",
             Self::Hotkey => "⇣",
         }
@@ -126,6 +132,9 @@ impl Section {
             Self::Window => "Room around the text and the size of new windows.",
             Self::Cursor => "How the cursor looks until a program changes it.",
             Self::Terminal => "What runs in new tabs, and how text is kept and copied.",
+            Self::Notifications => {
+                "The bell, and what to tell you about while you are looking elsewhere."
+            }
             Self::Keys => "Click a shortcut, then press the keys you want for it.",
             Self::Hotkey => "A terminal that drops down from the top of the screen, from any app.",
         }
@@ -1676,6 +1685,127 @@ impl SettingsWindow {
         ]
     }
 
+    fn render_notifications(
+        &mut self,
+        s: &Settings,
+        base: &Settings,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let colors = self.colors;
+        let n = &s.notifications;
+        let defaults = &base.notifications;
+        let labels: Vec<String> = COMMAND_FINISHED_CHOICES
+            .iter()
+            .map(|&seconds| match seconds {
+                0 => "Off".to_owned(),
+                s if s % 60 == 0 => format!("{} min", s / 60),
+                s => format!("{s} s"),
+            })
+            .collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let selected = COMMAND_FINISHED_CHOICES
+            .iter()
+            .position(|&seconds| seconds == n.command_finished_after);
+        let toggle_row = |title: &str,
+                          description: &str,
+                          id: &'static str,
+                          key: &'static [&'static str],
+                          on: bool,
+                          default: bool,
+                          this: &Self,
+                          cx: &mut Context<Self>| {
+            row(
+                title,
+                Some(description),
+                toggle(
+                    id,
+                    on,
+                    colors,
+                    cx.listener(move |this, on: &bool, window, cx| {
+                        this.set(key, Setting::Bool(*on), window, cx);
+                    }),
+                )
+                .into_any_element(),
+                (on != default).then(|| this.reset_listener(key, cx)),
+                colors,
+            )
+        };
+        let mut out = vec![
+            caption("NOTIFY ME", colors).into_any_element(),
+            row(
+                "When a long command finishes",
+                Some(if selected.is_none() {
+                    "Commands that ran at least this long. Yours is set in the file. Needs shell integration."
+                } else {
+                    "Commands that ran at least this long. Needs shell integration."
+                }),
+                segmented(
+                    "command-finished",
+                    &labels,
+                    selected,
+                    colors,
+                    cx.listener(|this, index: &usize, window, cx| {
+                        let seconds = COMMAND_FINISHED_CHOICES[*index];
+                        this.set(
+                            &["notifications", "command_finished_after"],
+                            Setting::Integer(seconds.into()),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
+                (n.command_finished_after != defaults.command_finished_after)
+                    .then(|| self.reset_listener(&["notifications", "command_finished_after"], cx)),
+                colors,
+            ),
+        ];
+        out.push(toggle_row(
+            "When a program asks",
+            "Programs can send notifications, such as a build or an assistant needing you.",
+            "notify-programs",
+            &["notifications", "from_programs"],
+            n.from_programs,
+            defaults.from_programs,
+            self,
+            cx,
+        ));
+        out.push(toggle_row(
+            "When the bell rings",
+            "Notify when a program rings the bell.",
+            "notify-bell",
+            &["notifications", "bell"],
+            n.bell,
+            defaults.bell,
+            self,
+            cx,
+        ));
+        out.push(
+            div()
+                .mt_1()
+                .mb_3()
+                .text_xs()
+                .text_color(colors.muted)
+                .child(
+                    "Notifications only come while you are not looking at the pane: its window \
+                     is in the background, or another pane has the focus.",
+                )
+                .into_any_element(),
+        );
+        out.push(caption("BELL", colors).into_any_element());
+        out.push(toggle_row(
+            "Flash",
+            "Briefly light up the pane when the bell rings.",
+            "visual-bell",
+            &["notifications", "visual_bell"],
+            n.visual_bell,
+            defaults.visual_bell,
+            self,
+            cx,
+        ));
+        out
+    }
+
     fn render_terminal(
         &mut self,
         s: &Settings,
@@ -2115,6 +2245,7 @@ impl Render for SettingsWindow {
             Section::Window => self.render_window(&settings, &base, cx),
             Section::Cursor => self.render_cursor(&settings, &base, cx),
             Section::Terminal => self.render_terminal(&settings, &base, cx),
+            Section::Notifications => self.render_notifications(&settings, &base, cx),
             Section::Keys => self.render_keys(cx),
             Section::Hotkey => self.render_hotkey(cx),
         };

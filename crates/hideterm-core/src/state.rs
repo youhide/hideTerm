@@ -64,6 +64,9 @@ pub(crate) struct State {
     pub(crate) title: String,
     /// The directory the shell reported with OSC 7.
     pub(crate) working_directory: Option<String>,
+    /// The shell said a command started (OSC 133 C) and not yet that it
+    /// ended. Kept apart from the marks, which `clear` can erase.
+    command_running: bool,
     /// Every hyperlink URL programs have used (OSC 8); a cell's link id is
     /// its index plus one.
     pub(crate) links: Vec<String>,
@@ -110,6 +113,7 @@ impl State {
             last_printed: None,
             title: String::new(),
             working_directory: None,
+            command_running: false,
             links: Vec::new(),
             link_ids: HashMap::new(),
             current_link: 0,
@@ -736,10 +740,12 @@ impl State {
         // `reset` does not move the shell: its directory still holds. The
         // scrollback keeps its links.
         let working_directory = self.working_directory.take();
+        let command_running = self.command_running;
         let links = std::mem::take(&mut self.links);
         let link_ids = std::mem::take(&mut self.link_ids);
         *self = Self::new(cols, rows);
         self.working_directory = working_directory;
+        self.command_running = command_running;
         self.links = links;
         self.link_ids = link_ids;
         self.primary.set_max_scrollback(scrollback);
@@ -1258,12 +1264,61 @@ impl Perform for State {
             // Shell integration: where prompts, commands and their output
             // are (FinalTerm's marks, as iTerm2, kitty and others use them).
             Some(b"133") => self.shell_mark(params),
+            // iTerm2's notification, `9;body`. ConEmu uses OSC 9 too, for
+            // progress and other things, as `9;<number>;...`: those are not
+            // notifications.
+            Some(b"9") => {
+                let conemu = params.len() > 2
+                    && std::str::from_utf8(params[1])
+                        .ok()
+                        .and_then(|code| code.parse::<u8>().ok())
+                        .is_some_and(|code| (1..=12).contains(&code));
+                if !conemu {
+                    self.notify(None, &params[1..]);
+                }
+            }
+            // rxvt's notification, `777;notify;title;body`.
+            Some(b"777") if params.get(1).copied() == Some(b"notify") && params.len() > 2 => {
+                let title = String::from_utf8_lossy(params[2]).into_owned();
+                self.notify(Some(title), params.get(3..).unwrap_or_default());
+            }
             _ => {}
         }
     }
 }
 
+/// The longest notification text kept, in characters.
+const MAX_NOTIFICATION_LENGTH: usize = 1024;
+
+/// Notification text without control characters, and not too long.
+fn clean_notification_text(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NOTIFICATION_LENGTH)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
 impl State {
+    /// Queues a notification whose body is `parts` joined by `;`.
+    fn notify(&mut self, title: Option<String>, parts: &[&[u8]]) {
+        let body = parts
+            .iter()
+            .map(|part| String::from_utf8_lossy(part))
+            .collect::<Vec<_>>()
+            .join(";");
+        let title = title
+            .map(|title| clean_notification_text(&title))
+            .filter(|t| !t.is_empty());
+        let body = clean_notification_text(&body);
+        if title.is_none() && body.is_empty() {
+            return;
+        }
+        self.events
+            .push(TerminalEvent::Notification { title, body });
+    }
+
     /// `133;A` a prompt starts, `133;B` the command line starts, `133;C` the
     /// command runs and its output starts, `133;D;status` it ended. Programs
     /// on the alternate screen have no prompts; marks there are ignored.
@@ -1277,6 +1332,18 @@ impl State {
                 self.grid_mut().row_mut(y).mark = Some(Mark::Prompt(CommandState::Waiting));
             }
             Some(b'C') => {
+                // `C;cmdline_url=<percent-encoded command>`, as kitty's and
+                // hideTerm's shell integrations send it.
+                let command = params
+                    .get(2..)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|param| param.strip_prefix(b"cmdline_url="))
+                    .find_map(|url| percent_decode(&String::from_utf8_lossy(url)))
+                    .map(|command| clean_notification_text(&command))
+                    .filter(|command| !command.is_empty());
+                self.events.push(TerminalEvent::CommandStarted { command });
+                self.command_running = true;
                 if let Some(prompt) = self.last_prompt() {
                     prompt.mark = Some(Mark::Prompt(CommandState::Running));
                 }
@@ -1299,6 +1366,9 @@ impl State {
                     } else {
                         CommandState::Failed(status)
                     }));
+                }
+                if std::mem::take(&mut self.command_running) {
+                    self.events.push(TerminalEvent::CommandFinished { status });
                 }
             }
             _ => {}
@@ -1325,13 +1395,11 @@ impl State {
 /// `file://host/some%20dir` → `/some dir`. The host is dropped: whether the
 /// path is on this machine is for the caller to find out. Also takes kitty's
 /// `kitty-shell-cwd://` URLs.
-fn path_of_file_url(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("file://")
-        .or_else(|| url.strip_prefix("kitty-shell-cwd://"))?;
-    let path = &rest[rest.find('/')?..];
-    let mut bytes = Vec::with_capacity(path.len());
-    let mut iter = path.bytes();
+/// `make%20test` → `make test`. None if the text is not valid UTF-8 or an
+/// escape is broken.
+fn percent_decode(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut iter = text.bytes();
     while let Some(byte) = iter.next() {
         if byte == b'%' {
             let hex = [iter.next()?, iter.next()?];
@@ -1341,7 +1409,14 @@ fn path_of_file_url(url: &str) -> Option<String> {
             bytes.push(byte);
         }
     }
-    let path = String::from_utf8(bytes).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+fn path_of_file_url(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("file://")
+        .or_else(|| url.strip_prefix("kitty-shell-cwd://"))?;
+    let path = percent_decode(&rest[rest.find('/')?..])?;
     // `/C:/Users/me` on Windows is `C:/Users/me`.
     let windows_drive =
         path.len() >= 3 && path.as_bytes()[2] == b':' && path.as_bytes()[1].is_ascii_alphabetic();

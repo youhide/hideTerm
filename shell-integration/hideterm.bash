@@ -58,6 +58,8 @@ __hideterm_precmd() {
 __hideterm_prompt_start() {
     builtin local status=$?
     builtin printf '\e]133;A\a'
+    # The newest history entry before the next command.
+    __hideterm_history_number=$((HISTCMD - 1))
     builtin return "$status"
 }
 
@@ -67,8 +69,35 @@ else
     PROMPT_COMMAND="__hideterm_precmd${PROMPT_COMMAND:+;$PROMPT_COMMAND};__hideterm_prompt_start"
 fi
 
-# The command's output starts. PS0 needs bash 4.4; older versions only get
-# prompt marks.
+# The command's output starts, and which command it is. PS0 runs this in a
+# subshell, where the command just typed is the newest history entry; if no
+# entry was added (history off, or a command history skips), the command is
+# left out. PS0 needs bash 4.4; older versions only get prompt marks.
+__hideterm_command_start() {
+    local entry command=
+    entry=$(HISTTIMEFORMAT= builtin history 1)
+    if [[ $entry =~ ^[[:space:]]*([0-9]+)[*]?[[:space:]]+ ]] &&
+        [[ ${BASH_REMATCH[1]} != "${__hideterm_history_number-}" ]]; then
+        __hideterm_urlencode "${entry:${#BASH_REMATCH[0]}}"
+        command=";cmdline_url=$REPLY"
+    fi
+    builtin printf '\e]133;C%s\a' "$command"
+}
+
+# Percent-encodes $1, at most its first 1024 characters, into REPLY.
+__hideterm_urlencode() {
+    local LC_ALL=C
+    local text=${1:0:1024} out= c i
+    for (( i = 0; i < ${#text}; i++ )); do
+        c=${text:i:1}
+        case $c in
+            [a-zA-Z0-9.~_/=:,+-]) out+=$c ;;
+            *) builtin printf -v c '%%%02X' "'$c"; out+=$c ;;
+        esac
+    done
+    REPLY=$out
+}
+
 if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )); then
-    PS0='\e]133;C\a'"${PS0-}"
+    PS0='$(__hideterm_command_start)'"${PS0-}"
 fi

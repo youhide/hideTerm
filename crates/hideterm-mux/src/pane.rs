@@ -18,6 +18,16 @@ pub enum PaneEvent {
     ClipboardStore(String),
     /// The program rang the bell.
     Bell,
+    /// The program asked for a desktop notification.
+    Notification { title: Option<String>, body: String },
+    /// A command the shell ran ended (known with shell integration).
+    CommandFinished {
+        /// The command line, if the shell reported it.
+        command: Option<String>,
+        status: i32,
+        /// How long it ran.
+        duration: Duration,
+    },
     /// The process exited; the pane will not change any more.
     Exited,
 }
@@ -60,6 +70,8 @@ impl Pane {
             let writer = writer.clone();
             let on_event = on_event.clone();
             let mut sync_started: Option<Instant> = None;
+            // The command the shell is running, and since when.
+            let mut running: Option<(Instant, Option<String>)> = None;
             move |bytes| {
                 let (responses, events, syncing, title) = {
                     let mut terminal = lock(&terminal);
@@ -76,6 +88,23 @@ impl Pane {
                 }
                 for event in events {
                     on_event(match event {
+                        TerminalEvent::Notification { title, body } => {
+                            PaneEvent::Notification { title, body }
+                        }
+                        TerminalEvent::CommandStarted { command } => {
+                            running = Some((Instant::now(), command));
+                            continue;
+                        }
+                        TerminalEvent::CommandFinished { status } => {
+                            let Some((started, command)) = running.take() else {
+                                continue;
+                            };
+                            PaneEvent::CommandFinished {
+                                command,
+                                status,
+                                duration: started.elapsed(),
+                            }
+                        }
                         TerminalEvent::TitleChanged => PaneEvent::TitleChanged(title.clone()),
                         TerminalEvent::ClipboardStore(text) => PaneEvent::ClipboardStore(text),
                         TerminalEvent::Bell => PaneEvent::Bell,

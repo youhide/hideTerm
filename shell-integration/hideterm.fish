@@ -17,8 +17,10 @@ if status is-interactive; and not set -q __hideterm_loaded
         printf '\e]133;A\a'
     end
 
+    # The command's output starts, and which command it is.
     function __hideterm_preexec --on-event fish_preexec
-        printf '\e]133;C\a'
+        set -l command (string sub -l 1024 -- "$argv" | string escape --style=url)
+        printf '\e]133;C;cmdline_url=%s\a' "$command"
     end
 
     function __hideterm_postexec --on-event fish_postexec

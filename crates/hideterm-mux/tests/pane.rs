@@ -1,7 +1,7 @@
 //! Runs real processes in a pane and checks what reaches the screen. This
 //! exercises the native PTY of each platform, ConPTY included.
 
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use hideterm_mux::{Pane, PaneEvent, PtySize, SpawnOptions};
@@ -248,8 +248,18 @@ fn shell_integration_reports_prompts_and_directories() {
             ..SpawnOptions::command(&[shell])
         };
         let (tx, rx) = mpsc::channel();
-        let pane = Pane::spawn(&options, SIZE, move |event| {
-            let _ = tx.send(event);
+        let finished = Arc::new(Mutex::new(Vec::new()));
+        let pane = Pane::spawn(&options, SIZE, {
+            let finished = finished.clone();
+            move |event| {
+                if let PaneEvent::CommandFinished {
+                    command, status, ..
+                } = &event
+                {
+                    finished.lock().unwrap().push((command.clone(), *status));
+                }
+                let _ = tx.send(event);
+            }
         })
         .expect("spawn a shell");
         wait_for_prompts(&pane, &rx, 1, shell);
@@ -279,6 +289,16 @@ fn shell_integration_reports_prompts_and_directories() {
                 states,
                 [Succeeded, Failed(1), Succeeded, Waiting],
                 "{shell}: {screen:#?}"
+            );
+            let cd = format!("cd {quoted}");
+            assert_eq!(
+                *finished.lock().unwrap(),
+                [
+                    (Some("true".to_owned()), 0),
+                    (Some("false".to_owned()), 1),
+                    (Some(cd), 0),
+                ],
+                "{shell} reported other commands"
             );
         }
         let reported = pane.working_directory().expect("a working directory");

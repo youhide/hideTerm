@@ -30,6 +30,13 @@ pub enum TerminalEvent {
     /// The shell reported a new working directory; read it with
     /// [`Terminal::working_directory`].
     WorkingDirectoryChanged,
+    /// The program asked for a desktop notification (OSC 9, OSC 777).
+    Notification { title: Option<String>, body: String },
+    /// The shell started running a command line (OSC 133 C). The command
+    /// is known when the shell integration reports it.
+    CommandStarted { command: Option<String> },
+    /// The command the shell was running ended with this status (OSC 133 D).
+    CommandFinished { status: i32 },
 }
 
 /// A terminal screen driven by the bytes a program writes to it.
@@ -797,6 +804,76 @@ mod tests {
         );
         let lines: Vec<_> = term.prompts().into_iter().map(|(line, _)| line).collect();
         assert_eq!(lines, [0, 1, 4, 5]);
+    }
+
+    #[test]
+    fn reports_commands_starting_and_ending() {
+        let mut term = Terminal::new(40, 10);
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07make test\r\n");
+        term.advance(b"\x1b]133;C;cmdline_url=make%20test\x07ok\r\n\x1b]133;D;2\x07");
+        assert_eq!(
+            term.take_events(),
+            [
+                TerminalEvent::CommandStarted {
+                    command: Some("make test".into())
+                },
+                TerminalEvent::CommandFinished { status: 2 },
+            ]
+        );
+        // Without the command line, and a D with no command running.
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;C\x07\x1b]133;D;0\x07\x1b]133;D;0\x07");
+        assert_eq!(
+            term.take_events(),
+            [
+                TerminalEvent::CommandStarted { command: None },
+                TerminalEvent::CommandFinished { status: 0 },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_command_that_clears_the_screen_still_finishes() {
+        let mut term = Terminal::new(20, 5);
+        term.advance(b"\x1b]133;A\x07$ \x1b]133;C\x07\x1b[H\x1b[2J\x1b[3J\x1b]133;D;0\x07");
+        assert_eq!(
+            term.take_events(),
+            [
+                TerminalEvent::CommandStarted { command: None },
+                TerminalEvent::CommandFinished { status: 0 },
+            ]
+        );
+    }
+
+    #[test]
+    fn programs_can_ask_for_notifications() {
+        let mut term = Terminal::new(20, 5);
+        term.advance(b"\x1b]9;Build done; 3 warnings\x07");
+        term.advance(b"\x1b]777;notify;Tests;all passed\x1b\\");
+        term.advance(b"\x1b]777;notify;Only a title\x07");
+        assert_eq!(
+            term.take_events(),
+            [
+                TerminalEvent::Notification {
+                    title: None,
+                    body: "Build done; 3 warnings".into()
+                },
+                TerminalEvent::Notification {
+                    title: Some("Tests".into()),
+                    body: "all passed".into()
+                },
+                TerminalEvent::Notification {
+                    title: Some("Only a title".into()),
+                    body: String::new()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conemu_progress_and_empty_notifications_are_not_shown() {
+        let mut term = Terminal::new(20, 5);
+        term.advance(b"\x1b]9;4;1;50\x07\x1b]9;\x07\x1b]9; \x07");
+        assert_eq!(term.take_events(), []);
     }
 
     #[test]

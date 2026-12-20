@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use gpui::{App, Font, FontFallbacks, FontFeatures, Global, Pixels, WindowAppearance, font, px};
-use hideterm_config::{Config, CursorStyle, Settings, Theme};
+use hideterm_config::{Config, CursorStyle, NotificationSettings, Settings, Theme};
 use hideterm_core::{CursorShape, Palette};
 use hideterm_mux::SpawnOptions;
 
@@ -143,6 +143,7 @@ impl AppState {
             copy_on_select: settings.terminal.copy_on_select,
             option_as_meta: settings.terminal.option_as_meta,
             scrollback: settings.terminal.scrollback,
+            notifications: settings.notifications.clone(),
         }
     }
 
@@ -201,6 +202,7 @@ pub struct ViewSettings {
     pub copy_on_select: bool,
     pub option_as_meta: bool,
     pub scrollback: usize,
+    pub notifications: NotificationSettings,
 }
 
 impl ViewSettings {

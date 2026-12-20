@@ -15,6 +15,33 @@ pub struct Settings {
     pub window: WindowSettings,
     pub cursor: CursorSettings,
     pub terminal: TerminalSettings,
+    pub notifications: NotificationSettings,
+}
+
+/// The bell, and desktop notifications.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NotificationSettings {
+    /// Programs can show desktop notifications (OSC 9 and OSC 777).
+    pub from_programs: bool,
+    /// Notify when a command that ran at least this many seconds ends. 0
+    /// turns it off. Needs shell integration.
+    pub command_finished_after: u32,
+    /// Flash the pane when the bell rings.
+    pub visual_bell: bool,
+    /// Notify when the bell rings.
+    pub bell: bool,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            from_programs: true,
+            command_finished_after: 10,
+            visual_bell: true,
+            bell: false,
+        }
+    }
 }
 
 /// The hotkey window: a terminal that drops down from the top of the screen

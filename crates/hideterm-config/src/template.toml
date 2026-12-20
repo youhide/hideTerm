@@ -60,6 +60,19 @@
 ## Extra environment variables.
 # EDITOR = "vim"
 
+[notifications]
+## Notifications only come while you are not looking at the pane they are
+## about: its window is in the background, or another pane has the focus.
+## Programs can show notifications (OSC 9 and OSC 777).
+# from_programs = true
+## Notify when a command that ran at least this many seconds ends; 0 turns
+## it off. Needs shell integration.
+# command_finished_after = 10
+## Flash the pane when the bell rings.
+# visual_bell = true
+## Notify when the bell rings.
+# bell = false
+
 ## A profile is the settings above, with its own changes on top.
 # [profiles.Example]
 # theme = "Solarized Light"
