@@ -53,6 +53,7 @@ tabs_in_titlebar = true    # macOS and Windows: tabs take the title bar's place
 [cursor]
 shape = "block"            # "block", "bar" or "underline"
 blink = true
+smooth = true              # the cursor glides to where it goes
 
 [terminal]
 scrollback = 10000         # lines kept above the screen

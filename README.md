@@ -147,6 +147,7 @@ output), WASM plugins and optional AI.
 | ✅ | Transparency and blur, configurable fonts, padding and line spacing | M3 |
 | ✅ | Background picture behind the text | M3 |
 | ✅ | Smooth scrolling: the scrollback follows the trackpad and the wheel glides | M3 |
+| ✅ | A cursor that glides as you type and edit | M3 |
 | ✅ | Tabs in the title bar (macOS and Windows) | M3 |
 | ✅ | Vibrancy on macOS, Acrylic and Mica on Windows | M3 |
 | ✅ | Search the scrollback; new tabs and splits open where you are | M4 |

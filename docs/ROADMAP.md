@@ -77,7 +77,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
       blinking cursor; dimmed panes without focus.
 - [x] Background picture, with how strongly it shows and how it fits.
 - [x] Tabs in the title bar, as in iTerm2 (macOS and Windows).
-- [ ] Animated cursor.
+- [x] Animated cursor: it glides to where it goes as you type and edit.
 - [x] Built-in theme gallery (Catppuccin, Dracula, Solarized, Tokyo Night...).
 
 ## M4: the iTerm touch

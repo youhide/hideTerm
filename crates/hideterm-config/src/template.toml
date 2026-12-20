@@ -47,6 +47,8 @@
 ## "block", "bar" or "underline".
 # shape = "block"
 # blink = true
+## The cursor glides to where it goes instead of jumping.
+# smooth = true
 
 [terminal]
 ## Lines kept above the screen.

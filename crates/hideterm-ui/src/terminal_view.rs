@@ -51,6 +51,11 @@ const VISUAL_BELL_OPACITY: f32 = 0.18;
 /// The share of the wheel's remaining scrolling done each frame: the
 /// glide slows as it arrives.
 const GLIDE_SHARE: f32 = 0.3;
+/// How quickly a gliding cursor closes in: the time it takes to cover
+/// about two thirds of the way.
+const CURSOR_GLIDE: Duration = Duration::from_millis(28);
+/// Moves farther than this many lines jump: output, not editing.
+const CURSOR_GLIDE_LINES: f32 = 6.;
 /// How long the visual bell flashes.
 const VISUAL_BELL: Duration = Duration::from_millis(120);
 const SEARCH_REFRESH: Duration = Duration::from_millis(200);
@@ -207,6 +212,8 @@ pub struct TerminalView {
     /// With smooth scrolling, how far the view is moved down past whole
     /// lines, showing part of the line above: from 0 to a line's height.
     smooth_offset: Rc<StdCell<f32>>,
+    /// Where the gliding cursor is drawn, in cells, and when it was.
+    cursor_glide: Rc<StdCell<Option<(f32, f32, Instant)>>>,
     /// Wheel scrolling still to glide through, in pixels.
     glide: f32,
     /// The left button is down and dragging out a selection.
@@ -433,6 +440,7 @@ impl TerminalView {
             images: Rc::default(),
             pending_scroll: px(0.),
             smooth_offset: Rc::default(),
+            cursor_glide: Rc::default(),
             glide: 0.,
             selecting: false,
             reported_button: None,
@@ -1973,6 +1981,8 @@ impl Render for TerminalView {
         let context_menu = self.render_context_menu(cx);
         let replay_screen = self.replay.as_ref().map(|state| state.screen.clone());
         let smooth_offset = self.smooth_offset.clone();
+        let cursor_glide = self.cursor_glide.clone();
+        let cursor_smooth = self.settings.cursor_smooth;
         let picture = self.background.clone().map(|image| {
             let strength = self.settings.background_image_opacity;
             let fit = self.settings.background_image_fit;
@@ -2075,6 +2085,12 @@ impl Render for TerminalView {
                             rows: terminal.rows(),
                         }));
                         let palette = effective_palette(terminal);
+                        let gliding = if cursor_smooth && marked_text.is_none() {
+                            glide_cursor(&cursor_glide, terminal.cursor(), window)
+                        } else {
+                            cursor_glide.set(None);
+                            None
+                        };
                         let painter = Painter {
                             terminal,
                             palette: &palette,
@@ -2086,6 +2102,7 @@ impl Render for TerminalView {
                             link: link.as_ref(),
                             gutter: padding,
                             images: &images,
+                            cursor_at: gliding,
                         };
                         let paint = |window: &mut Window, cx: &mut App| {
                             if let Some(row) = above.filter(|_| shift > px(0.)) {
@@ -2135,6 +2152,38 @@ impl Render for TerminalView {
             .children(tmux_banner)
             .children(context_menu)
     }
+}
+
+/// Moves the drawn cursor toward `cursor`'s cell, time-based so it glides
+/// alike at any frame rate. Returns where to draw it, or None once there.
+fn glide_cursor(
+    glide: &StdCell<Option<(f32, f32, Instant)>>,
+    cursor: hideterm_core::Cursor,
+    window: &mut Window,
+) -> Option<(f32, f32)> {
+    let target = (cursor.x as f32, cursor.y as f32);
+    let now = Instant::now();
+    let Some((x, y, then)) = glide.get() else {
+        glide.set(Some((target.0, target.1, now)));
+        return None;
+    };
+    if (y - target.1).abs() > CURSOR_GLIDE_LINES {
+        glide.set(Some((target.0, target.1, now)));
+        return None;
+    }
+    let elapsed = now.duration_since(then).as_secs_f32();
+    let keep = (-elapsed / CURSOR_GLIDE.as_secs_f32()).exp();
+    let (x, y) = (
+        target.0 + (x - target.0) * keep,
+        target.1 + (y - target.1) * keep,
+    );
+    if (x - target.0).abs() < 0.02 && (y - target.1).abs() < 0.02 {
+        glide.set(Some((target.0, target.1, now)));
+        return None;
+    }
+    glide.set(Some((x, y, now)));
+    window.request_animation_frame();
+    Some((x, y))
 }
 
 /// Follows the mouse while a button is held, even outside the window, so
@@ -2290,6 +2339,9 @@ struct Painter<'a> {
     /// The width of the margin left of the grid, where prompt marks go.
     gutter: Pixels,
     images: &'a RefCell<ImageCache>,
+    /// Where the cursor is drawn while it glides, in cells; None when it is
+    /// in its cell.
+    cursor_at: Option<(f32, f32)>,
 }
 
 impl Painter<'_> {
@@ -2627,7 +2679,10 @@ impl Painter<'_> {
         } else {
             self.cell.width
         };
-        let origin = self.cell_origin(cursor.x, cursor.y);
+        let origin = match self.cursor_at {
+            Some((x, y)) => self.origin + point(self.cell.width * x, self.cell.height * y),
+            None => self.cell_origin(cursor.x, cursor.y),
+        };
         let palette = self.palette;
         let color = to_hsla(palette.cursor);
 
@@ -2643,8 +2698,8 @@ impl Painter<'_> {
                     color,
                 ));
                 // Redraw the character on top in the background color, so it
-                // stays readable.
-                if cell.c != ' ' {
+                // stays readable; not while gliding between cells.
+                if cell.c != ' ' && self.cursor_at.is_none() {
                     let mut style = cell.style;
                     let text = palette.cursor_text.unwrap_or(palette.background);
                     style.fg = Color::Rgb(text.r, text.g, text.b);

@@ -290,6 +290,8 @@ pub struct CursorSettings {
     /// The cursor's shape until a program asks for another.
     pub shape: CursorStyle,
     pub blink: bool,
+    /// The cursor glides to where it goes instead of jumping.
+    pub smooth: bool,
 }
 
 impl Default for CursorSettings {
@@ -297,6 +299,7 @@ impl Default for CursorSettings {
         Self {
             shape: CursorStyle::Block,
             blink: true,
+            smooth: true,
         }
     }
 }

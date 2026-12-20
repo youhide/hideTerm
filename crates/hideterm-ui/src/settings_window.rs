@@ -1902,6 +1902,22 @@ impl SettingsWindow {
                     .then(|| self.reset_listener(&["cursor", "blink"], cx)),
                 colors,
             ),
+            row(
+                "Glide",
+                Some("The cursor slides to where it goes instead of jumping."),
+                toggle(
+                    "cursor-smooth",
+                    s.cursor.smooth,
+                    colors,
+                    cx.listener(|this, on: &bool, window, cx| {
+                        this.set(&["cursor", "smooth"], Setting::Bool(*on), window, cx);
+                    }),
+                )
+                .into_any_element(),
+                (s.cursor.smooth != base.cursor.smooth)
+                    .then(|| self.reset_listener(&["cursor", "smooth"], cx)),
+                colors,
+            ),
         ]
     }
 
