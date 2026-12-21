@@ -400,8 +400,8 @@ and no window for 30 seconds. Turning this off takes effect at the next start.
 The hotkey window and tmux tabs are not kept. Opening hideTerm a second time
 while it runs opens a new window rather than the ones already shown.
 
-On macOS, **Quit hideTerm** (`cmd-q`) keeps the shells. On Windows and Linux,
-quit from the command palette (**Quit hideTerm**); closing the last window
+**Quit hideTerm** keeps the shells: `cmd-q` on macOS, `ctrl-alt-shift-q` on
+Windows and Linux, or **Quit hideTerm** in the menu. Closing the last window
 closes its shells.
 
 ## Themes
@@ -526,7 +526,7 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Hide hideTerm (macOS) | `hide` | `cmd-h` | — |
 | Hide Others (macOS) | `hide_others` | `cmd-alt-h` | — |
 | Show All (macOS) | `show_all` | — | — |
-| Quit hideTerm | `quit` | `cmd-q` | — |
+| Quit hideTerm | `quit` | `cmd-q` | `ctrl-alt-shift-q` |
 
 Panes are split with a 1-pixel divider you can drag. "Move Divider" moves the
 divider nearest to the focused pane in that direction; "Zoom Pane" makes the

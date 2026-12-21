@@ -33,6 +33,60 @@ impl Rgb {
         (0.2126 * f32::from(self.r) + 0.7152 * f32::from(self.g) + 0.0722 * f32::from(self.b))
             / 255.
     }
+
+    /// The relative luminance the Web Content Accessibility Guidelines
+    /// define, in linear light.
+    fn relative_luminance(self) -> f32 {
+        let linear = |channel: u8| {
+            let c = f32::from(channel) / 255.;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(self.r) + 0.7152 * linear(self.g) + 0.0722 * linear(self.b)
+    }
+
+    /// How well this color stands out against `other`: from 1 (the same)
+    /// to 21 (black on white).
+    pub fn contrast(self, other: Self) -> f32 {
+        let (a, b) = (self.relative_luminance(), other.relative_luminance());
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// This color, or the nearest one toward black or white, whichever
+    /// side `background` is not on, that stands out against `background`
+    /// by `ratio`: an icon or label in a theme's color stays visible on any
+    /// theme. 3 is the guidelines' minimum for icons.
+    pub fn readable_on(self, background: Self, ratio: f32) -> Self {
+        if self.contrast(background) >= ratio {
+            return self;
+        }
+        let white = Self::new(255, 255, 255);
+        let black = Self::new(0, 0, 0);
+        let toward = if white.contrast(background) >= black.contrast(background) {
+            white
+        } else {
+            black
+        };
+        (1..=20)
+            .map(|step| self.mix(toward, step as f32 / 20.))
+            .find(|color| color.contrast(background) >= ratio)
+            .unwrap_or(toward)
+    }
+
+    /// Black or white, whichever reads better on this color: text and
+    /// icons on an accent.
+    pub fn ink(self) -> Self {
+        let white = Self::new(255, 255, 255);
+        let black = Self::new(0, 0, 0);
+        if white.contrast(self) >= black.contrast(self) {
+            white
+        } else {
+            black
+        }
+    }
 }
 
 /// What each [`Color`] looks like. Programs can query and change it (OSC 4,
@@ -166,5 +220,37 @@ mod tests {
             format_color_spec(Rgb::new(255, 128, 0)),
             "rgb:ffff/8080/0000"
         );
+    }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::Rgb;
+
+    #[test]
+    fn contrast_runs_from_one_to_twenty_one() {
+        let (black, white) = (Rgb::new(0, 0, 0), Rgb::new(255, 255, 255));
+        assert!((black.contrast(white) - 21.).abs() < 0.01);
+        assert!((white.contrast(white) - 1.).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_faint_color_is_moved_until_it_reads() {
+        // Solarized's yellow on its light background reads poorly.
+        let (yellow, base3) = (Rgb::from_hex(0xb58900), Rgb::from_hex(0xfdf6e3));
+        assert!(yellow.contrast(base3) < 3.);
+        let fixed = yellow.readable_on(base3, 3.);
+        assert!(fixed.contrast(base3) >= 3., "{fixed:?}");
+        // Darker, not lighter, on a light background.
+        assert!(fixed.luminance() < yellow.luminance());
+        // A color that already reads is left alone.
+        let green = Rgb::from_hex(0x50fa7b);
+        assert_eq!(green.readable_on(Rgb::from_hex(0x282a36), 3.), green);
+    }
+
+    #[test]
+    fn ink_is_whichever_reads_better() {
+        assert_eq!(Rgb::from_hex(0xf1fa8c).ink(), Rgb::new(0, 0, 0));
+        assert_eq!(Rgb::from_hex(0x6272a4).ink(), Rgb::new(255, 255, 255));
     }
 }

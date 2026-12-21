@@ -26,6 +26,7 @@ use hideterm_mux::{Pane, PaneEvent, PtySize, Replay, Tmux, TmuxEvent};
 
 use crate::app_state::ViewSettings;
 use crate::background;
+use crate::icons::Icon;
 use crate::images::ImageCache;
 use crate::input::{KeyOptions, key_to_bytes};
 use crate::keys::{
@@ -212,6 +213,9 @@ pub struct TerminalView {
     echoed: Rc<StdCell<Option<Instant>>>,
     /// Where the grid was last drawn, to turn mouse positions into cells.
     layout: Rc<StdCell<Option<GridLayout>>>,
+    /// Where the hovered block's toolbar was last drawn. It hangs over the
+    /// line below its block: while the mouse is on it, its block stays.
+    block_toolbar_bounds: Rc<StdCell<Option<Bounds<Pixels>>>>,
     /// The images the pane draws, ready for the GPU.
     images: Rc<RefCell<ImageCache>>,
     /// Scroll distance not yet turned into whole lines.
@@ -490,6 +494,7 @@ impl TerminalView {
             awaiting_echo: None,
             echoed: Rc::default(),
             layout: Rc::default(),
+            block_toolbar_bounds: Rc::default(),
             images: Rc::default(),
             pending_scroll: px(0.),
             smooth_offset: Rc::default(),
@@ -1025,11 +1030,12 @@ impl TerminalView {
         self.live_tmux()?;
         let palette = &self.settings.palette;
         let (bg, fg) = (palette.background, palette.foreground);
-        let surface = to_hsla(bg.mix(fg, 0.08));
+        let under = bg.mix(fg, 0.08);
+        let surface = to_hsla(under);
         let border = to_hsla(bg.mix(fg, 0.22));
-        let muted = to_hsla(bg.mix(fg, 0.6));
+        let muted = to_hsla(bg.mix(fg, 0.6).readable_on(under, 3.));
         let key = to_hsla(bg.mix(fg, 0.16));
-        let accent = to_hsla(palette.colors[2]);
+        let accent = to_hsla(palette.colors[2].readable_on(under, 3.));
         Some(
             div()
                 .absolute()
@@ -1094,12 +1100,13 @@ impl TerminalView {
         let state = self.replay.as_ref()?;
         let palette = &self.settings.palette;
         let (bg, fg) = (palette.background, palette.foreground);
-        let surface = to_hsla(bg.mix(fg, 0.08));
+        let under = bg.mix(fg, 0.08);
+        let surface = to_hsla(under);
         let border = to_hsla(bg.mix(fg, 0.22));
         let track = to_hsla(bg.mix(fg, 0.2));
-        let muted = to_hsla(bg.mix(fg, 0.6));
+        let muted = to_hsla(bg.mix(fg, 0.6).readable_on(under, 3.));
         let text = to_hsla(fg);
-        let accent = to_hsla(palette.colors[5]);
+        let accent = to_hsla(palette.colors[5].readable_on(under, 3.));
         let last = state.replay.len() - 1;
         let progress = if last == 0 {
             1.
@@ -1214,16 +1221,20 @@ impl TerminalView {
                         .items_center()
                         .gap_1()
                         .text_color(accent)
-                        .child("⏪")
+                        .child(crate::icons::icon(
+                            crate::icons::Icon::Rewind,
+                            px(14.),
+                            accent,
+                        ))
                         .child(div().text_color(text).child("Instant Replay")),
                 )
                 .child(div().min_w(px(84.)).text_color(muted).child(when))
                 .child(timeline)
-                .child(
-                    div()
-                        .text_color(muted)
-                        .child("← → step · ⇧ by 5 s · Esc to leave"),
-                ),
+                .child(div().text_color(muted).child(if cfg!(target_os = "macos") {
+                    "← → step · ⇧ by 5 s · Esc to leave"
+                } else {
+                    "← → step · Shift by 5 s · Esc to leave"
+                })),
         )
     }
 
@@ -1537,10 +1548,11 @@ impl TerminalView {
         let search = self.search.as_ref()?;
         let palette = &self.settings.palette;
         let (bg, fg) = (palette.background, palette.foreground);
-        let surface = to_hsla(bg.mix(fg, 0.08));
+        let under = bg.mix(fg, 0.08);
+        let surface = to_hsla(under);
         let hover = to_hsla(bg.mix(fg, 0.18));
         let border = to_hsla(bg.mix(fg, 0.22));
-        let muted = to_hsla(bg.mix(fg, 0.6));
+        let muted = to_hsla(bg.mix(fg, 0.6).readable_on(under, 3.));
         let text = to_hsla(fg);
         let accent = to_hsla(palette.colors[4]);
         let empty_query = search.field.read(cx).text().is_empty();
@@ -1552,9 +1564,16 @@ impl TerminalView {
             (None, n) => n.to_string(),
         };
         let none = search.matches.is_empty() && !empty_query;
-        let icon = |id: &'static str, label: &'static str| {
+        // Muted, and lit under the mouse with its button.
+        let find_glyph = |glyph: Icon, group: &'static str| {
+            crate::icons::icon(glyph, px(14.), muted)
+                .group_hover(group, |icon| icon.text_color(text))
+                .into_any_element()
+        };
+        let icon = |id: &'static str, label: gpui::AnyElement| {
             div()
                 .id(id)
+                .group(id)
                 .size(px(26.))
                 .flex()
                 .items_center()
@@ -1602,22 +1621,30 @@ impl TerminalView {
                         })
                         .child(count),
                 )
-                .child(icon("find-older", "↑").on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.step_search(true, cx)),
-                ))
-                .child(icon("find-newer", "↓").on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.step_search(false, cx)),
-                ))
                 .child(
-                    icon("find-case", "Aa")
+                    icon("find-older", find_glyph(Icon::ArrowUp, "find-older")).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.step_search(true, cx)),
+                    ),
+                )
+                .child(
+                    icon("find-newer", find_glyph(Icon::ArrowDown, "find-newer")).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.step_search(false, cx)),
+                    ),
+                )
+                .child(
+                    icon("find-case", "Aa".into_any_element())
                         .when(search.case_sensitive, |icon| {
                             icon.bg(accent).text_color(to_hsla(bg))
                         })
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_case(cx))),
                 )
-                .child(icon("find-close", "×").on_click(
-                    cx.listener(|this, _: &ClickEvent, window, cx| this.close_search(window, cx)),
-                )),
+                .child(
+                    icon("find-close", find_glyph(Icon::Close, "find-close")).on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.close_search(window, cx)
+                        }),
+                    ),
+                ),
         )
     }
 
@@ -1904,9 +1931,23 @@ impl TerminalView {
         true
     }
 
-    /// Finds the link under the mouse, while the link modifier is held.
+    /// Whether the mouse is on the block toolbar.
+    fn over_block_toolbar(&self, mouse: gpui::Point<Pixels>) -> bool {
+        self.hovered_block.is_some()
+            && self
+                .block_toolbar_bounds
+                .get()
+                .is_some_and(|bounds| bounds.contains(&mouse))
+    }
+
     /// Finds the command block under the mouse.
     fn update_hovered_block(&mut self, cx: &mut Context<Self>) {
+        if self
+            .mouse
+            .is_some_and(|(mouse, _)| self.over_block_toolbar(mouse))
+        {
+            return;
+        }
         let block = match (self.mouse, self.layout.get()) {
             (Some((mouse, _)), Some(layout))
                 if self.settings.command_blocks
@@ -1931,6 +1972,8 @@ impl TerminalView {
     /// The toolbar over the block under the mouse: how its command went,
     /// how long it took, and what can be done with it.
     fn render_block_toolbar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        // Drawing it sets its bounds again.
+        self.block_toolbar_bounds.set(None);
         // A prompt nothing ran at yet has nothing to show.
         let block = self
             .hovered_block
@@ -1955,25 +1998,38 @@ impl TerminalView {
 
         let palette = &self.settings.palette;
         let (bg, fg) = (palette.background, palette.foreground);
-        let surface = to_hsla(bg.mix(fg, 0.09));
+        let under = bg.mix(fg, 0.09);
+        let surface = to_hsla(under);
         let border = to_hsla(bg.mix(fg, 0.2));
         let hover = to_hsla(bg.mix(fg, 0.18));
         let text = to_hsla(bg.mix(fg, 0.85));
+        // The status keeps its theme color, made to read on the toolbar.
+        let status_color = |color: Rgb| to_hsla(color.readable_on(under, 3.));
         let duration = block
             .command
             .as_ref()
             .map(|info| info.duration.unwrap_or_else(|| info.started.elapsed()));
-        let (mark, color) = match block.state {
-            CommandState::Succeeded => ("✓".to_owned(), to_hsla(palette.colors[2])),
-            CommandState::Failed(status) => (format!("✗ {status}"), to_hsla(palette.colors[1])),
-            CommandState::Running => ("●".to_owned(), to_hsla(palette.colors[3])),
-            CommandState::Waiting => (String::new(), text),
+        let (mark, label, color) = match block.state {
+            CommandState::Succeeded => (Some(Icon::Check), None, status_color(palette.colors[2])),
+            CommandState::Failed(status) => (
+                Some(Icon::Close),
+                Some(status.to_string()),
+                status_color(palette.colors[1]),
+            ),
+            CommandState::Running => (Some(Icon::Dot), None, status_color(palette.colors[3])),
+            CommandState::Waiting => (None, None, text),
         };
-        let status = match (mark.is_empty(), duration) {
-            (true, _) => None,
-            (false, Some(duration)) => Some(format!("{mark}  {}", format_duration(duration))),
-            (false, None) => Some(mark),
-        };
+        let status = mark.map(|mark| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_1p5()
+                .text_color(color)
+                .child(crate::icons::icon(mark, px(12.), color))
+                .children(label)
+                .children(duration.map(|duration| div().ml_1().child(format_duration(duration))))
+        });
 
         let button = |id: &'static str, label: &'static str| {
             div()
@@ -1992,7 +2048,9 @@ impl TerminalView {
             );
         let prompt = block.prompt;
         let end = block.end;
+        let bounds = self.block_toolbar_bounds.clone();
         let mut bar = div()
+            .relative()
             .flex()
             .items_center()
             .gap_0p5()
@@ -2009,7 +2067,12 @@ impl TerminalView {
             .cursor_default()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .children(status.map(|status| div().px_1p5().text_color(color).child(status)));
+            .child(
+                canvas(move |b, _, _| bounds.set(Some(b)), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .children(status);
         if let Some(output) = output {
             bar = bar.child(
                 button("block-copy-output", "Copy Output").on_click(cx.listener(
@@ -2059,6 +2122,7 @@ impl TerminalView {
         )
     }
 
+    /// Finds the link under the mouse, while the link modifier is held.
     fn update_hovered_link(&mut self, cx: &mut Context<Self>) {
         let link = match (self.mouse, self.layout.get()) {
             (Some((mouse, modifiers)), Some(layout))
@@ -2406,8 +2470,11 @@ impl Render for TerminalView {
             .id("terminal")
             .track_focus(&self.focus_handle)
             .key_context(KEY_CONTEXT)
-            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                if !hovered && this.hovered_block.take().is_some() {
+            .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
+                if !hovered
+                    && !this.over_block_toolbar(window.mouse_position())
+                    && this.hovered_block.take().is_some()
+                {
                     cx.notify();
                 }
             }))

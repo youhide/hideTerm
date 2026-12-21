@@ -6,9 +6,11 @@
 mod about_window;
 mod app_state;
 mod background;
+mod chrome;
 mod command_palette;
 mod hotkey;
 mod icon;
+mod icons;
 mod images;
 mod input;
 mod keys;
@@ -75,7 +77,7 @@ fn main() {
         return;
     }
 
-    let app = application();
+    let app = application().with_assets(icons::Assets);
     // Clicking the Dock icon, or opening hideTerm again, with no terminal
     // window shown opens one, even while the app keeps running for the
     // hotkey window.

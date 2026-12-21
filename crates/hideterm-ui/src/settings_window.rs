@@ -16,10 +16,10 @@ use hideterm_config::{
     BlurMaterial, ConfigFile, CursorStyle, DEFAULT_PROFILE, HotkeyWindowSettings, ImageFit,
     Setting, Settings, Theme, ThemeChoice,
 };
-use hideterm_core::Rgb;
 
 use crate::app_state::AppState;
 use crate::command_palette::fuzzy_score;
+use crate::icons::{Icon, icon};
 use crate::keys::{self, COMMANDS, UNBIND};
 use crate::terminal_view::to_hsla;
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
@@ -132,17 +132,18 @@ impl Section {
         }
     }
 
-    fn icon(self) -> &'static str {
+    /// The section's icon; Text shows "Aa" instead.
+    fn icon(self) -> Option<Icon> {
         match self {
-            Self::Appearance => "◐",
-            Self::Text => "Aa",
-            Self::Window => "▢",
-            Self::Cursor => "▍",
-            Self::Terminal => "❯_",
-            Self::Notifications => "◉",
-            Self::Keys => "⌘",
-            Self::Hotkey => "⇣",
-            Self::Updates => "↻",
+            Self::Appearance => Some(Icon::Appearance),
+            Self::Text => None,
+            Self::Window => Some(Icon::Window),
+            Self::Cursor => Some(Icon::Cursor),
+            Self::Terminal => Some(Icon::Terminal),
+            Self::Notifications => Some(Icon::Bell),
+            Self::Keys => Some(Icon::Keyboard),
+            Self::Hotkey => Some(Icon::Hotkey),
+            Self::Updates => Some(Icon::Refresh),
         }
     }
 
@@ -187,21 +188,19 @@ struct Colors {
 impl Colors {
     fn new(theme: &Theme) -> Self {
         let (bg, fg) = (theme.background, theme.foreground);
-        let accent = theme.palette[4];
-        // Text on the accent color: whichever of the two reads better.
-        let on_accent = if accent.luminance() > 0.55 {
-            bg.mix(Rgb::new(0, 0, 0), if theme.is_light() { 0.9 } else { 0. })
-        } else {
-            Rgb::new(255, 255, 255)
-        };
+        // Icons in the accent color stay visible on any theme, and so do
+        // the text and icons on it.
+        let accent = theme.palette[4].readable_on(bg, 3.);
+        let on_accent = accent.ink();
+        let sidebar = bg.mix(fg, 0.045);
         Self {
             window: to_hsla(bg),
-            sidebar: to_hsla(bg.mix(fg, 0.045)),
+            sidebar: to_hsla(sidebar),
             card: to_hsla(bg.mix(fg, 0.06)),
             hover: to_hsla(bg.mix(fg, 0.11)),
             border: to_hsla(bg.mix(fg, 0.16)),
             text: to_hsla(fg),
-            muted: to_hsla(bg.mix(fg, 0.62)),
+            muted: to_hsla(bg.mix(fg, 0.62).readable_on(sidebar, 3.)),
             faint: to_hsla(bg.mix(fg, 0.38)),
             accent: to_hsla(accent),
             on_accent: to_hsla(on_accent),
@@ -911,7 +910,19 @@ impl SettingsWindow {
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .when(!selected, |icon| icon.text_color(colors.muted))
-                        .child(section.icon()),
+                        .child(match section.icon() {
+                            Some(glyph) => icon(
+                                glyph,
+                                px(14.),
+                                if selected {
+                                    colors.on_accent
+                                } else {
+                                    colors.muted
+                                },
+                            )
+                            .into_any_element(),
+                            None => "Aa".into_any_element(),
+                        }),
                 )
                 .child(section.title())
         });
@@ -983,7 +994,7 @@ impl SettingsWindow {
                             .text_xs()
                             .font_weight(FontWeight::BOLD)
                             .text_color(colors.on_accent)
-                            .child("❯_"),
+                            .child(icon(Icon::Terminal, px(14.), colors.on_accent)),
                     )
                     .child(
                         div()
@@ -1559,12 +1570,15 @@ impl SettingsWindow {
                     .overflow_hidden()
                     .child(family.clone()),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(colors.muted)
-                    .child(if self.font_picker { "▴" } else { "▾" }),
-            );
+            .child(div().text_xs().text_color(colors.muted).child(icon(
+                if self.font_picker {
+                    Icon::ChevronUp
+                } else {
+                    Icon::ChevronDown
+                },
+                px(12.),
+                colors.muted,
+            )));
 
         let mut out = vec![row(
             "Font",
@@ -1777,7 +1791,7 @@ impl SettingsWindow {
                                 .child("0O1lI -> {}"),
                         )
                         .when(chosen, |row| {
-                            row.child(div().text_color(colors.accent).child("✓"))
+                            row.child(icon(Icon::Check, px(14.), colors.accent))
                         }),
                 )
         });
@@ -2168,6 +2182,11 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let colors = self.colors;
+        // The keys as bound now, the user's own included.
+        let replay_text = match crate::keys::shortcuts(cx).get("instant_replay") {
+            Some(keys) => format!("Output kept per pane to look back in time with {keys}."),
+            None => "Output kept per pane to look back in time.".to_owned(),
+        };
         let labels: Vec<String> = SCROLLBACK_CHOICES.iter().map(|&n| short_count(n)).collect();
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let selected = SCROLLBACK_CHOICES
@@ -2282,11 +2301,7 @@ impl SettingsWindow {
             ),
             row(
                 "Instant replay",
-                Some(if cfg!(target_os = "macos") {
-                    "Output kept per pane to look back in time with Cmd-Alt-B."
-                } else {
-                    "Output kept per pane to look back in time with Ctrl-Shift-B."
-                }),
+                Some(&replay_text),
                 segmented(
                     "instant-replay",
                     &["Off", "4 MB", "8 MB", "16 MB", "64 MB"],
@@ -2534,6 +2549,10 @@ impl SettingsWindow {
                         chips.child(
                             div()
                                 .id(("reset-command", i))
+                                .group(SharedString::from(format!("reset-command-{i}")))
+                                .flex()
+                                .items_center()
+                                .gap_1()
                                 .px_1p5()
                                 .rounded_md()
                                 .text_xs()
@@ -2544,7 +2563,12 @@ impl SettingsWindow {
                                     this.notice = None;
                                     this.change(window, cx, |file, _| reset_shortcut(file, name));
                                 }))
-                                .child("↺ Reset"),
+                                .child(muted_icon(
+                                    Icon::Reset,
+                                    format!("reset-command-{i}"),
+                                    colors,
+                                ))
+                                .child("Reset"),
                         )
                     },
                 ))
@@ -2714,12 +2738,17 @@ impl Render for SettingsWindow {
             Section::Updates => self.render_updates(cx),
         };
 
+        // Where the compositor draws no frame (GNOME on Wayland), the
+        // window draws its own title bar.
+        let client_frame = crate::chrome::client_frame(window);
         div()
             .id("settings")
             .key_context("Settings")
             .track_focus(&self.focus_handle)
             .size_full()
+            .relative()
             .flex()
+            .flex_col()
             .bg(colors.window)
             .text_color(colors.text)
             .font_family(".SystemUIFont")
@@ -2750,26 +2779,64 @@ impl Render for SettingsWindow {
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, window, cx| this.finish_drag(window, cx)),
             )
-            .child(self.render_sidebar(cx))
+            .children(client_frame.then(|| {
+                div()
+                    .flex()
+                    .flex_none()
+                    .h(px(32.))
+                    .bg(colors.sidebar)
+                    .border_b_1()
+                    .border_color(colors.border)
+                    .child(crate::chrome::drag_area(
+                        "settings-drag",
+                        div()
+                            .flex_1()
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .px_3()
+                            .text_sm()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child("hideTerm Settings"),
+                    ))
+                    .child(crate::chrome::caption_buttons(
+                        window,
+                        crate::chrome::Captions {
+                            minimize: true,
+                            maximize: true,
+                            text: colors.muted,
+                            hover: colors.hover,
+                        },
+                        crate::close_window,
+                    ))
+            }))
             .child(
                 div()
                     .flex()
-                    .flex_col()
                     .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(self.render_header(cx))
-                    .children(self.render_problem(cx))
+                    .min_h_0()
+                    .child(self.render_sidebar(cx))
                     .child(
                         div()
-                            .id(("content", self.section as usize))
+                            .flex()
+                            .flex_col()
                             .flex_1()
-                            .overflow_y_scroll()
-                            .px_8()
-                            .pb_8()
-                            .child(div().flex().flex_col().children(rows)),
+                            .min_w_0()
+                            .h_full()
+                            .child(self.render_header(cx))
+                            .children(self.render_problem(cx))
+                            .child(
+                                div()
+                                    .id(("content", self.section as usize))
+                                    .flex_1()
+                                    .overflow_y_scroll()
+                                    .px_8()
+                                    .pb_8()
+                                    .child(div().flex().flex_col().children(rows)),
+                            ),
                     ),
             )
+            .children((client_frame && !window.is_maximized()).then(crate::chrome::resize_edges))
     }
 }
 
@@ -2813,7 +2880,11 @@ fn row(
                         .when_some(reset, |title, reset| {
                             title.child(
                                 div()
-                                    .id(id)
+                                    .id(id.clone())
+                                    .group(id.clone())
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
                                     .px_1p5()
                                     .rounded_md()
                                     .text_xs()
@@ -2821,7 +2892,8 @@ fn row(
                                     .cursor_pointer()
                                     .hover(|reset| reset.bg(colors.hover).text_color(colors.text))
                                     .on_click(reset)
-                                    .child("↺ Reset"),
+                                    .child(muted_icon(Icon::Reset, id, colors))
+                                    .child("Reset"),
                             )
                         }),
                 )
@@ -2880,6 +2952,11 @@ fn button(id: &'static str, label: &'static str, colors: Colors) -> gpui::Statef
         .child(label)
 }
 
+/// An icon in the muted text color, lit when the mouse is over `group`.
+fn muted_icon(glyph: Icon, group: impl Into<SharedString>, colors: Colors) -> gpui::Svg {
+    icon(glyph, px(12.), colors.muted).group_hover(group, move |icon| icon.text_color(colors.text))
+}
+
 /// An on/off switch.
 fn toggle(
     id: &'static str,
@@ -2915,9 +2992,11 @@ fn stepper(
     decrease: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     increase: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let step = |suffix: &'static str, label: &'static str| {
+    let step = |suffix: &'static str, glyph: Icon| {
+        let group = SharedString::from(format!("{id}-{suffix}"));
         div()
-            .id(SharedString::from(format!("{id}-{suffix}")))
+            .id(group.clone())
+            .group(group.clone())
             .size(px(30.))
             .flex()
             .items_center()
@@ -2925,7 +3004,7 @@ fn stepper(
             .cursor_pointer()
             .text_color(colors.muted)
             .hover(|step| step.bg(colors.hover).text_color(colors.text))
-            .child(label)
+            .child(muted_icon(glyph, group, colors))
     };
     div()
         .flex()
@@ -2935,7 +3014,7 @@ fn stepper(
         .border_color(colors.border)
         .bg(colors.window)
         .overflow_hidden()
-        .child(step("less", "−").on_click(decrease))
+        .child(step("less", Icon::Minus).on_click(decrease))
         .child(
             div()
                 .w(px(76.))
@@ -2948,7 +3027,7 @@ fn stepper(
                 .text_sm()
                 .child(value),
         )
-        .child(step("more", "+").on_click(increase))
+        .child(step("more", Icon::Plus).on_click(increase))
 }
 
 /// A row of buttons of which one is chosen.
@@ -3078,9 +3157,7 @@ fn theme_card(
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_color(colors.on_accent)
-                            .text_size(px(10.))
-                            .child("✓"),
+                            .child(icon(Icon::Check, px(10.), colors.on_accent)),
                     )
                 }),
         )

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use gpui::{
     AnyWindowHandle, App, Bounds, ClickEvent, Context, CursorStyle, DispatchPhase, DisplayId,
     Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, Render, SharedString, Subscription, WeakEntity, Window,
-    WindowControlArea, anchored, canvas, deferred, div, point, prelude::*, px,
+    MouseUpEvent, Pixels, Point, Render, SharedString, Subscription, WeakEntity, Window, anchored,
+    canvas, deferred, div, point, prelude::*, px,
 };
 use hideterm_core::Rgb;
 use hideterm_mux::{
@@ -16,6 +16,7 @@ use hideterm_mux::{
 
 use crate::app_state::{AppState, ViewSettings};
 use crate::command_palette::{CommandPalette, PaletteEvent, PaletteItem};
+use crate::icons::Icon;
 use crate::keys::*;
 use crate::terminal_view::{Session, TerminalView, TerminalViewEvent};
 
@@ -42,7 +43,6 @@ pub const TITLEBAR_HEIGHT: f32 = if cfg!(target_os = "windows") {
 pub const TRAFFIC_LIGHTS: (f32, f32) = (13., 12.);
 const TRAFFIC_LIGHTS_WIDTH: f32 = 78.;
 /// The width of Windows's caption buttons.
-const CAPTION_BUTTON_WIDTH: f32 = 46.;
 /// The space between split panes, where the divider line is drawn.
 const DIVIDER: f32 = 1.;
 /// How far on each side of a divider the mouse can grab it.
@@ -154,7 +154,8 @@ impl Chrome {
             bar: color(bg.mix(fg, 0.07)).opacity(settings.opacity.max(0.85)),
             hover: color(bg.mix(fg, 0.14)),
             text: color(fg),
-            muted_text: color(bg.mix(fg, 0.6)),
+            // Icons and labels in it stay visible on any theme.
+            muted_text: color(bg.mix(fg, 0.6).readable_on(bg.mix(fg, 0.07), 3.)),
             divider: color(bg.mix(fg, 0.25)),
             accent: color(palette.colors[4]),
             error: color(palette.colors[1]),
@@ -186,6 +187,9 @@ pub struct Workspace {
     /// The application menu is open, from its button in the tab bar
     /// (Windows and Linux, which have no menu bar).
     app_menu: bool,
+    /// Where the menu button was last drawn: a press on it closes the open
+    /// menu, and must not open it again.
+    app_menu_button: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     /// A tab being dragged by its icon.
     tab_drag: Option<TabDrag>,
     /// Where a tab dragged over this window's tab bar would go, to mark it.
@@ -500,6 +504,7 @@ impl Workspace {
             titlebar_tabs: false,
             tab_bar_always: false,
             app_menu: false,
+            app_menu_button: Default::default(),
             tab_drag: None,
             drop_marker: None,
             window_move_armed: false,
@@ -1294,8 +1299,8 @@ impl Workspace {
         }
         if self.titlebar_tabs {
             trailing += 28.;
-            if cfg!(target_os = "windows") {
-                trailing += 3. * CAPTION_BUTTON_WIDTH;
+            if crate::chrome::draws_captions(window, true) {
+                trailing += 3. * crate::chrome::CAPTION_BUTTON_WIDTH;
             }
         }
         (start, (width - trailing).max(start + 1.))
@@ -1651,6 +1656,7 @@ impl Workspace {
                     .child(
                         div()
                             .id(("close-tab", i))
+                            .group(SharedString::from(format!("close-tab-{i}")))
                             .w(px(18.))
                             .h(px(18.))
                             .flex()
@@ -1665,7 +1671,7 @@ impl Workspace {
                                 cx.stop_propagation();
                                 this.close_tab(i, window, cx);
                             }))
-                            .child("×"),
+                            .child(muted_icon(Icon::Close, format!("close-tab-{i}"), chrome)),
                     )
             })
             .collect::<Vec<_>>();
@@ -1726,8 +1732,24 @@ impl Workspace {
                     })),
             )
         });
-        let captions = (titlebar && cfg!(target_os = "windows"))
-            .then(|| caption_buttons(chrome, window.is_maximized()));
+        let session = self.session_key.clone();
+        let captions = (titlebar && crate::chrome::draws_captions(window, true)).then(|| {
+            crate::chrome::caption_buttons(
+                window,
+                crate::chrome::Captions {
+                    minimize: true,
+                    maximize: true,
+                    text: chrome.text,
+                    hover: chrome.hover,
+                },
+                move |window, cx| {
+                    if let Some(key) = &session {
+                        crate::sessions::forget_window(key, cx);
+                    }
+                    crate::close_window(window, cx);
+                },
+            )
+        });
         let menu = HAS_MENU_BUTTON.then(|| self.menu_button(chrome, height, cx));
         let bar = div()
             .flex()
@@ -1766,6 +1788,7 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         let open = self.app_menu;
         let line = || div().w(px(12.)).h(px(1.5)).rounded(px(1.)).bg(chrome.text);
+        let bounds = self.app_menu_button.clone();
         div()
             .id("app-menu")
             .flex_none()
@@ -1787,6 +1810,11 @@ impl Workspace {
                     this.app_menu = !this.app_menu;
                     cx.notify();
                 }),
+            )
+            .child(
+                canvas(move |b, _, _| bounds.set(Some(b)), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
             )
             .child(line())
             .child(line())
@@ -1817,6 +1845,25 @@ impl Workspace {
             Item::Separator,
             Item::Action("Split Right", "split_right", Box::new(SplitRight)),
             Item::Action("Split Down", "split_down", Box::new(SplitDown)),
+            Item::Action("Zoom Pane", "toggle_zoom", Box::new(ToggleZoom)),
+            Item::Action("Close Pane", "close_pane", Box::new(ClosePane)),
+            Item::Action("Close Tab", "close_tab", Box::new(CloseTab)),
+            Item::Separator,
+            Item::Action(
+                "Make Text Bigger",
+                "increase_font_size",
+                Box::new(IncreaseFontSize),
+            ),
+            Item::Action(
+                "Make Text Smaller",
+                "decrease_font_size",
+                Box::new(DecreaseFontSize),
+            ),
+            Item::Action(
+                "Reset Text Size",
+                "reset_font_size",
+                Box::new(ResetFontSize),
+            ),
             Item::Separator,
             Item::Action(
                 "Command Palette",
@@ -1890,9 +1937,16 @@ impl Workspace {
                         .shadow_lg()
                         .text_sm()
                         .cursor_default()
-                        .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            this.app_menu = false;
-                            cx.notify();
+                        .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                            // The menu button closes it itself.
+                            let on_button = this
+                                .app_menu_button
+                                .get()
+                                .is_some_and(|bounds| bounds.contains(&event.position));
+                            if !on_button {
+                                this.app_menu = false;
+                                cx.notify();
+                            }
                         }))
                         .children(rows),
                 ),
@@ -2035,7 +2089,8 @@ impl Workspace {
                 .child(
                     div()
                         .id("dismiss-notice")
-                        .px_1()
+                        .group("dismiss-notice")
+                        .p_1()
                         .rounded_sm()
                         .text_color(chrome.muted_text)
                         .hover(|button| button.bg(chrome.hover).text_color(chrome.text))
@@ -2043,7 +2098,7 @@ impl Workspace {
                             this.dismissed_notice = Some(dismissed.clone());
                             cx.notify();
                         }))
-                        .child("×"),
+                        .child(muted_icon(Icon::Close, "dismiss-notice", chrome)),
                 ),
         )
     }
@@ -2083,12 +2138,13 @@ impl Workspace {
         let dismiss = |id: &'static str| {
             div()
                 .id(id)
-                .px_1()
+                .group(id)
+                .p_1()
                 .rounded_sm()
                 .text_color(chrome.muted_text)
                 .cursor_pointer()
                 .hover(|button| button.bg(chrome.hover).text_color(chrome.text))
-                .child("×")
+                .child(muted_icon(Icon::Close, id, chrome))
         };
         let set_idle = |cx: &mut App| {
             cx.update_global::<Updater, _>(|updater, _| updater.state = UpdateState::Idle);
@@ -2229,6 +2285,16 @@ impl Render for Workspace {
                 this.focus_active_pane(window, cx)
             });
         }
+        // Where the compositor draws no frame (GNOME on Wayland), the tab
+        // bar becomes the title bar, as on macOS and Windows.
+        // The hotkey window, the one without a standing tab bar, keeps its
+        // plain frameless look.
+        let client_frame = crate::chrome::client_frame(window) && self.tab_bar_always;
+        if client_frame && !self.titlebar_tabs {
+            self.titlebar_tabs = true;
+        }
+        let resize_edges =
+            (client_frame && !window.is_maximized()).then(crate::chrome::resize_edges);
         let chrome = self.chrome(cx);
         let tab_bar = (self.tab_bar_height() > 0.).then(|| self.render_tab_bar(chrome, window, cx));
         let panes = self.render_panes(chrome, window, cx);
@@ -2321,6 +2387,17 @@ impl Render for Workspace {
                 this.with_layout(w, cx, |layout, _| layout.toggle_zoom());
             }))
             .on_action(cx.listener(Self::toggle_palette))
+            // A key closes the application menu, as in a menu bar; Escape
+            // does nothing else.
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                if this.app_menu {
+                    this.app_menu = false;
+                    cx.notify();
+                    if event.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                    }
+                }
+            }))
             .relative()
             .size_full()
             .flex()
@@ -2334,6 +2411,7 @@ impl Render for Workspace {
             .children(update_notice)
             .children(palette)
             .children(tab_drag)
+            .children(resize_edges)
     }
 }
 
@@ -2443,9 +2521,16 @@ fn terminal_glyph(chrome: Chrome, active: bool) -> impl IntoElement {
         .child(">_")
 }
 
+/// An icon in the muted text color, lit when the mouse is over `group`.
+fn muted_icon(glyph: Icon, group: impl Into<SharedString>, chrome: Chrome) -> gpui::Svg {
+    crate::icons::icon(glyph, px(12.), chrome.muted_text)
+        .group_hover(group, move |icon| icon.text_color(chrome.text))
+}
+
 fn new_tab_button(chrome: Chrome, cx: &mut Context<Workspace>) -> impl IntoElement {
     div()
         .id("new-tab")
+        .group("new-tab")
         .flex_none()
         .w(px(TAB_BAR_HEIGHT))
         .h_full()
@@ -2458,69 +2543,13 @@ fn new_tab_button(chrome: Chrome, cx: &mut Context<Workspace>) -> impl IntoEleme
             let profile = cx.global::<AppState>().default_profile();
             this.open_tab(&profile, window, cx);
         }))
-        .child("+")
+        .child(muted_icon(Icon::Plus, "new-tab", chrome))
 }
 
 /// Makes `area` move the window when dragged, and zoom it on a double
 /// click, as a title bar does.
 fn title_drag_area(id: &'static str, area: gpui::Div) -> gpui::Stateful<gpui::Div> {
-    area.id(id)
-        .window_control_area(WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |event, window, _| {
-            // Windows handles the drag area itself.
-            if cfg!(target_os = "windows") {
-                return;
-            }
-            if event.click_count >= 2 {
-                window.titlebar_double_click();
-            } else {
-                window.start_window_move();
-            }
-        })
-}
-
-/// Windows's minimize, maximize and close buttons, drawn by the window but
-/// handled by the system.
-fn caption_buttons(chrome: Chrome, maximized: bool) -> impl IntoElement {
-    // Segoe's icon glyphs, as Windows's own title bars use.
-    let button = |id: &'static str, glyph: &'static str, area: WindowControlArea, close: bool| {
-        div()
-            .id(id)
-            .flex_none()
-            .w(px(CAPTION_BUTTON_WIDTH))
-            .h_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .font_family("Segoe Fluent Icons")
-            .text_size(px(10.))
-            .text_color(chrome.text)
-            .window_control_area(area)
-            .when(close, |button| {
-                button.hover(|button| button.bg(gpui::rgb(0xc42b1c)).text_color(gpui::white()))
-            })
-            .when(!close, |button| {
-                button.hover(|button| button.bg(chrome.hover))
-            })
-            .child(glyph)
-    };
-    div()
-        .flex()
-        .flex_none()
-        .h_full()
-        .child(button(
-            "minimize",
-            "\u{e921}",
-            WindowControlArea::Min,
-            false,
-        ))
-        .child(button(
-            "maximize",
-            if maximized { "\u{e923}" } else { "\u{e922}" },
-            WindowControlArea::Max,
-            false,
-        ))
-        .child(button("close", "\u{e8bb}", WindowControlArea::Close, true))
+    crate::chrome::drag_area(id, area)
 }
 
 /// A tab's title: the focused pane's title, or its profile's name; for a

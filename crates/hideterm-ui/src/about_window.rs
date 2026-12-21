@@ -8,7 +8,6 @@ use gpui::{
     KeyDownEvent, ParentElement, Render, Styled, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, img, point, prelude::*, px, size,
 };
-use hideterm_core::Rgb;
 
 use crate::app_state::AppState;
 use crate::terminal_view::to_hsla;
@@ -103,16 +102,13 @@ impl Colors {
         let state = cx.global::<AppState>();
         let theme = state.theme(&state.default_profile(), window.appearance());
         let (bg, fg) = (theme.background, theme.foreground);
-        let accent = theme.palette[4];
-        let on_accent = if accent.luminance() > 0.55 {
-            bg.mix(Rgb::new(0, 0, 0), if theme.is_light() { 0.9 } else { 0. })
-        } else {
-            Rgb::new(255, 255, 255)
-        };
+        // The accent, and the text and icon on it, read on any theme.
+        let accent = theme.palette[4].readable_on(bg, 3.);
+        let on_accent = accent.ink();
         Self {
             window: to_hsla(bg),
             text: to_hsla(fg),
-            muted: to_hsla(bg.mix(fg, 0.62)),
+            muted: to_hsla(bg.mix(fg, 0.62).readable_on(bg, 3.)),
             faint: to_hsla(bg.mix(fg, 0.38)),
             border: to_hsla(bg.mix(fg, 0.16)),
             hover: to_hsla(bg.mix(fg, 0.11)),
@@ -120,6 +116,33 @@ impl Colors {
             on_accent: to_hsla(on_accent),
         }
     }
+}
+
+/// The title bar's place where hideTerm draws it (Windows, and Linux when
+/// the compositor draws none): an area to drag the window by and a close
+/// button like the main window's. macOS keeps its own buttons.
+fn title_bar(window: &Window, colors: &Colors) -> impl IntoElement {
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(px(32.))
+        .flex()
+        .child(crate::chrome::drag_area(
+            "about-drag",
+            div().flex_1().h_full(),
+        ))
+        .child(crate::chrome::caption_buttons(
+            window,
+            crate::chrome::Captions {
+                minimize: false,
+                maximize: false,
+                text: colors.muted,
+                hover: colors.hover,
+            },
+            crate::close_window,
+        ))
 }
 
 fn open_url(url: &'static str) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
@@ -136,6 +159,14 @@ impl Render for AboutWindow {
                 .flex()
                 .items_center()
                 .justify_center()
+                .gap_1p5()
+                .when(primary, |button| {
+                    button.child(crate::icons::icon(
+                        crate::icons::Icon::Heart,
+                        px(13.),
+                        colors.on_accent,
+                    ))
+                })
                 .w(px(96.))
                 .h(px(32.))
                 .rounded_md()
@@ -179,8 +210,12 @@ impl Render for AboutWindow {
             .bg(colors.window)
             .text_color(colors.text)
             .font_family(".SystemUIFont")
+            .relative()
             .pt(px(44.))
             .px(px(32.))
+            .when(crate::chrome::draws_captions(window, true), |about| {
+                about.child(title_bar(window, &colors))
+            })
             .child(img(self.icon.clone()).size(px(112.)))
             .child(
                 div()
@@ -238,7 +273,7 @@ impl Render for AboutWindow {
                     .child(
                         button("about-repository", "GitHub", false).on_click(open_url(REPOSITORY)),
                     )
-                    .child(button("about-sponsor", "♥  Sponsor", true).on_click(open_url(SPONSOR))),
+                    .child(button("about-sponsor", "Sponsor", true).on_click(open_url(SPONSOR))),
             )
             .child(
                 div()

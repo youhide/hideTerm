@@ -327,6 +327,33 @@ pub fn builtin(name: &str) -> Option<Theme> {
 mod tests {
     use super::*;
 
+    /// Icons in the interface take the theme's colors, moved where needed
+    /// so they stay visible: on every built-in theme, every color can be.
+    #[test]
+    fn every_theme_color_can_be_made_to_read() {
+        for name in builtin_names() {
+            let theme = builtin(name).expect("a built-in theme");
+            let surfaces = [
+                theme.background,
+                theme.background.mix(theme.foreground, 0.09),
+            ];
+            for surface in surfaces {
+                for color in theme.palette.iter().chain([&theme.foreground]) {
+                    let fixed = color.readable_on(surface, 3.);
+                    assert!(
+                        fixed.contrast(surface) >= 3.,
+                        "{name}: {color:?} on {surface:?}"
+                    );
+                }
+                let accent = theme.palette[4].readable_on(surface, 3.);
+                assert!(
+                    accent.ink().contrast(accent) >= 4.5,
+                    "{name}: ink on {accent:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn hex_colors() {
         assert_eq!(parse_hex("#ff8000"), Some(Rgb::new(255, 128, 0)));

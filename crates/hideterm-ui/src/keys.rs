@@ -393,6 +393,8 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("ctrl-0", "reset_font_size"),
             ("ctrl-shift-p", "command_palette"),
             ("ctrl-,", "open_settings"),
+            // Ctrl-Shift-Q closes a tab; quitting takes Alt as well.
+            ("ctrl-alt-shift-q", "quit"),
         ]
     }
 }
