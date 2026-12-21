@@ -105,6 +105,13 @@ pub fn available(cx: &App) -> bool {
         .is_some_and(|state| state.manager.is_some())
 }
 
+/// Whether `window` is the hotkey window.
+pub fn is(window: gpui::AnyWindowHandle, cx: &App) -> bool {
+    cx.try_global::<HotkeyWindow>()
+        .and_then(|state| state.window)
+        .is_some_and(|handle| handle.window_id() == window.window_id())
+}
+
 /// Whether the application should keep running with no window open, to
 /// answer the shortcut.
 pub fn keeps_app_running(cx: &App) -> bool {

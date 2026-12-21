@@ -51,7 +51,16 @@ fn main() {
         return;
     }
 
-    application().run(|cx: &mut App| {
+    let app = application();
+    // Clicking the Dock icon, or opening hideTerm again, with no terminal
+    // window shown opens one, even while the app keeps running for the
+    // hotkey window.
+    app.on_reopen(|cx| {
+        if terminal_windows(cx) == 0 {
+            open_window(cx);
+        }
+    });
+    app.run(|cx: &mut App| {
         let mut state = AppState::load(hideterm_config::config_dir());
         state.installed_fonts = cx
             .text_system()
@@ -72,6 +81,8 @@ fn main() {
         });
         cx.on_action(|_: &CheckForUpdates, cx| update::check_now(cx));
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
+        // With no terminal window to take it, a new tab opens a window.
+        cx.on_action(|_: &NewTab, cx| open_window(cx));
         cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
         cx.on_action(|_: &OpenConfig, cx| open_config(cx));
         cx.on_action(|_: &ReloadConfig, cx| reload_config(cx));
@@ -232,6 +243,15 @@ fn open_window(cx: &mut App) {
     open_window_with(Opening::Fresh, cx);
 }
 
+/// How many terminal windows are open, leaving out the hotkey window and
+/// the settings window.
+fn terminal_windows(cx: &App) -> usize {
+    cx.windows()
+        .into_iter()
+        .filter(|window| window.downcast::<Workspace>().is_some() && !hotkey::is(*window, cx))
+        .count()
+}
+
 /// What a new window shows, and where.
 enum Opening {
     /// A tab of the default profile, where the last window was.
@@ -300,7 +320,7 @@ fn open_window_with(opening: Opening, cx: &mut App) {
     let place = match saved_place {
         Some(place) => Some(place),
         None => placement::last().map(|place| {
-            if cx.windows().is_empty() {
+            if terminal_windows(cx) == 0 {
                 place
             } else {
                 place.moved_by(placement::CASCADE)
