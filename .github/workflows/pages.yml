@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - "docs/assets/**"
+      - "docs/**"
+      - "README.md"
+      - "scripts/build-docs.py"
       - "assets/icons/hideterm.svg"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -31,6 +33,11 @@ jobs:
           cp docs/assets/*.png _site/assets/
           cp assets/icons/hideterm.svg _site/assets/
           touch _site/.nojekyll
+      - name: Build the documentation
+        run: |
+          python3 -m venv /tmp/docs-env
+          /tmp/docs-env/bin/pip install --quiet markdown==3.11.4
+          /tmp/docs-env/bin/python scripts/build-docs.py _site/docs
       - name: Push it to gh-pages
         run: |
           cd _site

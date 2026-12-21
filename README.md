@@ -257,6 +257,8 @@ without touching it. Details in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentation
 
+Read it on the website, at [youhide.github.io/hideTerm/docs](https://youhide.github.io/hideTerm/docs/), or here:
+
 - [Configuration](docs/CONFIGURATION.md): settings, themes, profiles and key bindings.
 - [Architecture](docs/ARCHITECTURE.md): how the code is split and how data flows.
 - [Roadmap](docs/ROADMAP.md): milestones, from M0 to the first release.
