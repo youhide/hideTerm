@@ -19,6 +19,6 @@
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#body)" filter="url(#shadow)"/>
   <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="url(#sheen)" stroke-width="3"/>
-  <path d="M262 318 L392 404 L262 490" fill="none" stroke="url(#prompt)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="436" y="462" width="176" height="56" rx="28" fill="#50fa7b"/>
+  <path d="M351 426 L481 512 L351 598" fill="none" stroke="url(#prompt)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="525" y="570" width="176" height="56" rx="28" fill="#50fa7b"/>
 </svg>
