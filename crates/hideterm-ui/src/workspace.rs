@@ -884,7 +884,7 @@ impl Workspace {
     fn after_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save_layout(cx);
         if self.tabs.is_empty() {
-            window.remove_window();
+            crate::close_window(window);
             return;
         }
         self.active = self.active.min(self.tabs.len() - 1);

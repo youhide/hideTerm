@@ -275,11 +275,11 @@ fn hide(workspace: &Workspace, window: &mut Window, cx: &mut App) {
         // Before closing, so AppKit does not first hand the focus to
         // another hideTerm window.
         crate::macos::activate(&app);
-        window.remove_window();
+        crate::close_window(window);
         return;
     }
     let others = cx.windows().len().saturating_sub(1);
-    window.remove_window();
+    crate::close_window(window);
     if others == 0 {
         cx.hide();
     }

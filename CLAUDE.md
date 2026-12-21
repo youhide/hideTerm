@@ -61,6 +61,10 @@ their dotfiles (`files/hideterm/config.toml`, linked to `~/.config/hideterm`).
 - `Application::on_reopen` (Dock click) is only called with no window open.
 - `cx.window_stack()` is `None` on X11; fall back to `cx.windows()`.
 - Global action handlers run only when no window handles the action.
+- Close windows with `crate::close_window`, never `Window::remove_window`:
+  on a Mac with a Touch Bar, AppKit still watches the freed view of the
+  focused window and throws, which ends the app. Only an Intel MacBook Pro
+  shows it; the development Mac is one.
 
 ## Testing the UI
 

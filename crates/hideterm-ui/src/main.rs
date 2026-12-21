@@ -27,8 +27,8 @@ mod workspace;
 
 use futures::StreamExt;
 use gpui::{
-    App, Bounds, Global, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, point,
-    prelude::*, px, size,
+    App, Bounds, Global, Menu, MenuItem, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    point, prelude::*, px, size,
 };
 use gpui_platform::application;
 use hideterm_config::ConfigWatcher;
@@ -213,6 +213,13 @@ fn reload_config(cx: &mut App) {
 
 /// Registers the hotkey window's shortcut, reporting why it could not be
 /// with the other settings errors.
+/// Closes `window`: use this rather than [`Window::remove_window`].
+pub fn close_window(window: &mut Window) {
+    #[cfg(target_os = "macos")]
+    macos::release_focus(window);
+    window.remove_window();
+}
+
 fn apply_hotkey(cx: &mut App) {
     if let Some(message) = hotkey::apply_settings(cx) {
         log::error!("{message}");

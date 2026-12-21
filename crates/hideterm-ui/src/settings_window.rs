@@ -2692,7 +2692,7 @@ impl Render for SettingsWindow {
                     keystroke.modifiers.control
                 };
                 if secondary && keystroke.key == "w" && this.recording.is_none() {
-                    window.remove_window();
+                    crate::close_window(window);
                 }
             }))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
