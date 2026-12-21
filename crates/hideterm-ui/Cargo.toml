@@ -42,6 +42,7 @@ workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+libc = "0.2"
 raw-window-handle = "0.6"
 
 [target.'cfg(windows)'.build-dependencies]

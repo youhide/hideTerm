@@ -17,7 +17,43 @@ pub struct Settings {
     pub cursor: CursorSettings,
     pub terminal: TerminalSettings,
     pub notifications: NotificationSettings,
+    pub tabs: TabSettings,
     pub triggers: Vec<TriggerSettings>,
+}
+
+/// What a tab shows.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TabSettings {
+    /// The tab's name, with `{…}` filled in: `title` (what the program set,
+    /// or else `program` and `directory`), `program` (what runs, or the
+    /// shell at the prompt), `job` (what runs, nothing at the prompt),
+    /// `shell`, `directory` (its last folder), `path` (all of it), `profile`,
+    /// `user`, `host` and `number`. A tab renamed by hand keeps its name.
+    pub title: String,
+    /// Look up what runs in each tab, about once a second while something
+    /// runs, for `program_icon` and the `program`, `job` and `shell`
+    /// placeholders. Off, none of them is known.
+    pub follow_programs: bool,
+    /// The icon of what runs in the tab, in place of the terminal's.
+    pub program_icon: bool,
+    /// The keys that go to each of the first nine tabs.
+    pub shortcuts: bool,
+    /// A background tab shows a dot when its output changes, and a bell
+    /// when it rings.
+    pub activity: bool,
+}
+
+impl Default for TabSettings {
+    fn default() -> Self {
+        Self {
+            title: "{title}".into(),
+            follow_programs: true,
+            program_icon: true,
+            shortcuts: true,
+            activity: true,
+        }
+    }
 }
 
 /// A trigger: a regular expression run over each line of output as it

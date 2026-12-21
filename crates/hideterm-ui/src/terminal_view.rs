@@ -111,6 +111,12 @@ enum LinkTarget {
 pub enum TerminalViewEvent {
     /// The program set a new title.
     TitleChanged,
+    /// Something the tab shows changed: what runs, or where.
+    TabChanged,
+    /// New output.
+    Output,
+    /// The bell rang.
+    Bell,
     /// The view got focus.
     Focused,
     /// The process exited; the view should go.
@@ -200,6 +206,8 @@ pub struct TerminalView {
     focus_handle: FocusHandle,
     /// Whether to dim the pane while it has no focus.
     dim_unfocused: bool,
+    /// What runs in the pane, as last looked up.
+    running: hideterm_mux::Running,
     /// Whether a blinking cursor is in its visible phase.
     blink_on: bool,
     /// The visual bell is showing.
@@ -410,7 +418,10 @@ impl TerminalView {
                             PaneEvent::ClipboardStore(text) => {
                                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                             }
-                            PaneEvent::Bell => this.ring(window, cx),
+                            PaneEvent::Bell => {
+                                this.ring(window, cx);
+                                cx.emit(TerminalViewEvent::Bell);
+                            }
                             PaneEvent::Notification { title, body } => {
                                 if this.settings.notifications.from_programs
                                     && !this.looked_at(window, cx)
@@ -445,6 +456,7 @@ impl TerminalView {
                             }
                             PaneEvent::Tmux(event) => cx.emit(TerminalViewEvent::Tmux(event)),
                             PaneEvent::Changed => {
+                                cx.emit(TerminalViewEvent::Output);
                                 // New output at the bottom: no partial line.
                                 if this.pane.terminal().display_offset() == 0 {
                                     this.smooth_offset.set(0.);
@@ -488,6 +500,7 @@ impl TerminalView {
             settings: settings.clone(),
             focus_handle,
             dim_unfocused: false,
+            running: Default::default(),
             blink_on: true,
             flashing: false,
             last_input: Instant::now(),
@@ -693,6 +706,69 @@ impl TerminalView {
     }
 
     /// Dims the pane while another pane of its tab has focus.
+    /// The pane's process, to look up what runs in it.
+    pub fn process_id(&self) -> Option<u32> {
+        self.pane.process_id()
+    }
+
+    /// What runs in the pane now. At a prompt shell integration marked,
+    /// nothing runs, whatever the shell keeps in the background.
+    pub fn set_running(&mut self, mut running: hideterm_mux::Running, cx: &mut Context<Self>) {
+        let state = self.pane.terminal().last_command_state();
+        if state.is_some_and(|state| state != hideterm_core::CommandState::Running) {
+            running.program = None;
+        }
+        if running != self.running {
+            log::debug!(
+                "runs {:?} in {:?} (shell {:?})",
+                running.program,
+                running.directory,
+                running.shell
+            );
+            self.running = running;
+            cx.emit(TerminalViewEvent::TabChanged);
+        }
+    }
+
+    /// Whether what runs in the pane has to be looked up: not at a prompt
+    /// shell integration marked, once the shell is known, as nothing runs
+    /// there (and the shell reports its directory).
+    pub fn needs_lookup(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.settings.tabs.follow_programs {
+            if self.running != hideterm_mux::Running::default() {
+                self.running = Default::default();
+                cx.emit(TerminalViewEvent::TabChanged);
+            }
+            return false;
+        }
+        let state = self.pane.terminal().last_command_state();
+        let at_prompt = state.is_some_and(|state| state != hideterm_core::CommandState::Running);
+        if !at_prompt || self.running.shell.is_none() {
+            return true;
+        }
+        if self.running.program.take().is_some() {
+            cx.emit(TerminalViewEvent::TabChanged);
+        }
+        false
+    }
+
+    /// What runs in the pane; `None` at the prompt.
+    pub fn job(&self) -> Option<&str> {
+        self.running.program.as_deref()
+    }
+
+    /// The pane's shell, by name.
+    pub fn shell(&self) -> Option<&str> {
+        self.running.shell.as_deref()
+    }
+
+    /// Where the pane is: what the shell said, or else where its program
+    /// runs.
+    pub fn directory(&self) -> Option<std::path::PathBuf> {
+        self.working_directory()
+            .or_else(|| self.running.directory.clone())
+    }
+
     pub fn set_dim_unfocused(&mut self, dim: bool, cx: &mut Context<Self>) {
         if self.dim_unfocused != dim {
             self.dim_unfocused = dim;

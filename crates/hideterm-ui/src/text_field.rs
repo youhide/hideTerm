@@ -36,6 +36,8 @@ pub struct TextField {
     edited: bool,
     /// Text an input method is composing.
     marked: Option<String>,
+    /// Smaller, to fit a tab.
+    compact: bool,
     _blur: gpui::Subscription,
 }
 
@@ -63,8 +65,18 @@ impl TextField {
             colors,
             edited: false,
             marked: None,
+            compact: false,
             _blur: blur,
         }
+    }
+
+    /// Makes the field smaller, to fit in a tab.
+    pub fn compact(&mut self) {
+        self.compact = true;
+    }
+
+    pub fn focus_handle(&self) -> &FocusHandle {
+        &self.focus_handle
     }
 
     pub fn text(&self) -> &str {
@@ -238,7 +250,7 @@ impl Render for TextField {
             .relative()
             .flex()
             .items_center()
-            .h(px(30.))
+            .h(px(if self.compact { 24. } else { 30. }))
             .px_2()
             .rounded_md()
             .border_1()

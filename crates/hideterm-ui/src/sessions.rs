@@ -123,6 +123,9 @@ pub struct SavedTab {
     pub tree: SavedTree,
     /// The server id of the pane in focus.
     pub focused: u64,
+    /// The name the user gave the tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -245,6 +248,7 @@ pub fn saved_windows(cx: &App) -> Vec<(String, SavedWindow)> {
                 profile: profile.clone(),
             },
             focused: pane.id,
+            name: None,
         })
         .collect();
     if !orphans.is_empty() {

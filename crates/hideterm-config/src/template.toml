@@ -106,6 +106,24 @@
 ## Notifications play the system's notification sound.
 # sound = true
 
+[tabs]
+## What a tab is called. In braces: title (what the program set, or else
+## the program and the folder), program (what runs, or the shell at the
+## prompt), job (what runs, nothing at the prompt), shell, directory (the
+## last folder), path (all of it), profile, user, host and number.
+## Double-click a tab to rename it by hand.
+# title = "{title}"
+## Look up what runs in each tab, about once a second while something runs
+## (a few thousandths of a second each time). Off, tabs know only their
+## title and folder.
+# follow_programs = true
+## The icon of what runs in each tab: an editor, ssh, git, a build...
+# program_icon = true
+## The keys that go to each of the first nine tabs.
+# shortcuts = true
+## A background tab shows a dot when its output changes, a bell when it rings.
+# activity = true
+
 ## Triggers run a regular expression over each line of output as it ends.
 ## action is "highlight" (with foreground and/or background), "notify"
 ## (message: the notification's text), "bell", or "run" (command: run by the

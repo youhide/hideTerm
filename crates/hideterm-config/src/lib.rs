@@ -38,8 +38,8 @@ use serde::Deserialize;
 pub use edit::{ConfigFile, Setting};
 pub use settings::{
     BlurMaterial, CursorSettings, CursorStyle, FontSettings, HotkeyWindowSettings, ImageFit,
-    NotificationSettings, SessionSettings, Settings, TerminalSettings, ThemeChoice, TriggerAction,
-    TriggerSettings, UpdateSettings, WindowSettings, default_font_family,
+    NotificationSettings, SessionSettings, Settings, TabSettings, TerminalSettings, ThemeChoice,
+    TriggerAction, TriggerSettings, UpdateSettings, WindowSettings, default_font_family,
 };
 pub use theme::{Theme, builtin as builtin_theme, builtin_names as builtin_theme_names, parse_hex};
 pub use watch::{ConfigWatcher, watch};
@@ -115,6 +115,8 @@ struct RawConfig {
     #[serde(default)]
     notifications: NotificationSettings,
     #[serde(default)]
+    tabs: TabSettings,
+    #[serde(default)]
     triggers: Vec<TriggerSettings>,
 }
 
@@ -144,6 +146,7 @@ impl Config {
             cursor: raw.cursor,
             terminal: raw.terminal,
             notifications: raw.notifications,
+            tabs: raw.tabs,
             triggers: raw.triggers,
         };
 

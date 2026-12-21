@@ -7,6 +7,7 @@
 mod client;
 mod layout;
 mod pane;
+mod process;
 mod protocol;
 mod pty;
 mod replay;
@@ -19,6 +20,7 @@ mod tmux_protocol;
 pub use client::{Listing, MuxClient};
 pub use layout::{Axis, Direction, Divider, Layout, LayoutTree, PaneId, Rect};
 pub use pane::{Pane, PaneEvent};
+pub use process::{Child, ListChildren, Processes, Running, SHELLS, host_name};
 pub use protocol::{PROTOCOL_VERSION, RemoteLayout, RemotePane};
 pub use pty::{Pty, PtySize, PtyWriter, SpawnOptions};
 pub use replay::Replay;

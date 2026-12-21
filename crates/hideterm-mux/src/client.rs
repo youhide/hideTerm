@@ -69,6 +69,8 @@ struct Inner {
     /// Attaches answered, waiting for their snapshot, by pane.
     attaching: Mutex<HashMap<u64, Pending>>,
     panes: Mutex<HashMap<u64, Sink>>,
+    /// Each pane's process, as the server told.
+    pids: Mutex<HashMap<u64, u32>>,
     connected: AtomicBool,
     /// Set when the app quits, so the panes it drops stay alive.
     leaving: AtomicBool,
@@ -128,6 +130,7 @@ impl MuxClient {
             send: Mutex::new(stream.clone()),
             next_request: AtomicU64::new(1),
             pending: Mutex::default(),
+            pids: Mutex::default(),
             attaching: Mutex::default(),
             panes: Mutex::default(),
             connected: AtomicBool::new(true),
@@ -181,6 +184,11 @@ impl MuxClient {
         rx.recv_timeout(REPLY_TIMEOUT)
             .map_err(|_| anyhow!("the session server did not answer"))?
             .map_err(|error| anyhow!(error))
+    }
+
+    /// The process of pane `pane`, if the server told it.
+    pub(crate) fn pid(&self, pane: u64) -> Option<u32> {
+        lock(&self.0.pids).get(&pane).copied()
     }
 
     /// Ends pane `pane`, which this app closed; nothing once the app
@@ -266,22 +274,36 @@ impl Inner {
     fn reply(&self, reply: Reply) {
         match reply {
             Reply::Hello { .. } => {}
-            Reply::Spawned { request, result } => {
+            Reply::Spawned {
+                request,
+                result,
+                pid,
+            } => {
                 if let Some(Pending::Spawn(reply, mut sink)) = lock(&self.pending).remove(&request)
                 {
                     if let Ok(pane) = result {
+                        if let Some(pid) = pid {
+                            lock(&self.pids).insert(pane, pid);
+                        }
                         sink(RemoteEvent::Started(pane));
                         lock(&self.panes).insert(pane, sink);
                     }
                     let _ = reply.send(result);
                 }
             }
-            Reply::Attached { request, result } => {
+            Reply::Attached {
+                request,
+                result,
+                pid,
+            } => {
                 let Some(pending) = lock(&self.pending).remove(&request) else {
                     return;
                 };
                 match (result, pending) {
                     (Ok(pane), pending) => {
+                        if let Some(pid) = pid {
+                            lock(&self.pids).insert(pane, pid);
+                        }
                         lock(&self.attaching).insert(pane, pending);
                     }
                     (Err(error), Pending::Attach(reply, _)) => {
@@ -291,6 +313,7 @@ impl Inner {
                 }
             }
             Reply::Exited { pane } => {
+                lock(&self.pids).remove(&pane);
                 if let Some(mut sink) = lock(&self.panes).remove(&pane) {
                     sink(RemoteEvent::Exited);
                 }

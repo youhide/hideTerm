@@ -85,12 +85,18 @@ pub(crate) enum Reply {
     Spawned {
         request: u64,
         result: Result<u64, String>,
+        /// The pane's process, to tell what runs in it. Servers before
+        /// 0.1.17 leave it out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pid: Option<u32>,
     },
     /// The pane's screen follows in a [`Kind::Snapshot`] frame, unless this
     /// is an error.
     Attached {
         request: u64,
         result: Result<u64, String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pid: Option<u32>,
     },
     Exited {
         pane: u64,

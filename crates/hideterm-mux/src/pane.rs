@@ -443,6 +443,16 @@ impl Pane {
             .or(started_in)
     }
 
+    /// The pane's process on this machine, the shell or what started it:
+    /// `None` for a tmux pane, or a session server that does not tell.
+    pub fn process_id(&self) -> Option<u32> {
+        match &self.backend {
+            Backend::Pty { pty, .. } => pty.pid(),
+            Backend::Remote { client, id, .. } => client.pid(*id.get()?),
+            Backend::Tmux { .. } => None,
+        }
+    }
+
     /// Locks the screen, to read it or to scroll the view. Hold the lock
     /// briefly: the reader thread waits for it.
     pub fn terminal(&self) -> MutexGuard<'_, Terminal> {

@@ -116,6 +116,12 @@ struct ServerPane {
     screen: Mutex<Screen>,
 }
 
+impl ServerPane {
+    fn pid(&self) -> Option<u32> {
+        lock(&self.pty).pid()
+    }
+}
+
 /// A pane's screen and the windows shown it, under one lock so that a
 /// window that attaches gets every byte after its dump, and none twice.
 struct Screen {
@@ -204,6 +210,7 @@ impl Server {
                         .as_ref()
                         .map(|(id, _)| *id)
                         .map_err(|e| format!("{e:#}")),
+                    pid: result.as_ref().ok().and_then(|(_, pane)| pane.pid()),
                 })?;
                 // Output only once the window knows the pane.
                 if let Ok((id, pane)) = result {
@@ -216,12 +223,14 @@ impl Server {
                     return window.reply(&Reply::Attached {
                         request,
                         result: Err("no such pane".into()),
+                        pid: None,
                     });
                 };
                 let mut screen = lock(&pane.screen);
                 window.reply(&Reply::Attached {
                     request,
                     result: Ok(id),
+                    pid: pane.pid(),
                 })?;
                 let terminal = &screen.terminal;
                 let mut body = Vec::new();

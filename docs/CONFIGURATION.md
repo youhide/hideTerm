@@ -145,6 +145,48 @@ old for hideTerm to load the integration into; zsh, the default shell on
 macOS, and a newer bash from Homebrew both work. bash 4.0 to 4.3 cannot say
 when a command starts, so only their prompts are marked.
 
+## Tabs
+
+```toml
+[tabs]
+title = "{title}"       # What a tab is called.
+follow_programs = true  # Look up what runs in each tab.
+program_icon = true     # The icon of what runs in it.
+shortcuts = true        # The keys that go to each of the first nine tabs.
+activity = true         # Dots for new output, a bell when it rang.
+```
+
+`title` is text with placeholders in braces:
+
+| Placeholder | What it is |
+| --- | --- |
+| `{title}` | What the program set (OSC 0 or 2), or else `{program}` and `{directory}` |
+| `{program}` | What runs in the tab, or the shell at the prompt |
+| `{job}` | What runs in the tab; nothing at the prompt |
+| `{shell}` | The tab's shell: `zsh`, `pwsh` |
+| `{directory}` | The folder the tab is in, by its last name (`~` at home) |
+| `{path}` | The whole folder, with `~` for home |
+| `{profile}` | The profile the tab was opened with |
+| `{user}`, `{host}` | Who and where |
+| `{number}` | The tab's place in the window, from 1 |
+
+A placeholder that has nothing to say is left out, with the spaces and
+signs around it: `"{job} · {directory}"` is just the folder at the prompt.
+What runs is looked up about once a second, and only in tabs that run
+something: at a prompt shell integration marked, nothing is looked up.
+Each look reads the few processes under the tab's shell, a fraction of a
+millisecond. A program that runs a script (`node`, `python`) is named by
+its script, so Claude Code is `claude`, not `node`. With
+`follow_programs = false` nothing is looked up: tabs show the terminal's
+icon, and `{program}`, `{job}` and `{shell}` are left out.
+
+Double-click a tab, or use **Rename Tab** in the command palette or the
+menu, to give it a name of your own; an empty name goes back to the
+template. A renamed tab keeps its name when hideTerm restarts.
+
+With `activity`, a tab in the background shows a dot when its output
+changes and a bell when the bell rings in it, until you go to it.
+
 ## Notifications
 
 hideTerm shows desktop notifications while you are not looking at the pane

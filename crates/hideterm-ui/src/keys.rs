@@ -32,6 +32,7 @@ actions!(
     workspace,
     [
         NewTab,
+        RenameTab,
         ClosePane,
         CloseTab,
         NextTab,
@@ -132,6 +133,7 @@ pub const COMMANDS: &[Command] = &[
     command!("split_down", "Split Down", Workspace, SplitDown),
     command!("close_pane", "Close Pane", Workspace, ClosePane),
     command!("close_tab", "Close Tab", Workspace, CloseTab),
+    command!("rename_tab", "Rename Tab", Workspace, RenameTab),
     command!(
         "merge_all_windows",
         "Merge All Windows",

@@ -174,6 +174,7 @@ impl AppState {
             option_as_meta: settings.terminal.option_as_meta,
             scrollback: settings.terminal.scrollback,
             notifications: settings.notifications.clone(),
+            tabs: settings.tabs.clone(),
             editor: settings.terminal.editor.clone(),
             triggers: settings.triggers.clone(),
             replay_memory: settings.terminal.instant_replay_memory as usize * (1 << 20),
@@ -280,6 +281,7 @@ pub struct ViewSettings {
     pub option_as_meta: bool,
     pub scrollback: usize,
     pub notifications: NotificationSettings,
+    pub tabs: hideterm_config::TabSettings,
     /// What opens clicked file paths; see `open_file::opener`.
     pub editor: Option<String>,
     pub triggers: Vec<TriggerSettings>,

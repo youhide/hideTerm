@@ -498,6 +498,19 @@ impl Terminal {
             .collect()
     }
 
+    /// How the command at the last prompt goes, looking a thousand lines
+    /// up at most: `None` without shell integration, or past that.
+    pub fn last_command_state(&self) -> Option<CommandState> {
+        let grid = self.grid();
+        let first = grid.first_line().max(grid.last_line().saturating_sub(1000));
+        (first..=grid.last_line())
+            .rev()
+            .find_map(|line| match grid.line(line)?.mark() {
+                Some(Mark::Prompt(state)) => Some(state),
+                _ => None,
+            })
+    }
+
     /// Scrolls so the prompt before (`older`) or after the top of the view
     /// is at the top. Past the last prompt, goes back to the live screen.
     /// Returns whether the view moved.

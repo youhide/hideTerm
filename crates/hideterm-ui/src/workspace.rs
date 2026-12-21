@@ -19,6 +19,7 @@ use crate::command_palette::{CommandPalette, PaletteEvent, PaletteItem};
 use crate::icons::Icon;
 use crate::keys::*;
 use crate::terminal_view::{Session, TerminalView, TerminalViewEvent};
+use crate::text_field::{FieldColors, TextField, TextFieldEvent};
 
 /// The key context workspace shortcuts are bound in.
 pub const KEY_CONTEXT: &str = "Workspace";
@@ -55,6 +56,12 @@ struct Tab {
     panes: HashMap<PaneId, PaneView>,
     /// The tmux window this tab shows, if it shows one.
     tmux: Option<TmuxTab>,
+    /// The name the user gave it, over the template's.
+    name: Option<String>,
+    /// Output came while it was in the background.
+    output: bool,
+    /// The bell rang while it was in the background.
+    rang: bool,
 }
 
 /// A tab showing a tmux window, through a tmux session in control mode.
@@ -125,8 +132,28 @@ enum DropTarget {
 
 /// A window's tabs and sessions without the window, to show them again in
 /// another one (see [`Workspace::detach`]).
+/// How long a window, or a tab that came to it, takes to settle before its
+/// output marks tabs.
+const QUIET_START: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A tab being renamed.
+struct Renaming {
+    index: usize,
+    field: Entity<TextField>,
+    _subscriptions: [Subscription; 2],
+}
+
+/// A tab between windows: its layout, its sessions, its tmux window and
+/// the name the user gave it.
+type DetachedTab = (
+    Layout,
+    HashMap<PaneId, Session>,
+    Option<TmuxTab>,
+    Option<String>,
+);
+
 pub struct Detached {
-    tabs: Vec<(Layout, HashMap<PaneId, Session>, Option<TmuxTab>)>,
+    tabs: Vec<DetachedTab>,
     active: usize,
     next_pane: u64,
 }
@@ -190,6 +217,11 @@ pub struct Workspace {
     /// Where the menu button was last drawn: a press on it closes the open
     /// menu, and must not open it again.
     app_menu_button: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+    /// The tab being renamed, and the field its name is typed in.
+    renaming: Option<Renaming>,
+    /// Output before this, as shells redraw their screens on start, does
+    /// not mark tabs.
+    marks_from: std::time::Instant,
     /// A tab being dragged by its icon.
     tab_drag: Option<TabDrag>,
     /// Where a tab dragged over this window's tab bar would go, to mark it.
@@ -274,6 +306,9 @@ impl Workspace {
                     layout,
                     panes,
                     tmux: None,
+                    name: saved_tab.name.clone(),
+                    output: false,
+                    rang: false,
                 });
             }
         }
@@ -364,7 +399,11 @@ impl Workspace {
             if index == self.active {
                 saved.active = saved.tabs.len();
             }
-            saved.tabs.push(crate::sessions::SavedTab { tree, focused });
+            saved.tabs.push(crate::sessions::SavedTab {
+                tree,
+                focused,
+                name: tab.name.clone(),
+            });
         }
         match serde_json::to_string(&saved) {
             Ok(json) => client.set_layout(key, json),
@@ -383,7 +422,7 @@ impl Workspace {
     ) -> Self {
         let mut workspace = Self::empty(window, cx);
         workspace.next_pane = detached.next_pane;
-        for (index, (mut layout, sessions, tmux)) in detached.tabs.into_iter().enumerate() {
+        for (index, (mut layout, sessions, tmux, name)) in detached.tabs.into_iter().enumerate() {
             let mut panes = HashMap::new();
             let mut emptied = false;
             for (id, session) in sessions {
@@ -403,6 +442,9 @@ impl Workspace {
                 layout,
                 panes,
                 tmux,
+                name,
+                output: false,
+                rang: false,
             });
         }
         if workspace.tabs.is_empty() {
@@ -472,7 +514,12 @@ impl Workspace {
                         .iter()
                         .map(|(id, pane)| (*id, pane.view.read(cx).session()))
                         .collect();
-                    (tab.layout.clone(), sessions, tab.tmux.clone())
+                    (
+                        tab.layout.clone(),
+                        sessions,
+                        tab.tmux.clone(),
+                        tab.name.clone(),
+                    )
                 })
                 .collect(),
             active: self.active,
@@ -505,6 +552,8 @@ impl Workspace {
             tab_bar_always: false,
             app_menu: false,
             app_menu_button: Default::default(),
+            renaming: None,
+            marks_from: std::time::Instant::now() + QUIET_START,
             tab_drag: None,
             drop_marker: None,
             window_move_armed: false,
@@ -591,6 +640,7 @@ impl Workspace {
             .global::<AppState>()
             .view_settings(session.profile(), window.appearance());
         let view = cx.new(|cx| TerminalView::new(session, settings, window, cx));
+        crate::tab_info::track(&view, cx);
         let subscription = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
             this.on_terminal_event(id, event, window, cx);
         });
@@ -621,9 +671,29 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
-            TerminalViewEvent::TitleChanged => {
+            TerminalViewEvent::TitleChanged | TerminalViewEvent::TabChanged => {
                 self.update_title(window, cx);
                 cx.notify();
+            }
+            TerminalViewEvent::Output | TerminalViewEvent::Bell => {
+                if std::time::Instant::now() < self.marks_from {
+                    return;
+                }
+                let Some(index) = self.tabs.iter().position(|tab| tab.layout.contains(id)) else {
+                    return;
+                };
+                if index == self.active {
+                    return;
+                }
+                let tab = &mut self.tabs[index];
+                let mark = if matches!(event, TerminalViewEvent::Bell) {
+                    &mut tab.rang
+                } else {
+                    &mut tab.output
+                };
+                if !std::mem::replace(mark, true) {
+                    cx.notify();
+                }
             }
             TerminalViewEvent::Focused => {
                 if let Some(tab) = self.tabs.get_mut(self.active)
@@ -789,6 +859,9 @@ impl Workspace {
                         name,
                         panes: ids,
                     }),
+                    name: None,
+                    output: false,
+                    rang: false,
                 });
                 self.active = self.tabs.len() - 1;
                 self.after_change(window, cx);
@@ -909,6 +982,9 @@ impl Workspace {
             return;
         }
         self.active = self.active.min(self.tabs.len() - 1);
+        let tab = &mut self.tabs[self.active];
+        tab.output = false;
+        tab.rang = false;
         let tab = &self.tabs[self.active];
         let split = tab.layout.len() > 1 && tab.layout.zoomed().is_none();
         for pane in tab.panes.values() {
@@ -925,7 +1001,7 @@ impl Workspace {
 
     fn update_title(&self, window: &mut Window, cx: &App) {
         if let Some(tab) = self.tabs.get(self.active) {
-            window.set_window_title(&tab_title(tab, cx));
+            window.set_window_title(&tab_title(tab, self.active, cx));
         }
     }
 
@@ -952,6 +1028,9 @@ impl Workspace {
             layout: Layout::new(id),
             panes: HashMap::from([(id, pane)]),
             tmux: None,
+            name: None,
+            output: false,
+            rang: false,
         });
         self.active = self.tabs.len() - 1;
         self.after_change(window, cx);
@@ -1038,6 +1117,7 @@ impl Workspace {
         let Some(tab) = self.tabs.get(index) else {
             return;
         };
+        self.renaming = None;
         if let Some(info) = &tab.tmux {
             info.tmux.kill_window(info.window);
             return;
@@ -1108,7 +1188,81 @@ impl Workspace {
                     this.start_tab_drag(index, event.position, cx);
                 }),
             )
-            .child(terminal_glyph(chrome, active || held))
+            .child(self.tab_glyph(index, chrome, active || held, cx))
+    }
+
+    /// The icon of what runs in tab `index`, or the terminal's.
+    fn tab_glyph(&self, index: usize, chrome: Chrome, lit: bool, cx: &App) -> gpui::Svg {
+        let icon = self
+            .tabs
+            .get(index)
+            .filter(|tab| tab.tmux.is_none())
+            .map(|tab| tab.focused_view().read(cx))
+            .filter(|view| view.settings().tabs.program_icon)
+            .map_or(Icon::Terminal, |view| {
+                crate::tab_info::program_icon(view.job())
+            });
+        let color = if lit {
+            chrome.accent
+        } else {
+            chrome.muted_text
+        };
+        crate::icons::icon(icon, px(15.), color)
+            // Lights up under the mouse, as something to grab.
+            .group_hover("tab-handle", move |glyph| glyph.text_color(chrome.accent))
+    }
+
+    /// Opens tab `index`'s name for editing, in place.
+    fn start_rename(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(index) else {
+            return;
+        };
+        let name = tab_name(tab, index, cx);
+        let chrome = self.chrome(cx);
+        let colors = FieldColors {
+            text: chrome.text,
+            placeholder: chrome.muted_text,
+            background: chrome.background.opacity(1.),
+            border: chrome.divider,
+            focus: chrome.accent,
+        };
+        let field = cx.new(|cx| {
+            let mut field = TextField::new(&name, "Name from settings", colors, window, cx);
+            field.compact();
+            field
+        });
+        let events = cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
+            TextFieldEvent::Confirmed => this.finish_rename(true, window, cx),
+            TextFieldEvent::Cancelled => this.finish_rename(false, window, cx),
+            TextFieldEvent::Edited => {}
+        });
+        let focus = field.read(cx).focus_handle().clone();
+        let blur = cx.on_blur(&focus, window, |this, window, cx| {
+            this.finish_rename(true, window, cx);
+        });
+        self.active = index;
+        focus.focus(window, cx);
+        self.renaming = Some(Renaming {
+            index,
+            field,
+            _subscriptions: [events, blur],
+        });
+        cx.notify();
+    }
+
+    /// Gives the tab being renamed what was typed (`keep`), or leaves its
+    /// name. An empty name goes back to the template.
+    fn finish_rename(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(renaming) = self.renaming.take() else {
+            return;
+        };
+        if keep && let Some(tab) = self.tabs.get_mut(renaming.index) {
+            let text = renaming.field.read(cx).text().trim().to_owned();
+            let template = tab_name_from_template(tab, renaming.index, cx);
+            // Typing the name it had anyway does not pin it.
+            tab.name = (!text.is_empty() && text != template).then_some(text);
+        }
+        self.after_change(window, cx);
     }
 
     /// The mouse went down on tab `index`'s icon.
@@ -1379,7 +1533,7 @@ impl Workspace {
             .map(|(id, pane)| (*id, pane.view.read(cx).session()))
             .collect();
         Some(Detached {
-            tabs: vec![(tab.layout, sessions, None)],
+            tabs: vec![(tab.layout, sessions, None, tab.name)],
             active: 0,
             next_pane: 0,
         })
@@ -1389,7 +1543,7 @@ impl Workspace {
     fn adopt(&mut self, tabs: Detached, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         let mut at = at.min(self.tabs.len());
         let mut first = None;
-        for (mut layout, sessions, _) in tabs.tabs {
+        for (mut layout, sessions, _, name) in tabs.tabs {
             let mut ids = HashMap::new();
             let mut panes = HashMap::new();
             for (old, session) in sessions {
@@ -1418,6 +1572,9 @@ impl Workspace {
                     layout: Layout::from_tree(tree, focused),
                     panes,
                     tmux: None,
+                    name,
+                    output: false,
+                    rang: false,
                 },
             );
             first.get_or_insert(at);
@@ -1527,7 +1684,14 @@ impl Workspace {
         let titlebar = self.titlebar_tabs;
         // In the title bar, one tab is just the window's title.
         let lone_title: Option<SharedString> =
-            (titlebar && self.tabs.len() == 1).then(|| tab_title(&self.tabs[0], cx).into());
+            (titlebar && self.tabs.len() == 1).then(|| tab_title(&self.tabs[0], 0, cx).into());
+        // Renaming the lone tab: the field takes the title's place, out of
+        // the area that moves the window.
+        let lone_field = lone_title
+            .as_ref()
+            .and(self.renaming.as_ref())
+            .map(|renaming| rename_field(&renaming.field));
+        let shown_title = lone_title.clone().filter(|_| lone_field.is_none());
         // Each of the first nine tabs shows the keys that go to it.
         let shortcuts = crate::keys::shortcuts(cx);
         let tab_keys = |i: usize| -> Option<String> {
@@ -1555,8 +1719,23 @@ impl Workspace {
             .filter(|_| lone_title.is_none())
             .map(|(i, tab)| {
                 let active = i == self.active;
-                let title: SharedString = tab_title(tab, cx).into();
-                let keys = tab_keys(i);
+                let title: SharedString = tab_title(tab, i, cx).into();
+                let tabs_settings = tab.focused_view().read(cx).settings().tabs.clone();
+                let keys = tab_keys(i).filter(|_| tabs_settings.shortcuts);
+                let marks = (tabs_settings.activity && !active).then(|| {
+                    if tab.rang {
+                        Some(crate::icons::icon(Icon::Bell, px(11.), chrome.accent))
+                    } else if tab.output {
+                        Some(crate::icons::icon(Icon::Dot, px(10.), chrome.accent))
+                    } else {
+                        None
+                    }
+                });
+                let field = self
+                    .renaming
+                    .as_ref()
+                    .filter(|renaming| renaming.index == i)
+                    .map(|renaming| rename_field(&renaming.field));
                 let handle = self.tab_handle(i, chrome, active, cx);
                 div()
                     .id(("tab", i))
@@ -1600,10 +1779,10 @@ impl Workspace {
                     .when(moves_window, |tab| {
                         tab.on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, event: &MouseDownEvent, window, _| {
-                                // A double click zooms, as on any title bar.
+                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                // A double click renames the tab.
                                 if event.click_count >= 2 {
-                                    window.titlebar_double_click();
+                                    this.start_rename(i, window, cx);
                                 } else {
                                     this.window_move_armed = true;
                                 }
@@ -1626,6 +1805,16 @@ impl Workspace {
                             },
                         ))
                     })
+                    .when(!moves_window, |tab| {
+                        tab.on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                if event.click_count >= 2 {
+                                    this.start_rename(i, window, cx);
+                                }
+                            }),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.select_tab(i, window, cx);
                     }))
@@ -1636,15 +1825,19 @@ impl Workspace {
                         }),
                     )
                     .child(handle)
-                    .child(
-                        div()
-                            .flex_1()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .text_center()
-                            .child(title),
-                    )
+                    .when_some(field, |tab, field| tab.child(field))
+                    .when(self.renaming.as_ref().is_none_or(|r| r.index != i), |tab| {
+                        tab.child(
+                            div()
+                                .flex_1()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .text_center()
+                                .child(title),
+                        )
+                    })
+                    .children(marks.flatten())
                     .children(keys.map(|keys| {
                         div()
                             .flex_none()
@@ -1706,8 +1899,8 @@ impl Workspace {
             title_drag_area(
                 "title-free",
                 div()
-                    .when(lone_title.is_some(), |area| area.flex_1())
-                    .when(lone_title.is_none(), |area| area.flex_none().w(px(28.)))
+                    .when(shown_title.is_some(), |area| area.flex_1())
+                    .when(shown_title.is_none(), |area| area.flex_none().w(px(28.)))
                     .h_full()
                     .flex()
                     .items_center()
@@ -1720,7 +1913,7 @@ impl Workspace {
                         area.child(drop_line(chrome).right(px(0.)))
                     })
                     .text_color(chrome.text)
-                    .children(lone_title.clone().map(|title| {
+                    .children(shown_title.clone().map(|title| {
                         div().flex().items_center().gap_2().overflow_hidden().child(
                             div()
                                 .overflow_hidden()
@@ -1764,7 +1957,8 @@ impl Workspace {
             .border_color(chrome.divider.opacity(0.5))
             .children(leading)
             .children(tabs)
-            .children(lone_handle);
+            .children(lone_handle)
+            .children(lone_field.map(|field| div().flex_1().px_2().child(field)));
         // Alone with the title, the buttons keep to the side.
         let bar = if lone_title.is_some() {
             bar.children(filler)
@@ -1836,6 +2030,7 @@ impl Workspace {
         }
         let items = [
             Item::Action("New Tab", "new_tab", Box::new(NewTab)),
+            Item::Action("Rename Tab…", "rename_tab", Box::new(RenameTab)),
             Item::Action("New Window", "new_window", Box::new(NewWindow)),
             Item::Action(
                 "Merge All Windows",
@@ -2327,6 +2522,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ClosePane, window, cx| {
                 this.close_focused_pane(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &RenameTab, window, cx| {
+                this.start_rename(this.active, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
             }))
@@ -2497,28 +2695,14 @@ fn drop_line(chrome: Chrome) -> gpui::Div {
 }
 
 /// The little terminal that marks a tab, as iTerm draws it.
-fn terminal_glyph(chrome: Chrome, active: bool) -> impl IntoElement {
-    let color = if active {
-        chrome.accent
-    } else {
-        chrome.muted_text
-    };
+/// The field a tab's name is typed in, taking the title's place.
+fn rename_field(field: &Entity<TextField>) -> impl IntoElement + use<> {
     div()
-        .flex_none()
-        .w(px(15.))
-        .h(px(12.))
-        .rounded(px(2.5))
-        .bg(color.opacity(0.9))
-        .flex()
-        .items_center()
-        .pl(px(2.))
-        .text_color(chrome.bar)
-        .text_size(px(9.))
-        .font_weight(gpui::FontWeight::BOLD)
-        .line_height(px(12.))
-        // Lights up under the mouse, as something to grab.
-        .group_hover("tab-handle", |glyph| glyph.bg(chrome.accent))
-        .child(">_")
+        .flex_1()
+        .min_w_0()
+        // The press is for the field, not to move the window or the tab.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(field.clone())
 }
 
 /// An icon in the muted text color, lit when the mouse is over `group`.
@@ -2552,19 +2736,35 @@ fn title_drag_area(id: &'static str, area: gpui::Div) -> gpui::Stateful<gpui::Di
     crate::chrome::drag_area(id, area)
 }
 
-/// A tab's title: the focused pane's title, or its profile's name; for a
-/// tmux window, its name.
-fn tab_title(tab: &Tab, cx: &App) -> String {
+/// A tab's name: the one the user gave it, or else the `[tabs]` template
+/// filled in from its focused pane; for a tmux window, its name.
+fn tab_name(tab: &Tab, index: usize, cx: &App) -> String {
+    if let Some(name) = &tab.name {
+        return name.clone();
+    }
+    if let Some(info) = &tab.tmux {
+        return info.name.clone();
+    }
+    tab_name_from_template(tab, index, cx)
+}
+
+/// What the `[tabs]` template names a tab, whatever name the user gave it.
+fn tab_name_from_template(tab: &Tab, index: usize, cx: &App) -> String {
     let view = tab.focused_view().read(cx);
-    let title = match &tab.tmux {
-        Some(info) => info.name.clone(),
-        None => view.title(),
+    let parts = crate::tab_info::TitleParts {
+        title: view.title(),
+        job: view.job().map(str::to_owned),
+        shell: view.shell().map(str::to_owned),
+        directory: view.directory(),
+        profile: view.profile().to_owned(),
+        number: index + 1,
     };
-    let title = if title.is_empty() {
-        view.profile().to_owned()
-    } else {
-        title
-    };
+    crate::tab_info::tab_name(&view.settings().tabs.title, &parts)
+}
+
+/// A tab's title: its name, with how many panes it has when split.
+fn tab_title(tab: &Tab, index: usize, cx: &App) -> String {
+    let title = tab_name(tab, index, cx);
     if tab.layout.len() > 1 {
         format!("{title} ({})", tab.layout.len())
     } else {

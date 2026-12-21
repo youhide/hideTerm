@@ -99,6 +99,7 @@ enum Section {
     Window,
     Cursor,
     Terminal,
+    Tabs,
     Notifications,
     Keys,
     Hotkey,
@@ -106,12 +107,13 @@ enum Section {
 }
 
 impl Section {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Appearance,
         Self::Text,
         Self::Window,
         Self::Cursor,
         Self::Terminal,
+        Self::Tabs,
         Self::Notifications,
         Self::Keys,
         Self::Hotkey,
@@ -125,6 +127,7 @@ impl Section {
             Self::Window => "Window",
             Self::Cursor => "Cursor",
             Self::Terminal => "Terminal",
+            Self::Tabs => "Tabs",
             Self::Notifications => "Notifications",
             Self::Keys => "Keys",
             Self::Hotkey => "Hotkey Window",
@@ -140,6 +143,7 @@ impl Section {
             Self::Window => Some(Icon::Window),
             Self::Cursor => Some(Icon::Cursor),
             Self::Terminal => Some(Icon::Terminal),
+            Self::Tabs => Some(Icon::Tabs),
             Self::Notifications => Some(Icon::Bell),
             Self::Keys => Some(Icon::Keyboard),
             Self::Hotkey => Some(Icon::Hotkey),
@@ -154,6 +158,7 @@ impl Section {
             Self::Window => "Room around the text and the size of new windows.",
             Self::Cursor => "How the cursor looks until a program changes it.",
             Self::Terminal => "What runs in new tabs, and how text is kept and copied.",
+            Self::Tabs => "What each tab is called, and what it shows of what runs in it.",
             Self::Notifications => {
                 "The bell, and what to tell you about while you are looking elsewhere."
             }
@@ -238,6 +243,7 @@ pub struct SettingsWindow {
     command_field: Entity<TextField>,
     directory_field: Entity<TextField>,
     editor_field: Entity<TextField>,
+    tab_title_field: Entity<TextField>,
     key_filter: Entity<TextField>,
     /// The name field, while a profile is being added.
     new_profile: Option<Entity<TextField>>,
@@ -273,6 +279,10 @@ impl SettingsWindow {
         let editor_field = cx.new(|cx| {
             let text = editor_text(&settings);
             TextField::new(&text, "The app your system picks", field, window, cx)
+        });
+        let tab_title_field = cx.new(|cx| {
+            let text = settings.tabs.title.clone();
+            TextField::new(&text, "{title}", field, window, cx)
         });
         let key_filter = cx.new(|cx| TextField::new("", "Search commands", field, window, cx));
 
@@ -330,6 +340,24 @@ impl SettingsWindow {
                 },
             ),
             cx.subscribe_in(
+                &tab_title_field,
+                window,
+                |this, field, event, window, cx| match event {
+                    TextFieldEvent::Confirmed => {
+                        let title = field.read(cx).text().trim().to_owned();
+                        this.change(window, cx, |file, profile| {
+                            if title.is_empty() {
+                                file.remove(profile, &["tabs", "title"]);
+                            } else {
+                                file.set(profile, &["tabs", "title"], Setting::String(title));
+                            }
+                        });
+                    }
+                    TextFieldEvent::Cancelled => this.refresh_fields(true, window, cx),
+                    TextFieldEvent::Edited => {}
+                },
+            ),
+            cx.subscribe_in(
                 &editor_field,
                 window,
                 |this, field, event, window, cx| match event {
@@ -364,6 +392,7 @@ impl SettingsWindow {
             command_field,
             directory_field,
             editor_field,
+            tab_title_field,
             key_filter,
             new_profile: None,
             recording: None,
@@ -391,6 +420,7 @@ impl SettingsWindow {
             &self.command_field,
             &self.directory_field,
             &self.editor_field,
+            &self.tab_title_field,
             &self.key_filter,
         ]
         .into_iter()
@@ -417,6 +447,7 @@ impl SettingsWindow {
             (&self.command_field, command_text(&settings)),
             (&self.directory_field, directory_text(&settings)),
             (&self.editor_field, editor_text(&settings)),
+            (&self.tab_title_field, settings.tabs.title.clone()),
         ] {
             field.update(cx, |field, cx| field.set_text(&text, window, cx));
         }
@@ -2025,6 +2056,119 @@ impl SettingsWindow {
         ]
     }
 
+    fn render_tabs(
+        &mut self,
+        s: &Settings,
+        base: &Settings,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let colors = self.colors;
+        let t = &s.tabs;
+        let defaults = &base.tabs;
+        let selected = TAB_TITLES
+            .iter()
+            .position(|(_, template)| *template == t.title);
+        let labels: Vec<&str> = TAB_TITLES.iter().map(|(label, _)| *label).collect();
+        let toggle_row = |title: &str,
+                          description: &str,
+                          id: &'static str,
+                          key: &'static [&'static str],
+                          on: bool,
+                          default: bool,
+                          this: &Self,
+                          cx: &mut Context<Self>| {
+            row(
+                title,
+                Some(description),
+                toggle(
+                    id,
+                    on,
+                    colors,
+                    cx.listener(move |this, on: &bool, window, cx| {
+                        this.set(key, Setting::Bool(*on), window, cx);
+                    }),
+                )
+                .into_any_element(),
+                (on != default).then(|| this.reset_listener(key, cx)),
+                colors,
+            )
+        };
+        vec![
+            caption("NAME", colors).into_any_element(),
+            row(
+                "Tabs are called",
+                Some("Double-click a tab to give it a name of its own."),
+                segmented(
+                    "tab-title",
+                    &labels,
+                    selected,
+                    colors,
+                    cx.listener(|this, index: &usize, window, cx| {
+                        let template = TAB_TITLES[*index].1.to_owned();
+                        this.set(&["tabs", "title"], Setting::String(template), window, cx);
+                    }),
+                )
+                .into_any_element(),
+                (t.title != defaults.title).then(|| self.reset_listener(&["tabs", "title"], cx)),
+                colors,
+            ),
+            row(
+                "Template",
+                Some(
+                    "In braces: title, program, job, shell, directory, path, profile, user, host, number. Those with nothing to say are left out.",
+                ),
+                div()
+                    .w(px(300.))
+                    .child(self.tab_title_field.clone())
+                    .into_any_element(),
+                (t.title != defaults.title).then(|| self.reset_listener(&["tabs", "title"], cx)),
+                colors,
+            ),
+            caption("WHAT RUNS", colors).into_any_element(),
+            toggle_row(
+                "Follow programs",
+                "Looks up what runs in each tab, about once a second while something runs. Off, tabs know only their title and folder.",
+                "tabs-follow",
+                &["tabs", "follow_programs"],
+                t.follow_programs,
+                defaults.follow_programs,
+                self,
+                cx,
+            ),
+            toggle_row(
+                "Program icon",
+                "The tab's icon shows what runs: an editor, ssh, git, a build, an assistant.",
+                "tabs-icon",
+                &["tabs", "program_icon"],
+                t.program_icon,
+                defaults.program_icon,
+                self,
+                cx,
+            ),
+            caption("SHOWN", colors).into_any_element(),
+            toggle_row(
+                "Activity",
+                "A tab in the background shows a dot when its output changes, and a bell when it rings.",
+                "tabs-activity",
+                &["tabs", "activity"],
+                t.activity,
+                defaults.activity,
+                self,
+                cx,
+            ),
+            toggle_row(
+                "Shortcuts",
+                "The keys that go to each of the first nine tabs.",
+                "tabs-shortcuts",
+                &["tabs", "shortcuts"],
+                t.shortcuts,
+                defaults.shortcuts,
+                self,
+                cx,
+            ),
+        ]
+    }
+
     fn render_notifications(
         &mut self,
         s: &Settings,
@@ -2732,6 +2876,7 @@ impl Render for SettingsWindow {
             Section::Window => self.render_window(&settings, &base, cx),
             Section::Cursor => self.render_cursor(&settings, &base, cx),
             Section::Terminal => self.render_terminal(&settings, &base, cx),
+            Section::Tabs => self.render_tabs(&settings, &base, cx),
             Section::Notifications => self.render_notifications(&settings, &base, cx),
             Section::Keys => self.render_keys(cx),
             Section::Hotkey => self.render_hotkey(cx),
@@ -3267,6 +3412,14 @@ fn directory_text(settings: &Settings) -> String {
         .map(|dir| dir.display().to_string())
         .unwrap_or_default()
 }
+
+/// The tab names Settings offers, and their templates.
+const TAB_TITLES: &[(&str, &str)] = &[
+    ("Automatic", "{title}"),
+    ("Program · Folder", "{program} · {directory}"),
+    ("Folder", "{directory}"),
+    ("user@host", "{user}@{host}: {directory}"),
+];
 
 fn editor_text(settings: &Settings) -> String {
     settings.terminal.editor.clone().unwrap_or_default()

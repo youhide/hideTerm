@@ -22,6 +22,7 @@ mod open_file;
 mod placement;
 mod sessions;
 mod settings_window;
+mod tab_info;
 mod terminal_view;
 mod text_field;
 mod triggers;
@@ -154,6 +155,7 @@ fn main() {
             Menu::new("Shell").items([
                 MenuItem::action("New Window", NewWindow),
                 MenuItem::action("New Tab", NewTab),
+                MenuItem::action("Rename Tab…", RenameTab),
                 MenuItem::separator(),
                 MenuItem::action("Split Right", SplitRight),
                 MenuItem::action("Split Down", SplitDown),

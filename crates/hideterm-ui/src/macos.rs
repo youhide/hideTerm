@@ -199,3 +199,78 @@ pub fn present_notifications_in_front() {
         log::warn!("could not let notifications show while hideTerm is in front");
     }
 }
+
+/// The processes `pid` started, from the system's process information:
+/// two calls per process, rather than a look at every process.
+pub fn child_processes(pid: u32) -> Vec<hideterm_mux::Child> {
+    let Ok(parent) = libc::pid_t::try_from(pid) else {
+        return Vec::new();
+    };
+    let mut pids = vec![0 as libc::pid_t; 512];
+    let bytes = libc::c_int::try_from(pids.len() * std::mem::size_of::<libc::pid_t>())
+        .unwrap_or(libc::c_int::MAX);
+    // SAFETY: the buffer holds `bytes` bytes, as the call is told.
+    let count = unsafe { libc::proc_listchildpids(parent, pids.as_mut_ptr().cast(), bytes) };
+    let Ok(count) = usize::try_from(count) else {
+        return Vec::new();
+    };
+    pids.truncate(count.min(pids.len()));
+    pids.into_iter()
+        .filter(|&child| child > 0)
+        .filter_map(|child| {
+            // SAFETY: proc_bsdinfo is plain data, for which zeros are valid.
+            let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+            let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+            // SAFETY: `info` is `size` bytes, as the call is told.
+            let read = unsafe {
+                libc::proc_pidinfo(
+                    child,
+                    libc::PROC_PIDTBSDINFO,
+                    0,
+                    (&raw mut info).cast(),
+                    size,
+                )
+            };
+            // A process that ended meanwhile, or another's parent's child.
+            if read != size || info.pbi_ppid != pid {
+                return None;
+            }
+            let text = |chars: &[libc::c_char]| {
+                let bytes: Vec<u8> = chars
+                    .iter()
+                    .take_while(|&&c| c != 0)
+                    .map(|&c| c as u8)
+                    .collect();
+                String::from_utf8_lossy(&bytes).into_owned()
+            };
+            let name = Some(text(&info.pbi_name))
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| text(&info.pbi_comm));
+            Some(hideterm_mux::Child {
+                pid: child as u32,
+                start: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
+                name,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn lists_the_children_of_this_process() {
+        let mut sleep = std::process::Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .unwrap();
+        let children = super::child_processes(std::process::id());
+        sleep.kill().unwrap();
+        let _ = sleep.wait();
+        assert!(
+            children
+                .iter()
+                .any(|child| child.pid == sleep.id() && child.name == "sleep"),
+            "{children:?}"
+        );
+    }
+}
