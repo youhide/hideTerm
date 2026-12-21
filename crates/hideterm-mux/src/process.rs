@@ -355,25 +355,41 @@ mod tests {
     /// macOS lists children with hideTerm's own code, tested there.
     #[cfg(not(target_os = "macos"))]
     #[test]
-    fn finds_a_child_running_under_this_process() {
-        let mut child = std::process::Command::new(if cfg!(windows) { "ping" } else { "sleep" })
-            .args(if cfg!(windows) {
-                &["-n", "5", "127.0.0.1"][..]
-            } else {
-                &["5"][..]
-            })
-            .spawn()
-            .unwrap();
+    fn finds_what_a_shell_runs() {
+        // A shell of its own: other tests start shells of theirs at once.
+        let mut shell = if cfg!(windows) {
+            std::process::Command::new("cmd")
+                .args(["/C", "ping -n 6 127.0.0.1 > NUL"])
+                .spawn()
+                .unwrap()
+        } else {
+            std::process::Command::new("sh")
+                .args(["-c", "sleep 6; :"])
+                .spawn()
+                .unwrap()
+        };
         let mut processes = Processes::new(None);
-        processes.refresh();
-        let running = processes.running(std::process::id());
-        child.kill().unwrap();
-        let _ = child.wait();
-        let expected = if cfg!(windows) { "ping" } else { "sleep" };
-        assert_eq!(
-            running.program.map(|name| name.to_lowercase()).as_deref(),
-            Some(expected)
-        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let running = loop {
+            processes.refresh();
+            let running = processes.running(shell.id());
+            if running.program.is_some() || std::time::Instant::now() > deadline {
+                break running;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        shell.kill().unwrap();
+        let _ = shell.wait();
+        // `sh` is `dash` on Debian and Ubuntu.
+        let (shells, program) = if cfg!(windows) {
+            (&["cmd"][..], "ping")
+        } else {
+            (&["sh", "dash", "bash"][..], "sleep")
+        };
+        let lower = |name: Option<String>| name.map(|name| name.to_lowercase());
+        let found = lower(running.shell).unwrap_or_default();
+        assert!(shells.contains(&found.as_str()), "{found}");
+        assert_eq!(lower(running.program).as_deref(), Some(program));
         assert!(running.directory.is_some());
     }
 }
