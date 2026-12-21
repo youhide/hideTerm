@@ -4,7 +4,8 @@
 
 use std::ffi::c_void;
 
-use gpui::Window;
+use gpui::{Bounds, Pixels, Window, point, px, size};
+use objc2::encode::{Encode, Encoding};
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -66,6 +67,79 @@ pub fn keep_out_of_hide(window: &Window) {
     // SAFETY: a live NSWindow, on the main thread.
     unsafe {
         let _: () = msg_send![ns_window, setCanHide: false];
+    }
+}
+
+/// A rectangle as AppKit passes it, with the origin at the bottom left.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Rect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+// SAFETY: laid out as CGRect, which is a CGPoint and a CGSize of two
+// doubles each.
+unsafe impl Encode for Rect {
+    const ENCODING: Encoding = Encoding::Struct(
+        "CGRect",
+        &[
+            Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]),
+            Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]),
+        ],
+    );
+}
+
+impl Rect {
+    fn bounds(self) -> Bounds<Pixels> {
+        Bounds::new(
+            point(px(self.x as f32), px(self.y as f32)),
+            size(px(self.width as f32), px(self.height as f32)),
+        )
+    }
+
+    fn of(bounds: Bounds<Pixels>) -> Self {
+        Self {
+            x: f64::from(bounds.origin.x.as_f32()),
+            y: f64::from(bounds.origin.y.as_f32()),
+            width: f64::from(bounds.size.width.as_f32()),
+            height: f64::from(bounds.size.height.as_f32()),
+        }
+    }
+}
+
+/// Moves `window`, and shrinks it where it is larger, onto the usable part
+/// of the screen it is on, or of the main screen when it is on none: after
+/// a display went away or its resolution went down. Leaves full-screen,
+/// hidden and floating windows alone.
+pub fn keep_on_screen(window: &Window) {
+    let Some(ns_window) = ns_window(window) else {
+        return;
+    };
+    // SAFETY: a live NSWindow and NSScreen, on the main thread.
+    unsafe {
+        let level: isize = msg_send![ns_window, level];
+        let visible: bool = msg_send![ns_window, isVisible];
+        let style: usize = msg_send![ns_window, styleMask];
+        const FULL_SCREEN: usize = 1 << 14;
+        if level != 0 || !visible || style & FULL_SCREEN != 0 {
+            return;
+        }
+        let mut screen: *mut AnyObject = msg_send![ns_window, screen];
+        if screen.is_null() {
+            screen = msg_send![class!(NSScreen), mainScreen];
+        }
+        if screen.is_null() {
+            return;
+        }
+        let area: Rect = msg_send![screen, visibleFrame];
+        let frame: Rect = msg_send![ns_window, frame];
+        let moved = crate::placement::inside(frame.bounds(), area.bounds());
+        if moved != frame.bounds() {
+            let _: () = msg_send![ns_window, setFrame: Rect::of(moved), display: true];
+        }
     }
 }
 

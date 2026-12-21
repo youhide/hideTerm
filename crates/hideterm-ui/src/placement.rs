@@ -1,14 +1,12 @@
-//! Where windows open: where the last one was, as iTerm2 does, but never
-//! off screen, say after a display was unplugged.
+//! Where windows open: where the last one was, as iTerm2 does, but always
+//! wholly on screen, say after a display was unplugged or its resolution
+//! went down.
 
 use std::path::PathBuf;
 
-use gpui::{App, Bounds, DisplayId, Pixels, Size, Window, WindowBounds, point, px, size};
+use gpui::{App, Bounds, DisplayId, Pixels, Window, WindowBounds, point, px, size};
 use serde::{Deserialize, Serialize};
 
-/// How much of a window must stay on its display, in pixels: enough of the
-/// title bar to grab it.
-const KEEP_VISIBLE: f32 = 80.;
 /// How far a new window opens from the last one, so it does not cover it.
 pub const CASCADE: f32 = 24.;
 
@@ -56,8 +54,8 @@ impl Placement {
         }
     }
 
-    /// The bounds and display to open a window at, or `None` when this
-    /// place is not on any display any more.
+    /// The bounds and display to open a window at, moved onto its display
+    /// if it is not wholly on it any more; `None` with no display at all.
     pub fn to_window(&self, cx: &App) -> Option<(WindowBounds, Option<DisplayId>)> {
         let displays = cx.displays();
         let display = self
@@ -76,7 +74,12 @@ impl Placement {
             point(px(self.x), px(self.y)),
             size(px(self.width), px(self.height)),
         );
-        let bounds = fit(bounds, display.bounds().size)?;
+        // The display's usable area, without the menu bar and the Dock,
+        // measured like `bounds` from the display's top left corner.
+        let whole = display.bounds();
+        let mut area = display.visible_bounds();
+        area.origin -= whole.origin;
+        let bounds = inside(bounds, area);
         let bounds = if self.maximized {
             WindowBounds::Maximized(bounds)
         } else {
@@ -86,20 +89,22 @@ impl Placement {
     }
 }
 
-/// `bounds` made to fit a display of `display` size: no larger than it,
-/// and `None` if too little of the title bar would be on it to grab.
-fn fit(bounds: Bounds<Pixels>, display: Size<Pixels>) -> Option<Bounds<Pixels>> {
-    let (display_width, display_height) = (display.width.as_f32(), display.height.as_f32());
-    let width = bounds.size.width.as_f32().min(display_width);
-    let height = bounds.size.height.as_f32().min(display_height);
-    let (x, y) = (bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
-    let on_screen = width > 0.
-        && height > 0.
-        && x + width >= KEEP_VISIBLE
-        && x <= display_width - KEEP_VISIBLE
-        && y >= 0.
-        && y <= display_height - KEEP_VISIBLE;
-    on_screen.then(|| Bounds::new(point(px(x), px(y)), size(px(width), px(height))))
+/// `bounds` moved, and shrunk where it is larger, to lie wholly inside
+/// `area`. Works in either direction of the y axis.
+pub fn inside(bounds: Bounds<Pixels>, area: Bounds<Pixels>) -> Bounds<Pixels> {
+    let width = bounds.size.width.min(area.size.width);
+    let height = bounds.size.height.min(area.size.height);
+    let x = bounds
+        .origin
+        .x
+        .max(area.origin.x)
+        .min(area.origin.x + area.size.width - width);
+    let y = bounds
+        .origin
+        .y
+        .max(area.origin.y)
+        .min(area.origin.y + area.size.height - height);
+    Bounds::new(point(x, y), size(width, height))
 }
 
 fn file() -> Option<PathBuf> {
@@ -142,36 +147,42 @@ mod tests {
         Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
     }
 
-    const DISPLAY: Size<Pixels> = Size {
-        width: px(1440.),
-        height: px(900.),
-    };
+    /// A 1440 by 900 display with a 25 pixel menu bar.
+    fn area() -> Bounds<Pixels> {
+        bounds(0., 25., 1440., 875.)
+    }
 
     #[test]
     fn a_window_on_screen_stays_where_it_was() {
         let place = bounds(300., 120., 900., 600.);
-        assert_eq!(fit(place, DISPLAY), Some(place));
+        assert_eq!(inside(place, area()), place);
     }
 
     #[test]
-    fn a_window_partly_off_screen_is_kept_while_its_title_bar_shows() {
-        let place = bounds(-700., 500., 900., 600.);
-        assert_eq!(fit(place, DISPLAY), Some(place));
+    fn a_window_partly_off_screen_comes_back_on() {
+        assert_eq!(
+            inside(bounds(-700., 500., 900., 600.), area()),
+            bounds(0., 300., 900., 600.)
+        );
+        assert_eq!(
+            inside(bounds(1000., 10., 900., 600.), area()),
+            bounds(540., 25., 900., 600.)
+        );
     }
 
     #[test]
-    fn a_window_off_screen_is_not_used() {
-        assert_eq!(fit(bounds(2000., 100., 900., 600.), DISPLAY), None);
-        assert_eq!(fit(bounds(100., 880., 900., 600.), DISPLAY), None);
-        assert_eq!(fit(bounds(100., -40., 900., 600.), DISPLAY), None);
-        assert_eq!(fit(bounds(-890., 100., 900., 600.), DISPLAY), None);
+    fn a_window_off_screen_comes_back_on() {
+        assert_eq!(
+            inside(bounds(2600., 1200., 900., 600.), area()),
+            bounds(540., 300., 900., 600.)
+        );
     }
 
     #[test]
     fn a_window_larger_than_the_display_shrinks_to_it() {
         assert_eq!(
-            fit(bounds(0., 0., 3000., 2000.), DISPLAY),
-            Some(bounds(0., 0., 1440., 900.))
+            inside(bounds(-100., 0., 3000., 2000.), area()),
+            bounds(0., 25., 1440., 875.)
         );
     }
 

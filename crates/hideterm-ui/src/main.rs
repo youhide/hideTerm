@@ -43,6 +43,26 @@ const ZOOM_STEP: f32 = 1.;
 /// screen updates.
 const CLOSE_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
 
+/// How long after a display change the windows are checked: AppKit first
+/// moves the windows of a display that went away on its own.
+#[cfg(target_os = "macos")]
+const DISPLAY_SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Brings every window back wholly on screen, after a display went away or
+/// changed resolution.
+#[cfg(target_os = "macos")]
+fn keep_windows_on_screen(cx: &mut App) {
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(DISPLAY_SETTLE).await;
+        cx.update(|cx| {
+            for handle in cx.windows() {
+                let _ = handle.update(cx, |_, window, _| macos::keep_on_screen(window));
+            }
+        });
+    })
+    .detach();
+}
+
 /// Keeps the configuration watched for as long as the application runs.
 struct Watcher(#[allow(dead_code)] ConfigWatcher);
 
@@ -83,6 +103,9 @@ fn main() {
             cx.quit();
         });
         cx.on_action(|_: &CheckForUpdates, cx| update::check_now(cx));
+        #[cfg(target_os = "macos")]
+        cx.observe_displays(|_, cx| keep_windows_on_screen(cx))
+            .detach();
         cx.on_action(|_: &Hide, cx| {
             // After the key press: the hotkey window may be the one handling
             // it, and cannot be closed while it does.
