@@ -1573,8 +1573,13 @@ impl Workspace {
                     .when(moves_window, |tab| {
                         tab.on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, _: &MouseDownEvent, _, _| {
-                                this.window_move_armed = true;
+                            cx.listener(|this, event: &MouseDownEvent, window, _| {
+                                // A double click zooms, as on any title bar.
+                                if event.click_count >= 2 {
+                                    window.titlebar_double_click();
+                                } else {
+                                    this.window_move_armed = true;
+                                }
                             }),
                         )
                         .on_mouse_up(

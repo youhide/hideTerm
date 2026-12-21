@@ -329,6 +329,10 @@ fn open_window_with(opening: Opening, cx: &mut App) {
                     .then(|| point(px(TRAFFIC_LIGHTS.0), px(TRAFFIC_LIGHTS.1))),
             }),
             window_background: background,
+            // The tabs are the title bar and move the window themselves; macOS
+            // must not take the mouse first, or a tab's icon needs a second
+            // click before it can be dragged.
+            app_owns_titlebar_drag: titlebar_tabs,
             window_min_size: Some(size(px(200.), px(120.))),
             app_id: Some("hideterm".into()),
             icon: crate::icon::window_icon(),

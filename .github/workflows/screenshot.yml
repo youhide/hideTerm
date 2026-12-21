@@ -50,7 +50,46 @@ jobs:
           sleep 5
           screencapture -x shots/settings.png || true
           kill %1 || true
+          sleep 2
+          ./target/debug/hideterm > shots/hideterm-drag.log 2>&1 &
+          sleep 15
+
+          # Drag the second tab out by its icon, in one press, as a person
+          # would; it must open in a window of its own.
+          cat > drag.swift <<'SWIFT'
+          import CoreGraphics
+          import Foundation
+          let a = CommandLine.arguments.dropFirst().map { Double($0)! }
+          func post(_ type: CGEventType, _ x: Double, _ y: Double) {
+              let event = CGEvent(mouseEventSource: nil, mouseType: type,
+                                  mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!
+              event.post(tap: .cghidEventTap)
+              usleep(25_000)
+          }
+          post(.mouseMoved, a[0], a[1]); usleep(400_000)
+          post(.leftMouseDown, a[0], a[1])
+          for i in 1...25 {
+              let f = Double(i) / 25
+              post(.leftMouseDragged, a[0] + (a[2] - a[0]) * f, a[1] + (a[3] - a[1]) * f)
+          }
+          usleep(400_000)
+          post(.leftMouseUp, a[2], a[3])
+          SWIFT
+          osascript -e 'tell application "System Events" to keystroke "t" using command down' || true
+          sleep 3
+          read X Y W H < <(osascript -e 'tell application "System Events" to tell process "hideterm" to get {position, size} of window 1' | tr -d ',')
+          echo "window: $X $Y $W $H"
+          TAB=$(( (W - 78 - 38 - 28) / 2 ))
+          HX=$(( X + 78 + TAB + 20 )); HY=$(( Y + 19 ))
+          screencapture -x shots/drag-before.png || true
+          swift drag.swift $HX $HY $(( HX + 250 )) $(( HY + 300 ))
+          sleep 3
+          screencapture -x shots/drag-after.png || true
+          WINDOWS=$(osascript -e 'tell application "System Events" to count windows of process "hideterm"')
+          echo "windows after dragging a tab out: $WINDOWS" | tee shots/drag.txt
+          kill %1 || true
           ls -la shots
+          [ "$WINDOWS" = "2" ]
       - uses: actions/upload-artifact@v7
         if: always()
         with:
