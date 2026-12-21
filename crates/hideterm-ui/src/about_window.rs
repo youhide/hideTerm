@@ -17,6 +17,8 @@ pub const AUTHOR: &str = "Youri Theodora Kopoulos Kirchner Mattar";
 const AUTHOR_PAGE: &str = "https://github.com/youhide";
 const REPOSITORY: &str = "https://github.com/youhide/hideTerm";
 const SPONSOR: &str = "https://github.com/sponsors/youhide";
+/// The documentation, on the website.
+pub const DOCS: &str = "https://youhide.github.io/hideTerm/docs/";
 
 /// Opens the About window, or brings it to the front if it is open.
 pub fn open(cx: &mut App) {
@@ -134,7 +136,7 @@ impl Render for AboutWindow {
                 .flex()
                 .items_center()
                 .justify_center()
-                .w(px(132.))
+                .w(px(96.))
                 .h(px(32.))
                 .rounded_md()
                 .cursor_pointer()
@@ -231,7 +233,8 @@ impl Render for AboutWindow {
                 div()
                     .mt(px(24.))
                     .flex()
-                    .gap_3()
+                    .gap_2()
+                    .child(button("about-docs", "Docs", false).on_click(open_url(DOCS)))
                     .child(
                         button("about-repository", "GitHub", false).on_click(open_url(REPOSITORY)),
                     )

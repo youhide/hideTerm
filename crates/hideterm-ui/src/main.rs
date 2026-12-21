@@ -122,6 +122,7 @@ fn main() {
         // With no terminal window to take it, a new tab opens a window.
         cx.on_action(|_: &NewTab, cx| open_window(cx));
         cx.on_action(|_: &About, cx| about_window::open(cx));
+        cx.on_action(|_: &OpenDocs, cx| cx.open_url(about_window::DOCS));
         cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
         cx.on_action(|_: &OpenConfig, cx| open_config(cx));
         cx.on_action(|_: &ReloadConfig, cx| reload_config(cx));
@@ -174,6 +175,7 @@ fn main() {
                 MenuItem::separator(),
                 MenuItem::action("Zoom Pane", ToggleZoom),
             ]),
+            Menu::new("Help").items([MenuItem::action("hideTerm Documentation", OpenDocs)]),
         ]);
 
         // Closing the last window quits, on every platform, unless the

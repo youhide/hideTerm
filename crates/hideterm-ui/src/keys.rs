@@ -13,6 +13,7 @@ actions!(
     [
         Quit,
         About,
+        OpenDocs,
         NewWindow,
         OpenSettings,
         OpenConfig,
@@ -255,6 +256,7 @@ pub const COMMANDS: &[Command] = &[
         ToggleCommandPalette
     ),
     command!("about", "About hideTerm", App, About),
+    command!("open_docs", "Documentation", App, OpenDocs),
     command!("open_settings", "Settings", App, OpenSettings),
     command!("open_config", "Open Settings File", App, OpenConfig),
     command!("reload_config", "Reload Settings", App, ReloadConfig),
