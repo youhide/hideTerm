@@ -201,12 +201,9 @@ Or download the file for your system from the
 | Debian, Ubuntu (x64) | `hideterm_…_amd64.deb` | `sudo apt install ./hideterm_…_amd64.deb` |
 | Other Linux (x64) | `hideterm-…-linux-x86_64.tar.gz` | Unpack it and run `bin/hideterm`. |
 
-hideTerm is not signed by Apple or Microsoft yet, so the first launch needs one
-extra step:
-
-- **macOS:** open it once, then allow it under **System Settings → Privacy &
-  Security → Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/hideTerm.app`.
-- **Windows:** on the SmartScreen notice, choose **More info → Run anyway**.
+On macOS, hideTerm is signed with a Developer ID and notarized by Apple: it
+opens like any other app. On Windows it is not signed yet, so the first launch
+shows a SmartScreen notice: choose **More info → Run anyway**.
 
 After that, hideTerm updates itself: when a new version is out, a notice
 offers to install it.

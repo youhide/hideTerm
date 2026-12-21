@@ -122,8 +122,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 
 - [x] Releases on GitHub from a tag: a universal macOS `.dmg`, a Windows
   `.zip`, a Linux `.deb` and `.tar.gz`, with checksums.
-- [ ] Signing and notarization (Apple Developer ID, Windows code signing), an
-  `.msi` and an AppImage.
+- [x] macOS: signed with a Developer ID and notarized, tickets stapled to the
+  app and the `.dmg`.
+- [ ] Windows code signing, an `.msi` and an AppImage.
 - [x] Auto-update: check the GitHub releases, download and replace in place,
   offer to restart.
 - [ ] Performance: profile and optimize based on the M2 measurements.

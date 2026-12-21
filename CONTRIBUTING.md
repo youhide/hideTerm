@@ -122,8 +122,10 @@ pre-release. Running the workflow by hand without **publish** builds the
 packages as artifacts without publishing anything; `scripts/package-linux.sh`
 and `scripts/package-macos.sh` do the packaging and run locally too.
 
-The macOS app is signed ad hoc, not with a Developer ID, so the first time
-macOS asks to confirm opening it (right-click, Open).
+`scripts/package-macos.sh` signs the app with a Developer ID Application
+certificate when the keychain has one, and notarizes it when `NOTARY_KEY`,
+`NOTARY_KEY_ID` and `NOTARY_ISSUER` name an App Store Connect API key;
+otherwise it signs ad hoc, which runs on the Mac that built it.
 
 ## Upgrading GPUI
 

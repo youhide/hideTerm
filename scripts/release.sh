@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publishes the version in Cargo.toml. Run it on a Mac, from main, once the
-# version bump is pushed: it builds the macOS app here, puts it in a draft
-# release and pushes the tag. The Release workflow then builds the Linux and
+# version bump is pushed: it builds the macOS app here, signs and notarizes
+# it, puts it in a draft release and pushes the tag. The Release workflow then builds the Linux and
 # Windows packages on GitHub, adds them and publishes the release.
 #
 # The macOS app is built here because a macOS runner costs ten times a Linux
@@ -27,6 +27,22 @@ git fetch -q origin main
 if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
     fail "$tag exists already: bump the version in Cargo.toml"
 fi
+
+# Releases are signed with the Developer ID and notarized: the API key's
+# details live in scripts/release.env, kept out of git.
+[[ -f scripts/release.env ]] && source scripts/release.env
+: "${NOTARY_KEY:?set NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER in scripts/release.env}"
+: "${NOTARY_KEY_ID:?set NOTARY_KEY_ID in scripts/release.env}"
+: "${NOTARY_ISSUER:?set NOTARY_ISSUER in scripts/release.env}"
+export NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER
+[[ -f $NOTARY_KEY ]] || fail "no API key at $NOTARY_KEY"
+probe=$(mktemp)
+cp /usr/bin/true "$probe"
+if ! codesign --force --sign "Developer ID Application" "$probe" 2>/dev/null; then
+    rm -f "$probe"
+    fail "cannot sign: is there a Developer ID Application certificate, and is the login keychain unlocked? (security unlock-keychain)"
+fi
+rm -f "$probe"
 
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 cargo build --release -p hideterm-ui --target aarch64-apple-darwin

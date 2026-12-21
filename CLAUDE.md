@@ -34,9 +34,16 @@ allows it.
 ## Releasing
 
 1. Bump `version` in the root `Cargo.toml`, run the checks, commit, push.
-2. On the Mac, run `scripts/release.sh`. It builds the universal macOS app
-   here (Apple silicon and Intel in one binary), puts it in a draft release
-   and pushes the tag `vX.Y.Z`.
+2. On the Mac, run `scripts/release.sh` in the Terminal panel, after the
+   owner unlocks the login keychain there (`security unlock-keychain`): the
+   agent's own shell runs in another security session, where the keychain
+   stays locked and `codesign` fails with `errSecInternalComponent`. It
+   builds the universal macOS app (Apple silicon and Intel in one binary),
+   signs it with "Developer ID Application: Youri Mattar (637ZH9X5Q3)",
+   notarizes and staples the app and the `.dmg`, puts it in a draft release
+   and pushes the tag `vX.Y.Z`. The notary key is the team's App Store
+   Connect API key, named in `scripts/release.env` (kept out of git); never
+   use another project's notary profile or key.
 3. The tag runs the Release workflow: it builds Linux and Windows, adds them
    to the draft with unversioned copies and `SHA256SUMS` (nine files), and
    publishes it, so `releases/latest/download/…` always serves the newest.
@@ -97,7 +104,7 @@ runs on a macOS runner: the macOS app is built on the Mac, by
 
 ## Next
 
-See `docs/ROADMAP.md`. Open items: signing and notarizing the macOS app,
-an MSI and an AppImage, accessibility, collapsing command blocks, SSH
+See `docs/ROADMAP.md`. Open items: Windows code signing, an MSI and an
+AppImage, accessibility, collapsing command blocks, SSH
 domains. Plugins (WASM) and an optional AI helper are in the backlog, to be
 planned before any code.
