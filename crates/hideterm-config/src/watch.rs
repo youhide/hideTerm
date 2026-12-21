@@ -116,6 +116,21 @@ impl Watched {
 mod tests {
     use super::*;
 
+    /// Waits for a reload that `wanted` accepts. A system can report one
+    /// write more than once, so an earlier reload may come first.
+    fn reload_until<T: std::fmt::Debug>(rx: &mpsc::Receiver<T>, wanted: impl Fn(&T) -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let mut seen = Vec::new();
+        while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+            match rx.recv_timeout(left) {
+                Ok(reload) if wanted(&reload) => return,
+                Ok(reload) => seen.push(reload),
+                Err(_) => break,
+            }
+        }
+        panic!("the reload never came; saw {seen:?}");
+    }
+
     #[test]
     fn reloads_when_the_file_changes() {
         let dir = std::env::temp_dir().join(format!("hideterm-watch-test-{}", std::process::id()));
@@ -126,12 +141,10 @@ mod tests {
         .unwrap();
 
         std::fs::write(dir.join(CONFIG_FILE), "font.size = 20").unwrap();
-        let size = rx.recv_timeout(Duration::from_secs(10)).expect("a reload");
-        assert_eq!(size.unwrap(), 20.);
+        reload_until(&rx, |size| size.as_ref().is_ok_and(|size| *size == 20.));
 
         std::fs::write(dir.join(CONFIG_FILE), "font.size = \"big\"").unwrap();
-        let result = rx.recv_timeout(Duration::from_secs(10)).expect("a reload");
-        assert!(result.is_err());
+        reload_until(&rx, Result::is_err);
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -160,8 +173,9 @@ mod tests {
             .unwrap();
             let size = 20. + rx.try_iter().count() as f32;
             std::fs::write(dotfiles.join(CONFIG_FILE), format!("font.size = {size}")).unwrap();
-            let reloaded = rx.recv_timeout(Duration::from_secs(10)).expect("a reload");
-            assert_eq!(reloaded.unwrap(), size, "{}", dir.display());
+            reload_until(&rx, |reloaded| {
+                reloaded.as_ref().is_ok_and(|reloaded| *reloaded == size)
+            });
         }
 
         std::fs::remove_dir_all(&root).unwrap();

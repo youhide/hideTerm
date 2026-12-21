@@ -117,11 +117,9 @@ fn a_shell_outlives_its_window_and_comes_back_with_its_screen() {
         let _ = tx.send(event);
     })
     .unwrap();
-    assert!(
-        screen_text(&back).contains("hide2term"),
-        "{}",
-        screen_text(&back)
-    );
+    wait_until("the screen to come back", || {
+        screen_text(&back).contains("hide2term")
+    });
 
     // It is the same shell, still running.
     back.write(COMMAND).unwrap();

@@ -292,7 +292,22 @@ fn shell_integration_reports_prompts_and_directories() {
         };
         // bash 4.0 to 4.3 cannot say when a command starts, so its prompts
         // stay waiting.
-        if states[0] != Waiting || shell != "bash" {
+        let reports_commands = states[0] != Waiting || shell != "bash";
+        // The screen shows the last prompt as soon as it is parsed; the
+        // event for the command before it, and the directory, can come a
+        // moment later. Wait for them, not for luck.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            let commands_in = !reports_commands || finished.lock().unwrap().len() >= 3;
+            let moved = pane
+                .working_directory()
+                .is_some_and(|dir| dir.ends_with("target dir"));
+            if commands_in && moved {
+                break;
+            }
+            let _ = rx.recv_timeout(Duration::from_millis(100));
+        }
+        if reports_commands {
             assert_eq!(
                 states,
                 [Succeeded, Failed(1), Succeeded, Waiting],

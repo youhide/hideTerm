@@ -124,6 +124,10 @@ fn tmux_windows_and_panes_are_shown_and_typed_into() {
         PaneEvent::Tmux(TmuxEvent::Ended) => Some(()),
         _ => None,
     });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !pane.has_exited() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(pane.has_exited());
     let _ = Command::new("tmux")
         .args(["-L", &socket, "kill-server"])

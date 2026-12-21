@@ -25,6 +25,10 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # The random tests try the same cases on every push, so a push fails only
+  # for what it changed. Longer random runs are for the development machine:
+  # PROPTEST_CASES=5000 cargo test -p hideterm-core --test robustness
+  PROPTEST_RNG_SEED: "20261221"
 
 jobs:
   build:
