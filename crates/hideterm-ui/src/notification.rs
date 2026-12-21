@@ -4,22 +4,73 @@ use std::time::Duration;
 
 use gpui::App;
 
+/// hideTerm's identity: the bundle identifier on macOS, the application
+/// user model ID on Windows. Notifications carry it, for the system to show
+/// hideTerm's name and icon.
+#[cfg_attr(all(unix, not(target_os = "macos")), allow(dead_code))]
+const APP_ID: &str = "io.github.youhide.hideterm";
+
 /// Shows a desktop notification. Sending it can block, so it happens in
 /// the background; a failure is only logged.
 pub fn show(title: String, body: String, cx: &App) {
     cx.background_executor()
         .spawn(async move {
+            identify();
             let mut notification = notify_rust::Notification::new();
             notification.summary(&title).body(&body).appname("hideTerm");
             #[cfg(all(unix, not(target_os = "macos")))]
-            if let Some(icon) = crate::icon::icon_file() {
-                notification.icon(&icon.to_string_lossy());
+            {
+                notification.hint(notify_rust::Hint::DesktopEntry("hideterm".into()));
+                if let Some(icon) = crate::icon::icon_file() {
+                    notification.icon(&icon.to_string_lossy());
+                }
             }
+            #[cfg(windows)]
+            notification.app_id(APP_ID);
             if let Err(error) = notification.show() {
                 log::warn!("could not show a notification: {error}");
             }
         })
         .detach();
+}
+
+/// Tells the system who sends the notifications, once. Left alone, they
+/// would come from Finder on macOS and from PowerShell on Windows, with
+/// their names and icons.
+fn identify() {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        #[cfg(target_os = "macos")]
+        if let Err(error) = notify_rust::set_application(APP_ID) {
+            log::warn!("could not send notifications as hideTerm: {error}");
+        }
+        #[cfg(windows)]
+        register_app_id();
+    });
+}
+
+/// Registers hideTerm's application user model ID with its name and icon,
+/// as Windows asks of an application that is not a package before it
+/// sends notifications.
+#[cfg(windows)]
+fn register_app_id() {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let key = format!(r"HKCU\Software\Classes\AppUserModelId\{APP_ID}");
+    let mut values = vec![("DisplayName", "hideTerm".to_owned())];
+    if let Some(icon) = crate::icon::icon_file() {
+        values.push(("IconUri", icon.to_string_lossy().into_owned()));
+    }
+    for (name, value) in values {
+        let added = std::process::Command::new("reg")
+            .args(["add", &key, "/v", name, "/t", "REG_SZ", "/d", &value, "/f"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        if !added.is_ok_and(|output| output.status.success()) {
+            log::warn!("could not register hideTerm for notifications");
+            return;
+        }
+    }
 }
 
 /// What the notification for a finished command says: its title and body.

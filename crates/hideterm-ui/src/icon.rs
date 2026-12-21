@@ -21,9 +21,10 @@ pub fn window_icon() -> Option<Arc<RgbaImage>> {
     .clone()
 }
 
-/// The icon as a file, for notifications on Linux, which take a path.
-/// Written to hideTerm's data directory the first time it is asked for.
-#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
+/// The icon as a file, for notifications on Linux and Windows, which take a
+/// path. Written to hideTerm's data directory the first time it is asked
+/// for.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn icon_file() -> Option<PathBuf> {
     static FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
     FILE.get_or_init(|| {
