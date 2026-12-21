@@ -156,6 +156,7 @@ focus.
 command_finished_after = 10  # Seconds; 0 turns it off.
 from_programs = true         # OSC 9 and OSC 777 notifications.
 bell = false                 # Notify when the bell rings.
+sound = true                 # Play the system's notification sound.
 visual_bell = true           # Flash the pane when the bell rings.
 ```
 
@@ -168,8 +169,12 @@ visual_bell = true           # Flash the pane when the bell rings.
   `printf '\e]777;notify;Title;Body\a'` (rxvt's). ConEmu's OSC 9 progress
   codes are not notifications.
 
-On macOS, until hideTerm comes as an app bundle, notifications show the
-Terminal app's icon.
+Notifications carry hideTerm's name and icon and play the system's
+notification sound, unless `sound = false`; the system's own settings for
+hideTerm (Notifications, on macOS and Windows) still decide whether they
+show and sound. **Send Test Notification**, in the Notifications section of
+the settings window, sends one after 3 seconds, time to switch to another
+app: macOS shows no banner over the app in front.
 
 ## Hotkey window
 

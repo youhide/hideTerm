@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui::App;
+use gpui::{App, AsyncApp};
 
 /// hideTerm's identity: the bundle identifier on macOS, the application
 /// user model ID on Windows. Notifications carry it, for the system to show
@@ -13,11 +13,30 @@ const APP_ID: &str = "io.github.youhide.hideterm";
 /// Shows a desktop notification. Sending it can block, so it happens in
 /// the background; a failure is only logged.
 pub fn show(title: String, body: String, cx: &App) {
+    let sound = cx
+        .global::<crate::app_state::AppState>()
+        .config
+        .settings()
+        .notifications
+        .sound;
     cx.background_executor()
         .spawn(async move {
             identify();
             let mut notification = notify_rust::Notification::new();
             notification.summary(&title).body(&body).appname("hideTerm");
+            // The system's own notification sound: left out, macOS plays
+            // none and Windows marks the notification silent.
+            if sound {
+                #[cfg(target_os = "macos")]
+                notification.sound_name("NSUserNotificationDefaultSoundName");
+                #[cfg(windows)]
+                notification.sound_name("Default");
+                #[cfg(all(unix, not(target_os = "macos")))]
+                notification.sound_name("message-new-instant");
+            } else {
+                #[cfg(all(unix, not(target_os = "macos")))]
+                notification.hint(notify_rust::Hint::SuppressSound(true));
+            }
             #[cfg(all(unix, not(target_os = "macos")))]
             {
                 notification.hint(notify_rust::Hint::DesktopEntry("hideterm".into()));
@@ -32,6 +51,22 @@ pub fn show(title: String, body: String, cx: &App) {
             }
         })
         .detach();
+}
+
+/// Sends a sample notification in a few seconds, time enough to switch to
+/// another app: macOS shows no banner over the app that sent it.
+pub fn send_test(cx: &mut App) {
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        cx.background_executor().timer(Duration::from_secs(3)).await;
+        cx.update(|cx| {
+            show(
+                "hideTerm".into(),
+                "This is how notifications look and sound.".into(),
+                cx,
+            );
+        });
+    })
+    .detach();
 }
 
 /// Tells the system who sends the notifications, once. Left alone, they

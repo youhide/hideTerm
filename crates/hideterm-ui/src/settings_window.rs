@@ -2106,6 +2106,25 @@ impl SettingsWindow {
             self,
             cx,
         ));
+        out.push(toggle_row(
+            "Play a sound",
+            "Notifications play the system's notification sound.",
+            "notify-sound",
+            &["notifications", "sound"],
+            n.sound,
+            defaults.sound,
+            self,
+            cx,
+        ));
+        out.push(row(
+            "Try it",
+            Some("Sends one in 3 seconds: switch to another app to see it."),
+            button("notify-test", "Send Test Notification", colors)
+                .on_click(|_, _, cx| crate::notification::send_test(cx))
+                .into_any_element(),
+            None::<fn(&ClickEvent, &mut Window, &mut App)>,
+            colors,
+        ));
         out.push(
             div()
                 .mt_1()

@@ -91,6 +91,8 @@ pub struct NotificationSettings {
     pub visual_bell: bool,
     /// Notify when the bell rings.
     pub bell: bool,
+    /// Notifications play the system's notification sound.
+    pub sound: bool,
 }
 
 impl Default for NotificationSettings {
@@ -100,6 +102,7 @@ impl Default for NotificationSettings {
             command_finished_after: 10,
             visual_bell: true,
             bell: false,
+            sound: true,
         }
     }
 }
