@@ -227,11 +227,22 @@ fn bare(name: &str) -> String {
 /// The children of `pid`, from `/proc` (Linux).
 #[cfg(not(windows))]
 fn proc_children(pid: u32) -> Vec<Child> {
-    let Ok(list) = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")) else {
+    // Each thread lists the children it started.
+    let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
         return Vec::new();
     };
-    list.split_whitespace()
-        .filter_map(|child| child.parse::<u32>().ok())
+    let mut pids: Vec<u32> = threads
+        .flatten()
+        .filter_map(|thread| std::fs::read_to_string(thread.path().join("children")).ok())
+        .flat_map(|list| {
+            list.split_whitespace()
+                .filter_map(|child| child.parse::<u32>().ok())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids.into_iter()
         .filter_map(|child| {
             let stat = std::fs::read_to_string(format!("/proc/{child}/stat")).ok()?;
             let (name, start) = parse_stat(&stat)?;
@@ -275,7 +286,17 @@ fn program_name(name: &OsStr, exe: Option<&Path>) -> String {
         .and_then(Path::file_name)
         .unwrap_or(name)
         .to_string_lossy();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    // Windows names end in `.exe`, or `.EXE`.
+    let name = match name.len().checked_sub(4) {
+        Some(cut)
+            if name
+                .get(cut..)
+                .is_some_and(|end| end.eq_ignore_ascii_case(".exe")) =>
+        {
+            &name[..cut]
+        }
+        _ => &name,
+    };
     // A login shell's name starts with a dash.
     name.trim_start_matches('-').to_owned()
 }
@@ -305,6 +326,7 @@ mod tests {
     fn names_are_bare() {
         assert_eq!(program_name(OsStr::new("-zsh"), None), "zsh");
         assert_eq!(program_name(OsStr::new("nvim.exe"), None), "nvim");
+        assert_eq!(program_name(OsStr::new("PING.EXE"), None), "PING");
         assert_eq!(
             program_name(OsStr::new("vim"), Some(Path::new("/usr/bin/vim"))),
             "vim"
