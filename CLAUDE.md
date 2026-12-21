@@ -45,7 +45,7 @@ allows it.
    Connect API key, named in `scripts/release.env` (kept out of git); never
    use another project's notary profile or key.
 3. The tag runs the Release workflow: it builds Linux and Windows, adds them
-   to the draft with unversioned copies and `SHA256SUMS` (nine files), and
+   to the draft with unversioned copies and `SHA256SUMS` (fifteen files), and
    publishes it, so `releases/latest/download/…` always serves the newest.
    The website and the Homebrew cask download those.
 4. The `update.yml` workflow in `youhide/homebrew-tap` moves the cask
@@ -104,7 +104,6 @@ runs on a macOS runner: the macOS app is built on the Mac, by
 
 ## Next
 
-See `docs/ROADMAP.md`. Open items: Windows code signing, an MSI and an
-AppImage, accessibility, collapsing command blocks, SSH
+See `docs/ROADMAP.md`. Open items: Windows code signing, accessibility, collapsing command blocks, SSH
 domains. Plugins (WASM) and an optional AI helper are in the backlog, to be
 planned before any code.

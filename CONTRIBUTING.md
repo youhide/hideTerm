@@ -114,12 +114,12 @@ publishes a GitHub release with:
 | System | Package |
 |---|---|
 | macOS | `hideTerm-<version>-macos-universal.dmg`: the app for Apple silicon and Intel |
-| Windows | `hideterm-<version>-windows-x86_64.zip`: `hideterm.exe` |
-| Linux | `hideterm_<version>_amd64.deb`, and a `.tar.gz` to unpack into `~/.local` or `/usr/local` |
+| Windows | `hideTerm-<version>-windows-x86_64-setup.exe`, the installer (Inno Setup, `assets/windows/hideterm.iss`), and `hideterm-<version>-windows-x86_64.zip` with `hideterm.exe` alone |
+| Linux | `hideterm_<version>_amd64.deb`, `hideterm-<version>-1.x86_64.rpm`, `hideTerm-<version>-x86_64.AppImage`, and a `.tar.gz` to unpack into `~/.local` or `/usr/local` |
 
 and a `SHA256SUMS` file. A tag with a hyphen (`v0.2.0-beta.1`) makes a
-pre-release. Running the workflow by hand without **publish** builds the
-packages as artifacts without publishing anything; `scripts/package-linux.sh`
+pre-release. Running the workflow by hand builds the Linux and Windows
+packages as artifacts of the run, without publishing anything; `scripts/package-linux.sh`
 and `scripts/package-macos.sh` do the packaging and run locally too.
 
 `scripts/package-macos.sh` signs the app with a Developer ID Application

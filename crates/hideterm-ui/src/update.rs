@@ -172,11 +172,12 @@ pub fn install(release: Release, cx: &mut App) {
     cx.refresh_windows();
     cx.spawn(async move |cx: &mut AsyncApp| {
         let package = release.package.clone();
+        let version = release.version.clone();
         let result = cx
             .background_executor()
             .spawn(async move {
                 let package = package.context("this release has no package for this system")?;
-                download_and_install(&package)
+                download_and_install(&package, &version)
             })
             .await;
         let state = match result {
@@ -213,6 +214,10 @@ pub fn can_install_in_place() -> bool {
     if cfg!(target_os = "macos") {
         return app_bundle(&exe).is_some();
     }
+    // An AppImage runs from a read-only mount: the image itself is replaced.
+    if let Some(image) = appimage() {
+        return image.parent().is_some_and(writable);
+    }
     let Some(dir) = exe.parent() else {
         return false;
     };
@@ -225,6 +230,17 @@ fn writable(dir: &Path) -> bool {
     let ok = std::fs::write(&probe, b"").is_ok();
     let _ = std::fs::remove_file(&probe);
     ok
+}
+
+/// The AppImage this copy runs from, if it runs from one: its runtime names
+/// it in `APPIMAGE`.
+fn appimage() -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
 }
 
 /// The `.app` an executable is in.
@@ -305,12 +321,14 @@ fn is_package_for_this_system(name: &str) -> bool {
         name.ends_with("-macos-universal.dmg")
     } else if cfg!(target_os = "windows") {
         name.ends_with(&format!("-windows-{arch}.zip"))
+    } else if appimage().is_some() {
+        name.ends_with(&format!("-{arch}.AppImage"))
     } else {
         name.ends_with(&format!("-linux-{arch}.tar.gz"))
     }
 }
 
-fn download_and_install(package: &Package) -> Result<()> {
+fn download_and_install(package: &Package, version: &Version) -> Result<()> {
     let dir = std::env::temp_dir().join(format!("hideterm-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir)?;
@@ -325,7 +343,9 @@ fn download_and_install(package: &Package) -> Result<()> {
             .limit(MAX_DOWNLOAD)
             .read_to_vec()?;
         std::fs::write(&file, bytes)?;
-        install_package(&file, &dir)
+        install_package(&file, &dir)?;
+        record_installed_version(version);
+        Ok(())
     })();
     let _ = std::fs::remove_dir_all(&dir);
     result
@@ -360,6 +380,27 @@ fn install_package(file: &Path, dir: &Path) -> Result<()> {
         })();
         let _ = Command::new("hdiutil").arg("detach").arg(&mount).status();
         return copied;
+    }
+
+    if let Some(image) = appimage() {
+        let name = image
+            .file_name()
+            .context("the AppImage has no file name")?
+            .to_string_lossy()
+            .into_owned();
+        let new = image.with_file_name(format!("{name}.new"));
+        std::fs::copy(file, &new)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
+        }
+        // The running image stays open under its old inode.
+        if let Err(error) = std::fs::rename(&new, &image) {
+            let _ = std::fs::remove_file(&new);
+            return Err(error.into());
+        }
+        return Ok(());
     }
 
     let unpacked = dir.join("unpacked");
@@ -403,7 +444,44 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
+/// The key the Windows installer records hideTerm under, for Settings →
+/// Apps; its `AppId` in `assets/windows/hideterm.iss`.
+const WINDOWS_UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{CA12B98E-CCC3-4D6F-B6C3-B1A2CD0146C2}_is1";
+
+/// A copy the Windows installer put in place keeps the version Settings →
+/// Apps shows in step with the one now installed.
+fn record_installed_version(version: &Version) {
+    if !cfg!(target_os = "windows") {
+        return;
+    }
+    let installed = run(Command::new("reg").args(["query", WINDOWS_UNINSTALL_KEY])).is_ok();
+    if !installed {
+        return;
+    }
+    let version = version.to_string();
+    if let Err(error) = run(Command::new("reg").args([
+        "add",
+        WINDOWS_UNINSTALL_KEY,
+        "/v",
+        "DisplayVersion",
+        "/t",
+        "REG_SZ",
+        "/d",
+        &version,
+        "/f",
+    ])) {
+        log::warn!("could not record the installed version: {error:#}");
+    }
+}
+
 fn run(command: &mut Command) -> Result<()> {
+    // A console program started from a window would flash a console.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     let output = command
         .output()
         .with_context(|| format!("running {:?}", command.get_program()))?;
@@ -418,6 +496,10 @@ fn run(command: &mut Command) -> Result<()> {
 }
 
 fn relaunch() -> Result<()> {
+    if let Some(image) = appimage() {
+        Command::new(image).spawn()?;
+        return Ok(());
+    }
     let exe = std::env::current_exe()?;
     if cfg!(target_os = "macos")
         && let Some(bundle) = app_bundle(&exe)
@@ -476,6 +558,9 @@ mod tests {
             format!("hideterm-1.0.0-windows-{arch}.zip"),
             format!("hideterm-1.0.0-linux-{arch}.tar.gz"),
             "hideterm_1.0.0_amd64.deb".to_owned(),
+            format!("hideTerm-1.0.0-windows-{arch}-setup.exe"),
+            format!("hideTerm-1.0.0-{arch}.AppImage"),
+            format!("hideterm-1.0.0-1.{arch}.rpm"),
             "SHA256SUMS".to_owned(),
         ];
         let names: Vec<&str> = names.iter().map(String::as_str).collect();

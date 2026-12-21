@@ -4,9 +4,13 @@ name: Release
 # draft release and pushes a tag like v0.1.0. That tag runs this: it builds
 # hideTerm for Linux and Windows, adds them to the draft and publishes it.
 # No macOS runner: one costs ten times a Linux one.
+#
+# Run by hand, it only builds the Linux and Windows packages, as artifacts
+# of the run, to try them before a release.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -27,7 +31,7 @@ jobs:
         run: |
           version=$(cargo metadata --no-deps --format-version 1 \
             | jq -r '.packages[] | select(.name == "hideterm-ui") | .version')
-          if [[ ${GITHUB_REF_NAME#v} != "$version" ]]; then
+          if [[ $GITHUB_REF_TYPE == tag && ${GITHUB_REF_NAME#v} != "$version" ]]; then
             echo "::error::the tag $GITHUB_REF_NAME does not match the version in Cargo.toml, $version"
             exit 1
           fi
@@ -44,6 +48,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: cargo build --release -p hideterm-ui
+      # The runner's Inno Setup is older than the newest; this one is
+      # checked against its known hash.
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe -OutFile $installer
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne "8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0") {
+            throw "unexpected Inno Setup installer: $hash"
+          }
+          Start-Process $installer -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$env:RUNNER_TEMP\inno"
       - name: Package
         shell: pwsh
         run: |
@@ -52,6 +68,9 @@ jobs:
           New-Item -ItemType Directory -Force $stage, dist | Out-Null
           Copy-Item target/release/hideterm.exe, LICENSE-MIT, LICENSE-APACHE $stage
           Compress-Archive -Path $stage -DestinationPath "dist/$stage.zip"
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" /Q "/DVersion=$version" "/DSource=$PWD\target\release" "/O$PWD\dist" assets\windows\hideterm.iss
+          if ($LASTEXITCODE -ne 0) { throw "the installer did not build" }
+          Get-ChildItem dist
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -72,13 +91,24 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev
+          sudo apt-get install -y libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev rpm
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: cargo build --release -p hideterm-ui
+      - name: Install appimagetool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
       - name: Package
-        run: scripts/package-linux.sh ${{ needs.version.outputs.version }} x86_64
+        env:
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+          # The runner has no FUSE to mount the tool with.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          scripts/package-linux.sh ${{ needs.version.outputs.version }} x86_64
+          rpm -qpl dist/*.rpm
+          rpm -qpR dist/*.rpm
       - uses: actions/upload-artifact@v7
         with:
           name: linux
@@ -90,6 +120,7 @@ jobs:
 
   publish:
     name: Publish
+    if: github.event_name == 'push'
     needs: [version, windows, linux]
     runs-on: ubuntu-latest
     env:
@@ -115,8 +146,11 @@ jobs:
           cd dist
           cp hideTerm-*-macos-universal.dmg hideTerm-macos-universal.dmg
           cp hideterm-*-windows-x86_64.zip hideterm-windows-x86_64.zip
+          cp hideTerm-*-windows-x86_64-setup.exe hideTerm-windows-x86_64-setup.exe
           cp hideterm-*-linux-x86_64.tar.gz hideterm-linux-x86_64.tar.gz
           cp hideterm_*_amd64.deb hideterm_amd64.deb
+          cp hideterm-*-1.x86_64.rpm hideterm.x86_64.rpm
+          cp hideTerm-*-x86_64.AppImage hideTerm-x86_64.AppImage
       - name: Checksums
         run: |
           cd dist

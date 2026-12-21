@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Packages a Linux release build as a tarball and a .deb in dist/.
+# Packages a Linux release build in dist/: a tarball, a .deb, an .rpm and an
+# AppImage.
 # Usage: scripts/package-linux.sh VERSION [ARCH]   (ARCH defaults to x86_64)
+# Needs dpkg-deb, rpmbuild, and appimagetool (or APPIMAGETOOL naming it).
 set -euo pipefail
 
 version=$1
@@ -46,5 +48,59 @@ Description: A fast, beautiful terminal
  images, triggers, instant replay and tmux integration.
 CONTROL
 dpkg-deb --root-owner-group --build "$deb" "dist/hideterm_${version}_${deb_arch}.deb" >/dev/null
+
+# .rpm, for Fedora, openSUSE and the like: the same files under /usr. The
+# libraries the binary links come out of it; Vulkan is opened at run time.
+rpm_version=${version//-/\~}
+rpmtop=$stage/rpm
+mkdir -p "$rpmtop/SPECS"
+cat > "$rpmtop/SPECS/hideterm.spec" <<SPEC
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+Name: hideterm
+Version: $rpm_version
+Release: 1
+Summary: A fast, beautiful terminal
+License: MIT OR Apache-2.0
+URL: https://github.com/youhide/hideTerm
+Requires: libvulkan.so.1()(64bit)
+
+%description
+hideTerm is a GPU-accelerated terminal in the spirit of iTerm2, for macOS,
+Windows and Linux: tabs and splits, themes, shell integration, inline
+images, triggers, instant replay and tmux integration.
+
+%install
+mkdir -p %{buildroot}/usr
+cp -a $root/. %{buildroot}/usr/
+
+%files
+/usr/bin/hideterm
+/usr/share/applications/hideterm.desktop
+/usr/share/icons/hicolor/256x256/apps/hideterm.png
+/usr/share/icons/hicolor/scalable/apps/hideterm.svg
+%license /usr/share/doc/hideterm/LICENSE-MIT
+%license /usr/share/doc/hideterm/LICENSE-APACHE
+SPEC
+rpmbuild --quiet --define "_topdir $rpmtop" --define "_build_id_links none" \
+    --target "$arch" -bb "$rpmtop/SPECS/hideterm.spec"
+cp "$rpmtop"/RPMS/"$arch"/hideterm-*.rpm "dist/hideterm-$version-1.$arch.rpm"
+
+# AppImage: one file that runs on most distributions. GPUI draws with the
+# system's Vulkan, fonts and keyboard libraries, so those stay outside.
+appdir=$stage/hideTerm.AppDir
+install -Dm755 "$binary" "$appdir/usr/bin/hideterm"
+cp -r "$root/share" "$appdir/usr/"
+cp assets/linux/hideterm.desktop "$appdir/hideterm.desktop"
+cp assets/icons/hideterm.png "$appdir/hideterm.png"
+ln -s hideterm.png "$appdir/.DirIcon"
+cat > "$appdir/AppRun" <<'APPRUN'
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/usr/bin/hideterm" "$@"
+APPRUN
+chmod 755 "$appdir/AppRun"
+ARCH=$arch "${APPIMAGETOOL:-appimagetool}" --no-appstream "$appdir" \
+    "dist/hideTerm-$version-$arch.AppImage" >/dev/null
 rm -rf "$stage"
 ls -l dist
