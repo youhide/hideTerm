@@ -174,8 +174,7 @@ Notifications carry hideTerm's name and icon and play the system's
 notification sound, unless `sound = false`; the system's own settings for
 hideTerm (Notifications, on macOS and Windows) still decide whether they
 show and sound. **Send Test Notification**, in the Notifications section of
-the settings window, sends one after 3 seconds, time to switch to another
-app: macOS shows no banner over the app in front.
+the settings window, sends one at once.
 
 ## Hotkey window
 

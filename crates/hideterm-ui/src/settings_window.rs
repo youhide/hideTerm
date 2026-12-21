@@ -2118,7 +2118,7 @@ impl SettingsWindow {
         ));
         out.push(row(
             "Try it",
-            Some("Sends one in 3 seconds: switch to another app to see it."),
+            Some("Sends one now, with the sound as set above."),
             button("notify-test", "Send Test Notification", colors)
                 .on_click(|_, _, cx| crate::notification::send_test(cx))
                 .into_any_element(),

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui::{App, AsyncApp};
+use gpui::App;
 
 /// hideTerm's identity: the bundle identifier on macOS, the application
 /// user model ID on Windows. Notifications carry it, for the system to show
@@ -53,20 +53,13 @@ pub fn show(title: String, body: String, cx: &App) {
         .detach();
 }
 
-/// Sends a sample notification in a few seconds, time enough to switch to
-/// another app: macOS shows no banner over the app that sent it.
-pub fn send_test(cx: &mut App) {
-    cx.spawn(async move |cx: &mut AsyncApp| {
-        cx.background_executor().timer(Duration::from_secs(3)).await;
-        cx.update(|cx| {
-            show(
-                "hideTerm".into(),
-                "This is how notifications look and sound.".into(),
-                cx,
-            );
-        });
-    })
-    .detach();
+/// Sends a sample notification, at once.
+pub fn send_test(cx: &App) {
+    show(
+        "hideTerm".into(),
+        "This is how notifications look and sound.".into(),
+        cx,
+    );
 }
 
 /// Tells the system who sends the notifications, once. Left alone, they
@@ -76,8 +69,11 @@ fn identify() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
         #[cfg(target_os = "macos")]
-        if let Err(error) = notify_rust::set_application(APP_ID) {
-            log::warn!("could not send notifications as hideTerm: {error}");
+        {
+            crate::macos::present_notifications_in_front();
+            if let Err(error) = notify_rust::set_application(APP_ID) {
+                log::warn!("could not send notifications as hideTerm: {error}");
+            }
         }
         #[cfg(windows)]
         register_app_id();

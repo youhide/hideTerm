@@ -156,3 +156,46 @@ pub fn set_blur_radius(window: &Window, radius: u8) {
         CGSSetWindowBackgroundBlurRadius(CGSMainConnectionID(), number, i64::from(radius));
     }
 }
+
+/// Lets notifications show while hideTerm is in front. macOS asks the
+/// notification center's delegate first and, with no answer, keeps them
+/// out of sight: a test notification sent from Settings would never show.
+/// The delegate is the notification library's; it gains the answer.
+pub fn present_notifications_in_front() {
+    use objc2::runtime::{AnyClass, Bool, Imp, Sel};
+
+    extern "C-unwind" fn should_present(
+        _this: *mut AnyObject,
+        _cmd: Sel,
+        _center: *mut AnyObject,
+        _notification: *mut AnyObject,
+    ) -> Bool {
+        log::debug!("showing a notification over hideTerm");
+        Bool::YES
+    }
+
+    let Some(class) = AnyClass::get(c"NotificationCenterDelegate") else {
+        log::warn!("no notification delegate to answer for");
+        return;
+    };
+    let Ok(types) = std::ffi::CString::new(format!("{}@:@@", Bool::ENCODING)) else {
+        return;
+    };
+    let handler: extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject) -> Bool =
+        should_present;
+    // SAFETY: an Objective-C method is called with its receiver and
+    // selector first, then its arguments, which matches `should_present`
+    // and the type string; the runtime casts the IMP back before calling.
+    let added = unsafe {
+        let imp: Imp = std::mem::transmute(handler);
+        objc2::ffi::class_addMethod(
+            std::ptr::from_ref(class).cast_mut(),
+            objc2::sel!(userNotificationCenter:shouldPresentNotification:),
+            imp,
+            types.as_ptr(),
+        )
+    };
+    if !added.as_bool() {
+        log::warn!("could not let notifications show while hideTerm is in front");
+    }
+}
