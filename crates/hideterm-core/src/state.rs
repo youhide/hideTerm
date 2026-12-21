@@ -1255,6 +1255,13 @@ impl Perform for State {
     }
 
     fn print(&mut self, c: char) {
+        // A C1 control is never a glyph. The parser drops one that arrives
+        // whole, but hands over one whose UTF-8 bytes were split between
+        // two reads; drop that one too, or the screen depends on how the
+        // output was cut.
+        if ('\u{80}'..='\u{9f}').contains(&c) {
+            return;
+        }
         self.print_char(c);
     }
 

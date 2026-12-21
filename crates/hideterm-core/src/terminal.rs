@@ -839,6 +839,16 @@ mod tests {
     }
 
     #[test]
+    fn a_c1_code_point_reads_the_same_split_or_whole() {
+        let mut whole = Terminal::new(10, 1);
+        whole.advance(b" \xc2\x80x");
+        let mut split = Terminal::new(10, 1);
+        split.advance(b" \xc2");
+        split.advance(b"\x80x");
+        assert_eq!(whole.screen_lines(), split.screen_lines());
+    }
+
+    #[test]
     fn line_drawing_charset() {
         let term = run(10, 1, "\x1b(0lqk\x1b(Bq");
         assert_eq!(term.screen_lines(), ["┌─┐q"]);
