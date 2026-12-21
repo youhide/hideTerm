@@ -60,6 +60,10 @@ jobs:
         with:
           name: macos
           path: dist/*
+          # Only the publish job reads them, minutes later; the packages
+          # are compressed already.
+          retention-days: 1
+          compression-level: 0
 
   windows:
     name: Windows
@@ -84,6 +88,10 @@ jobs:
         with:
           name: windows
           path: dist/*
+          # Only the publish job reads them, minutes later; the packages
+          # are compressed already.
+          retention-days: 1
+          compression-level: 0
 
   linux:
     name: Linux
@@ -107,6 +115,10 @@ jobs:
         with:
           name: linux
           path: dist/*
+          # Only the publish job reads them, minutes later; the packages
+          # are compressed already.
+          retention-days: 1
+          compression-level: 0
 
   publish:
     name: Publish

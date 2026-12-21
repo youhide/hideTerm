@@ -1,9 +1,24 @@
 name: CI
 
+# Changes to the docs, the website or the other workflows build nothing.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "site/**"
+      - "**.md"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/screenshot.yml"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "site/**"
+      - "**.md"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/screenshot.yml"
 
 concurrency:
   group: ci-${{ github.ref }}
