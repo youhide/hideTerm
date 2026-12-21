@@ -37,6 +37,10 @@ struct HotkeyWindow {
     opening: bool,
     /// When the window last lost the focus.
     deactivated_at: Option<Instant>,
+    /// The application in front before the window took the focus, to give
+    /// it back on hiding, instead of to another hideTerm window.
+    #[cfg(target_os = "macos")]
+    previous_app: Option<crate::macos::OtherApp>,
 }
 
 impl Global for HotkeyWindow {}
@@ -122,23 +126,37 @@ pub fn keeps_app_running(cx: &App) -> bool {
 /// Shows the window, focuses it if it is shown but not focused, and hides
 /// it if it has the focus.
 pub fn toggle(cx: &mut App) {
+    #[cfg(target_os = "macos")]
+    let front = crate::macos::front_app();
     if let Some(handle) = cx.global::<HotkeyWindow>().window {
         let deactivated_at = cx.global::<HotkeyWindow>().deactivated_at;
-        let shown = handle.update(cx, |workspace, window, cx| {
+        let focused = handle.update(cx, |workspace, window, cx| {
             // The shortcut itself may have just taken the focus away.
             let recently_active = deactivated_at.is_some_and(|at| at.elapsed() < FOCUS_GRACE);
             if window.is_window_active() || recently_active {
                 hide(workspace, window, cx);
+                false
             } else {
                 window.activate_window();
                 cx.activate(true);
+                true
             }
         });
-        if shown.is_ok() {
+        if let Ok(focused) = focused {
+            #[cfg(target_os = "macos")]
+            if focused {
+                cx.global_mut::<HotkeyWindow>().previous_app = front;
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = focused;
             return;
         }
         // It was closed some other way.
         cx.global_mut::<HotkeyWindow>().window = None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        cx.global_mut::<HotkeyWindow>().previous_app = front;
     }
     show(cx);
 }
@@ -246,9 +264,22 @@ fn hide(workspace: &Workspace, window: &mut Window, cx: &mut App) {
     state.window = None;
     state.detached = Some(detached);
     state.deactivated_at = None;
+    // Give the focus back to the application used before, as iTerm2 does,
+    // and leave hideTerm's other windows where they were. Only when the
+    // window still has the focus: if another application took it, it
+    // keeps it.
+    #[cfg(target_os = "macos")]
+    if let Some(app) = state.previous_app.take()
+        && window.is_window_active()
+    {
+        // Before closing, so AppKit does not first hand the focus to
+        // another hideTerm window.
+        crate::macos::activate(&app);
+        window.remove_window();
+        return;
+    }
     let others = cx.windows().len().saturating_sub(1);
     window.remove_window();
-    // Give the focus back to the application used before, as iTerm2 does.
     if others == 0 {
         cx.hide();
     }
