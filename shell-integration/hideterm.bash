@@ -49,7 +49,9 @@ __hideterm_loaded=1
 __hideterm_precmd() {
     builtin local status=$?
     builtin printf '\e]133;D;%s\a' "$status"
-    builtin local dir=${PWD//%/%25}
+    # Quoted: bash 5.3 splits the words of `builtin local` like any
+    # command's, so a directory with a space came out cut.
+    builtin local dir="${PWD//%/%25}"
     builtin printf '\e]7;file://%s%s\a' "${HOSTNAME-}" "${dir// /%20}"
     builtin return "$status"
 }
@@ -87,7 +89,7 @@ __hideterm_command_start() {
 # Percent-encodes $1, at most its first 1024 characters, into REPLY.
 __hideterm_urlencode() {
     local LC_ALL=C
-    local text=${1:0:1024} out= c i
+    local text="${1:0:1024}" out= c i
     for (( i = 0; i < ${#text}; i++ )); do
         c=${text:i:1}
         case $c in
