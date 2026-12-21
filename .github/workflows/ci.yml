@@ -1,24 +1,22 @@
 name: CI
 
-# Changes to the docs, the website or the other workflows build nothing.
+# Only changes to the code, its dependencies or this file build anything.
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "site/**"
-      - "**.md"
-      - ".github/workflows/pages.yml"
-      - ".github/workflows/release.yml"
-      - ".github/workflows/screenshot.yml"
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/ci.yml"
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "site/**"
-      - "**.md"
-      - ".github/workflows/pages.yml"
-      - ".github/workflows/release.yml"
-      - ".github/workflows/screenshot.yml"
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/ci.yml"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -29,22 +27,16 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  fmt:
-    name: Formatting
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup show active-toolchain || rustup toolchain install
-      - run: cargo fmt --all --check
-
   build:
     name: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # No macOS: its runner costs ten times a Linux one, and macOS is
+      # built and tested on the development Mac.
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -57,6 +49,10 @@ jobs:
       # Installs the toolchain from rust-toolchain.toml.
       - run: rustup show active-toolchain || rustup toolchain install
 
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Clippy
@@ -64,44 +60,3 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
-
-  bench:
-    name: Benchmarks
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-
-      # The last run's results, so Criterion reports the change since then.
-      - uses: actions/cache@v6
-        with:
-          path: target/criterion
-          key: criterion-${{ github.run_id }}
-          restore-keys: criterion-
-
-      # Shared runners are noisy: the numbers are reported, not enforced.
-      - name: Parser throughput
-        shell: bash
-        run: cargo bench -p hideterm-core --bench throughput -- --quick --noplot | tee bench.txt
-
-      # A key through the PTY to `cat` and back onto the screen.
-      - name: Input latency
-        shell: bash
-        run: cargo bench -p hideterm-mux --bench latency -- --quick --noplot | tee latency.txt
-
-      - name: Summary
-        run: |
-          {
-            echo '### Parser throughput'
-            echo
-            echo '```'
-            grep -E '^advance/|thrpt|change|No change|improved|regressed' bench.txt
-            echo '```'
-            echo
-            echo '### Input latency (key to screen, without drawing)'
-            echo
-            echo '```'
-            grep -E '^latency/|time:|change|No change|improved|regressed' latency.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"

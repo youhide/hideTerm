@@ -26,20 +26,23 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs the same on Linux, macOS and Windows. `unsafe_code` is denied in the
-workspace; only `crates/hideterm-ui/src/macos.rs` allows it.
+CI runs the same on Linux and Windows only: a macOS runner costs ten times a
+Linux one, so macOS is checked on the development Mac, before pushing.
+`unsafe_code` is denied in the workspace; only `crates/hideterm-ui/src/macos.rs`
+allows it.
 
 ## Releasing
 
-1. Bump `version` in the root `Cargo.toml`, commit, push, wait for CI.
-2. Run the Release workflow with `publish` checked (Actions → Release →
-   Run workflow). It tags the commit and publishes the release with nine
-   files: versioned and unversioned copies, so `releases/latest/download/…`
-   always serves the newest. The website and the Homebrew cask download those.
-3. Do not push to `main` while the release runs: the tag is refused when the
-   workflows on `main` differ from those in the tagged commit.
+1. Bump `version` in the root `Cargo.toml`, run the checks, commit, push.
+2. On the Mac, run `scripts/release.sh`. It builds the universal macOS app
+   here (Apple silicon and Intel in one binary), puts it in a draft release
+   and pushes the tag `vX.Y.Z`.
+3. The tag runs the Release workflow: it builds Linux and Windows, adds them
+   to the draft with unversioned copies and `SHA256SUMS` (nine files), and
+   publishes it, so `releases/latest/download/…` always serves the newest.
+   The website and the Homebrew cask download those.
 4. Run the `update.yml` workflow in `youhide/homebrew-tap` to move the cask
-   (`Casks/hideterm.rb`) to the new version. It also runs hourly.
+   (`Casks/hideterm.rb`) to the new version. It also runs every six hours.
 
 The owner uses hideTerm daily through the cask, and their config lives in
 their dotfiles (`files/hideterm/config.toml`, linked to `~/.config/hideterm`).
@@ -61,10 +64,15 @@ their dotfiles (`files/hideterm/config.toml`, linked to `~/.config/hideterm`).
 
 ## Testing the UI
 
-On a Mac, run `cargo run -p hideterm-ui` and try the change by hand. The
-`Screenshots` workflow also drives the app on real macOS and Windows runners
-(it drags a tab out by its icon, and reopens a window with the hotkey window
-set up); its pictures are kept for three days.
+On a Mac, run `cargo run -p hideterm-ui` and try the change by hand. No
+workflow drives the UI: macOS is tried on the Mac, before pushing.
+
+## Actions minutes
+
+Keep the workflows cheap. CI runs only when `crates/`, the manifests or
+`ci.yml` change, on Linux and Windows. Benchmarks run only by hand. Nothing
+runs on a macOS runner: the macOS app is built on the Mac, by
+`scripts/release.sh`. Do not add a macOS job to any workflow.
 
 ## Not verified yet
 
