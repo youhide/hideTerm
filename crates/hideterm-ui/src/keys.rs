@@ -60,6 +60,7 @@ actions!(
         EqualizePanes,
         ToggleZoom,
         ToggleCommandPalette,
+        MergeAllWindows,
     ]
 );
 
@@ -131,6 +132,12 @@ pub const COMMANDS: &[Command] = &[
     command!("split_down", "Split Down", Workspace, SplitDown),
     command!("close_pane", "Close Pane", Workspace, ClosePane),
     command!("close_tab", "Close Tab", Workspace, CloseTab),
+    command!(
+        "merge_all_windows",
+        "Merge All Windows",
+        Workspace,
+        MergeAllWindows
+    ),
     command!("next_tab", "Next Tab", Workspace, NextTab),
     command!("previous_tab", "Previous Tab", Workspace, PreviousTab),
     command!("select_tab_1", "Go to Tab 1", Workspace, SelectTab1),

@@ -6,7 +6,7 @@ use gpui::{
     AnyWindowHandle, App, Bounds, ClickEvent, Context, CursorStyle, DispatchPhase, DisplayId,
     Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, Render, SharedString, Subscription, WeakEntity, Window,
-    WindowControlArea, canvas, div, point, prelude::*, px,
+    WindowControlArea, anchored, canvas, deferred, div, point, prelude::*, px,
 };
 use hideterm_core::Rgb;
 use hideterm_mux::{
@@ -30,7 +30,7 @@ const INITIAL_SIZE: PtySize = PtySize {
     cell_width: 0,
     cell_height: 0,
 };
-const TAB_BAR_HEIGHT: f32 = 34.;
+pub const TAB_BAR_HEIGHT: f32 = 34.;
 /// The tab bar's height when it is the title bar.
 pub const TITLEBAR_HEIGHT: f32 = if cfg!(target_os = "windows") {
     36.
@@ -96,6 +96,8 @@ impl Tab {
 const TAB_DRAG_THRESHOLD: f32 = 5.;
 /// How far below a tab bar a dragged tab still drops into it.
 const TAB_DROP_SLACK: f32 = 12.;
+/// macOS has the menu bar; elsewhere the tab bar has a button for the menu.
+const HAS_MENU_BUTTON: bool = !cfg!(target_os = "macos");
 
 /// A tab being dragged by its icon.
 struct TabDrag {
@@ -178,6 +180,12 @@ pub struct Workspace {
     spawn_error: Option<String>,
     /// The tab bar is the window's title bar.
     titlebar_tabs: bool,
+    /// The tab bar shows even with one tab, so the tab has something to
+    /// drag it by: in every window but the hotkey one.
+    tab_bar_always: bool,
+    /// The application menu is open, from its button in the tab bar
+    /// (Windows and Linux, which have no menu bar).
+    app_menu: bool,
     /// A tab being dragged by its icon.
     tab_drag: Option<TabDrag>,
     /// Where a tab dragged over this window's tab bar would go, to mark it.
@@ -425,11 +433,17 @@ impl Workspace {
         self
     }
 
+    /// Shows the tab bar even with one tab, as a window of its own does.
+    pub fn with_tab_bar_always(mut self) -> Self {
+        self.tab_bar_always = true;
+        self
+    }
+
     /// Whether the tab bar shows, and how tall it is.
     fn tab_bar_height(&self) -> f32 {
         if self.titlebar_tabs {
             TITLEBAR_HEIGHT
-        } else if self.tabs.len() > 1 {
+        } else if self.tabs.len() > 1 || self.tab_bar_always {
             TAB_BAR_HEIGHT
         } else {
             0.
@@ -484,6 +498,8 @@ impl Workspace {
             blur_radius: None,
             spawn_error: None,
             titlebar_tabs: false,
+            tab_bar_always: false,
+            app_menu: false,
             tab_drag: None,
             drop_marker: None,
             window_move_armed: false,
@@ -1178,7 +1194,10 @@ impl Workspace {
         }
         let display = window.display(cx).map(|display| display.id());
         let global = window.bounds().origin + point(px(0.), content_top(window)) + position;
-        if movable {
+        // Wayland keeps where windows are from the application, so a point
+        // cannot be matched to another window: the tab goes to a window of
+        // its own, and Merge All Windows brings tabs together.
+        if movable && cx.compositor_name() != "Wayland" {
             let me = window.window_handle();
             // Front to back where the system says; on X11 it does not.
             let mut windows = cx.window_stack().unwrap_or_default();
@@ -1270,6 +1289,9 @@ impl Workspace {
             0.
         };
         let mut trailing = TAB_BAR_HEIGHT;
+        if HAS_MENU_BUTTON {
+            trailing += TAB_BAR_HEIGHT;
+        }
         if self.titlebar_tabs {
             trailing += 28.;
             if cfg!(target_os = "windows") {
@@ -1658,9 +1680,22 @@ impl Workspace {
         // The free part of a title bar moves the window.
         // With tabs, they fill the bar, as in iTerm, leaving a sliver to
         // grab; alone, the title takes the room.
-        let lone_handle = lone_title
-            .is_some()
-            .then(|| self.tab_handle(0, chrome, true, cx));
+        // The lone tab's icon sits beside the title, not on it: on Windows
+        // the system takes a press anywhere in a drag area to move the
+        // window, and the tab could not be dragged back into another one.
+        let lone_handle = lone_title.is_some().then(|| {
+            div()
+                .flex_none()
+                .h_full()
+                .flex()
+                .items_center()
+                .pl_2()
+                .relative()
+                .when(marker == Some(0), |area| {
+                    area.child(drop_line(chrome).left(px(0.)))
+                })
+                .child(self.tab_handle(0, chrome, true, cx))
+        });
         let filler = titlebar.then(|| {
             title_drag_area(
                 "title-free",
@@ -1675,34 +1710,26 @@ impl Workspace {
                         area.justify_start().px_2().gap_2()
                     })
                     .relative()
-                    .when(lone_title.is_some() && marker == Some(0), |area| {
-                        area.child(drop_line(chrome).left(px(0.)))
-                    })
                     .when(lone_title.is_some() && marker == Some(1), |area| {
                         area.child(drop_line(chrome).right(px(0.)))
                     })
                     .text_color(chrome.text)
                     .children(lone_title.clone().map(|title| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .overflow_hidden()
-                            .children(lone_handle)
-                            .child(
-                                div()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .whitespace_nowrap()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(title),
-                            )
+                        div().flex().items_center().gap_2().overflow_hidden().child(
+                            div()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
                     })),
             )
         });
         let captions = (titlebar && cfg!(target_os = "windows"))
             .then(|| caption_buttons(chrome, window.is_maximized()));
-        div()
+        let menu = HAS_MENU_BUTTON.then(|| self.menu_button(chrome, height, cx));
+        let bar = div()
             .flex()
             .flex_none()
             .h(px(height))
@@ -1715,15 +1742,203 @@ impl Workspace {
             .border_color(chrome.divider.opacity(0.5))
             .children(leading)
             .children(tabs)
-            .when(lone_title.is_none(), |bar| {
-                bar.child(new_tab_button(chrome, cx))
-            })
-            .children(filler)
-            // Alone with the title, the button keeps to the side.
-            .when(lone_title.is_some(), |bar| {
-                bar.child(new_tab_button(chrome, cx))
-            })
-            .children(captions)
+            .children(lone_handle);
+        // Alone with the title, the buttons keep to the side.
+        let bar = if lone_title.is_some() {
+            bar.children(filler)
+                .child(new_tab_button(chrome, cx))
+                .children(menu)
+        } else {
+            bar.child(new_tab_button(chrome, cx))
+                .children(menu)
+                .children(filler)
+        };
+        bar.children(captions)
+    }
+
+    /// The button that opens the application menu, where macOS would have
+    /// the menu bar.
+    fn menu_button(
+        &self,
+        chrome: Chrome,
+        bar_height: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let open = self.app_menu;
+        let line = || div().w(px(12.)).h(px(1.5)).rounded(px(1.)).bg(chrome.text);
+        div()
+            .id("app-menu")
+            .flex_none()
+            .w(px(TAB_BAR_HEIGHT))
+            .h_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(3.))
+            .relative()
+            .opacity(if open { 1. } else { 0.75 })
+            .when(open, |button| button.bg(chrome.hover))
+            .hover(|button| button.bg(chrome.hover).opacity(1.))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.app_menu = !this.app_menu;
+                    cx.notify();
+                }),
+            )
+            .child(line())
+            .child(line())
+            .child(line())
+            .children(open.then(|| {
+                div()
+                    .absolute()
+                    .right_0()
+                    .top(px(bar_height))
+                    .child(self.render_app_menu(chrome, cx))
+            }))
+    }
+
+    /// The application menu: what the menu bar holds on macOS.
+    fn render_app_menu(&self, chrome: Chrome, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        enum Item {
+            Action(&'static str, &'static str, Box<dyn gpui::Action>),
+            Separator,
+        }
+        let items = [
+            Item::Action("New Tab", "new_tab", Box::new(NewTab)),
+            Item::Action("New Window", "new_window", Box::new(NewWindow)),
+            Item::Action(
+                "Merge All Windows",
+                "merge_all_windows",
+                Box::new(MergeAllWindows),
+            ),
+            Item::Separator,
+            Item::Action("Split Right", "split_right", Box::new(SplitRight)),
+            Item::Action("Split Down", "split_down", Box::new(SplitDown)),
+            Item::Separator,
+            Item::Action(
+                "Command Palette",
+                "command_palette",
+                Box::new(ToggleCommandPalette),
+            ),
+            Item::Action("Settings…", "open_settings", Box::new(OpenSettings)),
+            Item::Action("Open Settings File", "open_config", Box::new(OpenConfig)),
+            Item::Separator,
+            Item::Action(
+                "Check for Updates…",
+                "check_for_updates",
+                Box::new(CheckForUpdates),
+            ),
+            Item::Action("Documentation", "open_docs", Box::new(OpenDocs)),
+            Item::Action("About hideTerm", "about", Box::new(About)),
+            Item::Separator,
+            Item::Action("Quit hideTerm", "quit", Box::new(Quit)),
+        ];
+        let shortcuts = crate::keys::shortcuts(cx);
+        let rows = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| match item {
+                Item::Separator => div()
+                    .my_1()
+                    .mx_1()
+                    .h(px(1.))
+                    .bg(chrome.divider)
+                    .into_any_element(),
+                Item::Action(label, command, action) => div()
+                    .id(("app-menu-item", index))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_6()
+                    .px_2()
+                    .py(px(3.))
+                    .rounded(px(4.))
+                    .text_color(chrome.text)
+                    .cursor_pointer()
+                    .hover(|row| row.bg(chrome.accent.opacity(0.28)))
+                    .child(label)
+                    .children(
+                        shortcuts
+                            .get(command)
+                            .cloned()
+                            .map(|keys| div().text_color(chrome.muted_text).child(keys)),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.app_menu = false;
+                        cx.notify();
+                        window.dispatch_action(action.boxed_clone(), cx);
+                    }))
+                    .into_any_element(),
+            });
+        deferred(
+            anchored()
+                .anchor(gpui::Anchor::TopRight)
+                .snap_to_window_with_margin(px(8.))
+                .child(
+                    div()
+                        .id("app-menu-list")
+                        .occlude()
+                        .min_w(px(240.))
+                        .p_1()
+                        .rounded_lg()
+                        .border_1()
+                        .border_color(chrome.divider)
+                        .bg(chrome.hover.opacity(1.))
+                        .shadow_lg()
+                        .text_sm()
+                        .cursor_default()
+                        .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            this.app_menu = false;
+                            cx.notify();
+                        }))
+                        .children(rows),
+                ),
+        )
+        .with_priority(1)
+    }
+
+    /// Brings the tabs of every other window here, as iTerm2's Window menu
+    /// does: the windows they leave empty close. tmux tabs stay where they
+    /// are, with their session.
+    fn merge_all_windows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let me = window.window_handle();
+        if crate::hotkey::is(me, cx) {
+            return;
+        }
+        let mut moved = Vec::new();
+        for handle in cx.windows() {
+            if handle == me || crate::hotkey::is(handle, cx) {
+                continue;
+            }
+            let _ = handle.update(cx, |root, other, cx| {
+                let Ok(workspace) = root.downcast::<Workspace>() else {
+                    return;
+                };
+                workspace.update(cx, |workspace, cx| {
+                    let mut index = 0;
+                    while index < workspace.tabs.len() {
+                        if workspace.tab_can_leave(index, cx) {
+                            moved.extend(workspace.take_tab(index, cx));
+                        } else {
+                            index += 1;
+                        }
+                    }
+                    workspace.after_change(other, cx);
+                });
+            });
+        }
+        if moved.is_empty() {
+            return;
+        }
+        let active = self.active;
+        for tabs in moved {
+            self.adopt(tabs, self.tabs.len(), window, cx);
+        }
+        self.active = active;
+        self.after_change(window, cx);
     }
 
     fn render_panes(
@@ -2048,6 +2263,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &MergeAllWindows, window, cx| {
+                this.merge_all_windows(window, cx);
             }))
             .on_action(cx.listener(|this, _: &NextTab, window, cx| {
                 let next = (this.active + 1) % this.tabs.len().max(1);

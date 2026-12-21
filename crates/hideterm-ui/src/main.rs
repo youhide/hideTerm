@@ -158,6 +158,8 @@ fn main() {
                 MenuItem::separator(),
                 MenuItem::action("Close Pane", ClosePane),
                 MenuItem::action("Close Tab", CloseTab),
+                MenuItem::separator(),
+                MenuItem::action("Merge All Windows", MergeAllWindows),
             ]),
             Menu::new("Edit").items([
                 MenuItem::action("Copy", Copy),
@@ -376,7 +378,7 @@ fn open_window_with(opening: Opening, cx: &mut App) {
             + if titlebar_tabs {
                 px(TITLEBAR_HEIGHT)
             } else {
-                px(0.)
+                px(workspace::TAB_BAR_HEIGHT)
             },
     );
 
@@ -439,6 +441,7 @@ fn open_window_with(opening: Opening, cx: &mut App) {
                     }
                 }
                 .with_titlebar_tabs(titlebar_tabs)
+                .with_tab_bar_always()
             })
         },
     )

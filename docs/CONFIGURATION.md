@@ -90,7 +90,14 @@ A tab's icon is its handle: drag it along the tab bar to reorder the tabs,
 onto another window's tab bar to move the tab there, or anywhere else to
 give it a window of its own. Its shells keep running through the move.
 Dragging the rest of a tab bar in the title bar moves the window, with all
-its tabs.
+its tabs. **Merge All Windows** brings every window's tabs into the current
+one. On Wayland, which keeps where windows are from applications, a tab
+dragged out always gets a window of its own: bring it back with Merge All
+Windows.
+
+On Windows and Linux, where there is no menu bar, the button at the right of
+the tab bar (☰) opens the application menu: new tabs and windows, splits,
+the command palette, settings, updates, the documentation and About.
 
 A window opens where the last one was, at the size it had (`columns` and
 `rows` only size the first one); windows that come back with persistent
@@ -465,6 +472,7 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Split Down | `split_down` | `cmd-shift-d` | `ctrl-shift-o` |
 | Close Pane | `close_pane` | `cmd-w` | `ctrl-shift-w` |
 | Close Tab | `close_tab` | `cmd-shift-w` | `ctrl-shift-q` |
+| Merge All Windows | `merge_all_windows` | | |
 | Next Tab | `next_tab` | `cmd-shift-]`, `ctrl-tab` | `ctrl-tab`, `ctrl-pagedown` |
 | Previous Tab | `previous_tab` | `cmd-shift-[`, `ctrl-shift-tab` | `ctrl-shift-tab`, `ctrl-pageup` |
 | Go to Tab 1 | `select_tab_1` | `cmd-1` | `alt-1` |

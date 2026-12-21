@@ -29,10 +29,15 @@ impl Placement {
     /// Where `window` is now. A full-screen window keeps the place it
     /// returns to.
     pub fn of(window: &Window, cx: &App) -> Self {
-        let (bounds, maximized) = match window.window_bounds() {
+        let (mut bounds, maximized) = match window.window_bounds() {
             WindowBounds::Windowed(bounds) | WindowBounds::Fullscreen(bounds) => (bounds, false),
             WindowBounds::Maximized(bounds) => (bounds, true),
         };
+        // A window opens with the size of its content; on macOS the bounds
+        // count a system title bar too, and each new window grew by one.
+        if !maximized && !window.is_fullscreen() {
+            bounds.size = window.viewport_size();
+        }
         Self {
             x: bounds.origin.x.as_f32(),
             y: bounds.origin.y.as_f32(),
