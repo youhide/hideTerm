@@ -3,6 +3,7 @@
 // A release opened from Explorer needs no console window behind it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod about_window;
 mod app_state;
 mod background;
 mod command_palette;
@@ -120,6 +121,7 @@ fn main() {
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
         // With no terminal window to take it, a new tab opens a window.
         cx.on_action(|_: &NewTab, cx| open_window(cx));
+        cx.on_action(|_: &About, cx| about_window::open(cx));
         cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
         cx.on_action(|_: &OpenConfig, cx| open_config(cx));
         cx.on_action(|_: &ReloadConfig, cx| reload_config(cx));
@@ -130,6 +132,8 @@ fn main() {
         });
         cx.set_menus([
             Menu::new("hideTerm").items([
+                MenuItem::action("About hideTerm", About),
+                MenuItem::separator(),
                 MenuItem::action("Settings…", OpenSettings),
                 MenuItem::action("Open Settings File", OpenConfig),
                 MenuItem::action("Check for Updates…", CheckForUpdates),

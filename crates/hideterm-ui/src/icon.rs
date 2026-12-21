@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use image::RgbaImage;
 
 /// The 256 px icon, as a PNG.
-const PNG: &[u8] = include_bytes!("../../../assets/icons/hideterm.png");
+pub const PNG: &[u8] = include_bytes!("../../../assets/icons/hideterm.png");
 
 /// The icon, decoded once. X11 shows it in title bars and task switchers;
 /// the other systems take it from the application bundle or executable.

@@ -504,6 +504,7 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Make Text Smaller | `decrease_font_size` | `cmd--` | `ctrl--` |
 | Reset Text Size | `reset_font_size` | `cmd-0` | `ctrl-0` |
 | Command Palette | `command_palette` | `cmd-shift-p` | `ctrl-shift-p` |
+| About hideTerm | `about` | — | — |
 | Settings | `open_settings` | `cmd-,` | `ctrl-,` |
 | Open Settings File | `open_config` | — | — |
 | Reload Settings | `reload_config` | — | — |

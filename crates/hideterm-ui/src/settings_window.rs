@@ -51,6 +51,13 @@ const SAMPLE: [&str; 3] = [
 
 /// Opens the settings window, or brings it to the front if it is open.
 pub fn open(cx: &mut App) {
+    // After the event: asked from the settings window itself, GPUI holds
+    // that window while it handles the event, and could not bring it
+    // forward, so a second one opened.
+    cx.defer(open_now);
+}
+
+fn open_now(cx: &mut App) {
     if let Some(handle) = cx.try_global::<OpenSettings>().map(|open| open.0)
         && handle
             .update(cx, |_, window, _| window.activate_window())
