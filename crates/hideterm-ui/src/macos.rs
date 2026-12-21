@@ -5,9 +5,8 @@
 use std::ffi::c_void;
 
 use gpui::Window;
-use objc2::rc::Retained;
+use objc2::msg_send;
 use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 // Private, but stable for years: iTerm2, kitty, WezTerm and winit use it
@@ -59,31 +58,5 @@ pub fn set_blur_radius(window: &Window, radius: u8) {
     unsafe {
         let number: isize = msg_send![ns_window, windowNumber];
         CGSSetWindowBackgroundBlurRadius(CGSMainConnectionID(), number, i64::from(radius));
-    }
-}
-
-/// Another application, kept to give it the focus back later.
-pub struct OtherApp(Retained<AnyObject>);
-
-/// The application in front, unless it is hideTerm.
-pub fn front_app() -> Option<OtherApp> {
-    // SAFETY: plain AppKit calls on the main thread; the application is
-    // retained before the autorelease pool can release it.
-    unsafe {
-        let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
-        let app: *mut AnyObject = msg_send![workspace, frontmostApplication];
-        let app = Retained::retain(app)?;
-        let pid: i32 = msg_send![&*app, processIdentifier];
-        (u32::try_from(pid).ok() != Some(std::process::id())).then_some(OtherApp(app))
-    }
-}
-
-/// Brings `app` to the front, with the focus, and leaves hideTerm's windows
-/// where they are.
-pub fn activate(app: &OtherApp) {
-    // SAFETY: `app` is a retained NSRunningApplication; no options means
-    // only its own front window comes forward.
-    unsafe {
-        let _: bool = msg_send![&*app.0, activateWithOptions: 0usize];
     }
 }

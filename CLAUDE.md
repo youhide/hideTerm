@@ -59,6 +59,9 @@ their dotfiles (`files/hideterm/config.toml`, linked to `~/.config/hideterm`).
 - The built-in macOS blur radius is huge; hideTerm sets its own with
   `CGSSetWindowBackgroundBlurRadius` (`macos.rs`), as iTerm2 does.
 - `Application::on_reopen` (Dock click) is only called with no window open.
+- On macOS the hotkey window is `WindowKind::PopUp`, a non-activating
+  `NSPanel`: it takes the keys without activating hideTerm. Activating the
+  app (`cx.activate`) brings its other windows along and makes them flicker.
 - `cx.window_stack()` is `None` on X11; fall back to `cx.windows()`.
 - Global action handlers run only when no window handles the action.
 - Close windows with `crate::close_window`, never `Window::remove_window`:
