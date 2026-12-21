@@ -41,8 +41,9 @@ allows it.
    to the draft with unversioned copies and `SHA256SUMS` (nine files), and
    publishes it, so `releases/latest/download/…` always serves the newest.
    The website and the Homebrew cask download those.
-4. Run the `update.yml` workflow in `youhide/homebrew-tap` to move the cask
-   (`Casks/hideterm.rb`) to the new version. It also runs every six hours.
+4. The `update.yml` workflow in `youhide/homebrew-tap` moves the cask
+   (`Casks/hideterm.rb`) to the new version on its own, within six hours.
+   Do not run it by hand: the owner chose that schedule.
 
 The owner uses hideTerm daily through the cask, and their config lives in
 their dotfiles (`files/hideterm/config.toml`, linked to `~/.config/hideterm`).
