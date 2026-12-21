@@ -69,8 +69,11 @@ if (os) {
 // answers, they point at the versioned files instead, and the version shows.
 const matchers = {
   dmg: (n) => n.endsWith(".dmg"),
-  windows: (n) => n.includes("windows") && n.endsWith(".zip"),
+  windows: (n) => n.endsWith("-windows-x86_64-setup.exe"),
+  zip: (n) => n.includes("windows") && n.endsWith(".zip"),
   deb: (n) => n.endsWith(".deb") && n.includes("amd64"),
+  rpm: (n) => n.endsWith(".x86_64.rpm"),
+  appimage: (n) => n.endsWith("-x86_64.AppImage"),
   tar: (n) => n.includes("linux") && n.includes("x86_64") && n.endsWith(".tar.gz"),
 };
 const osAsset = { mac: "dmg", win: "windows", linux: "deb" };
@@ -79,7 +82,10 @@ fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
   .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
   .then((release) => {
     const find = (kind) => release.assets.find((a) => matchers[kind](a.name))?.browser_download_url;
-    document.querySelectorAll("[data-asset]").forEach((el) => { const url = find(el.dataset.asset); if (url) el.href = url; });
+    // A release from before a package existed offers what it has instead.
+    const fallback = { windows: "zip" };
+    const pick = (kind) => find(kind) || (fallback[kind] && find(fallback[kind]));
+    document.querySelectorAll("[data-asset]").forEach((el) => { const url = pick(el.dataset.asset); if (url) el.href = url; });
     document.querySelectorAll("[data-asset-link]").forEach((el) => {
       const url = find(el.dataset.assetLink);
       if (url) el.href = url;
@@ -88,7 +94,7 @@ fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
     document.querySelector("[data-release-label]").textContent = `hideTerm ${version} is out`;
     document.querySelector("[data-release-pill]").href = release.html_url;
     document.querySelector("[data-version-note]").textContent = `Version ${version.replace(/^v/, "")}, free and open source. Pick your system.`;
-    const primary = os && find(osAsset[os]);
+    const primary = os && pick(osAsset[os]);
     if (primary) document.querySelector("[data-primary-download]").href = primary;
   })
   .catch(() => {});

@@ -124,7 +124,9 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
   `.zip`, a Linux `.deb` and `.tar.gz`, with checksums.
 - [x] macOS: signed with a Developer ID and notarized, tickets stapled to the
   app and the `.dmg`.
-- [ ] Windows code signing, an `.msi` and an AppImage.
+- [x] A Windows installer (per user, no administrator prompt), an AppImage
+  and an `.rpm`.
+- [ ] Windows code signing.
 - [x] Auto-update: check the GitHub releases, download and replace in place,
   offer to restart.
 - [ ] Performance: profile and optimize based on the M2 measurements.

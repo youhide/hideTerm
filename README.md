@@ -197,8 +197,11 @@ Or download the file for your system from the
 | System | File | How |
 |---|---|---|
 | macOS (Apple silicon and Intel) | `hideTerm-…-macos-universal.dmg` | Open it and drag hideTerm to Applications. |
-| Windows 10 and 11 (x64) | `hideterm-…-windows-x86_64.zip` | Unzip it anywhere and run `hideterm.exe`. |
+| Windows 10 and 11 (x64) | `hideTerm-…-windows-x86_64-setup.exe` | Run it. It installs for your user, with no administrator prompt, and adds hideTerm to the Start menu. |
+| Windows, portable | `hideterm-…-windows-x86_64.zip` | Unzip it anywhere and run `hideterm.exe`. |
 | Debian, Ubuntu (x64) | `hideterm_…_amd64.deb` | `sudo apt install ./hideterm_…_amd64.deb` |
+| Fedora, openSUSE (x64) | `hideterm-…-1.x86_64.rpm` | `sudo dnf install ./hideterm-…-1.x86_64.rpm`, or `zypper install` |
+| Any Linux (x64) | `hideTerm-…-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. |
 | Other Linux (x64) | `hideterm-…-linux-x86_64.tar.gz` | Unpack it and run `bin/hideterm`. |
 
 On macOS, hideTerm is signed with a Developer ID and notarized by Apple: it
