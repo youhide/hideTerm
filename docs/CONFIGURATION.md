@@ -508,6 +508,9 @@ Several keystrokes in a row are separated by spaces: `"ctrl-a c"`.
 | Open Settings File | `open_config` | — | — |
 | Reload Settings | `reload_config` | — | — |
 | Check for Updates | `check_for_updates` | — | — |
+| Hide hideTerm (macOS) | `hide` | `cmd-h` | — |
+| Hide Others (macOS) | `hide_others` | `cmd-alt-h` | — |
+| Show All (macOS) | `show_all` | — | — |
 | Quit hideTerm | `quit` | `cmd-q` | — |
 
 Panes are split with a 1-pixel divider you can drag. "Move Divider" moves the

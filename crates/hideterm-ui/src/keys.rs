@@ -17,6 +17,9 @@ actions!(
         OpenConfig,
         ReloadConfig,
         CheckForUpdates,
+        Hide,
+        HideOthers,
+        ShowAll,
         IncreaseFontSize,
         DecreaseFontSize,
         ResetFontSize,
@@ -259,6 +262,12 @@ pub const COMMANDS: &[Command] = &[
         App,
         CheckForUpdates
     ),
+    #[cfg(target_os = "macos")]
+    command!("hide", "Hide hideTerm", App, Hide),
+    #[cfg(target_os = "macos")]
+    command!("hide_others", "Hide Others", App, HideOthers),
+    #[cfg(target_os = "macos")]
+    command!("show_all", "Show All", App, ShowAll),
     command!("quit", "Quit hideTerm", App, Quit),
 ];
 
@@ -315,6 +324,8 @@ fn default_bindings() -> &'static [(&'static str, &'static str)] {
             ("cmd-0", "reset_font_size"),
             ("cmd-shift-p", "command_palette"),
             ("cmd-,", "open_settings"),
+            ("cmd-h", "hide"),
+            ("cmd-alt-h", "hide_others"),
             ("cmd-q", "quit"),
         ]
     } else {

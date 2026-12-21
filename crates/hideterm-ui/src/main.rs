@@ -80,6 +80,9 @@ fn main() {
             cx.quit();
         });
         cx.on_action(|_: &CheckForUpdates, cx| update::check_now(cx));
+        cx.on_action(|_: &Hide, cx| cx.hide());
+        cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
         // With no terminal window to take it, a new tab opens a window.
         cx.on_action(|_: &NewTab, cx| open_window(cx));
@@ -96,6 +99,14 @@ fn main() {
                 MenuItem::action("Settings…", OpenSettings),
                 MenuItem::action("Open Settings File", OpenConfig),
                 MenuItem::action("Check for Updates…", CheckForUpdates),
+                MenuItem::separator(),
+                #[cfg(target_os = "macos")]
+                MenuItem::action("Hide hideTerm", Hide),
+                #[cfg(target_os = "macos")]
+                MenuItem::action("Hide Others", HideOthers),
+                #[cfg(target_os = "macos")]
+                MenuItem::action("Show All", ShowAll),
+                #[cfg(target_os = "macos")]
                 MenuItem::separator(),
                 MenuItem::action("Quit hideTerm", Quit),
             ]),
