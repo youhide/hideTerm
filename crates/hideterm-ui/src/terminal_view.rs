@@ -568,9 +568,14 @@ impl TerminalView {
         window.is_window_active() && self.focus_handle.contains_focused(window, cx)
     }
 
-    /// The program rang the bell: flash the pane and notify, as set.
+    /// The program rang the bell: sound it, flash the pane and notify, as
+    /// set. Shells ring it for a key that does nothing, such as Backspace
+    /// with nothing left to delete.
     fn ring(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = &self.settings.notifications;
+        if settings.audible_bell {
+            window.play_system_bell();
+        }
         if settings.bell && !self.looked_at(window, cx) {
             notification::show("Bell".into(), self.name_for_notifications(), cx);
         }

@@ -89,6 +89,8 @@ pub struct NotificationSettings {
     pub command_finished_after: u32,
     /// Flash the pane when the bell rings.
     pub visual_bell: bool,
+    /// Play the system's alert sound when the bell rings.
+    pub audible_bell: bool,
     /// Notify when the bell rings.
     pub bell: bool,
     /// Notifications play the system's notification sound.
@@ -101,6 +103,7 @@ impl Default for NotificationSettings {
             from_programs: true,
             command_finished_after: 10,
             visual_bell: true,
+            audible_bell: true,
             bell: false,
             sound: true,
         }

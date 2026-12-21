@@ -158,6 +158,7 @@ from_programs = true         # OSC 9 and OSC 777 notifications.
 bell = false                 # Notify when the bell rings.
 sound = true                 # Play the system's notification sound.
 visual_bell = true           # Flash the pane when the bell rings.
+audible_bell = true          # Play the system's alert sound when it rings.
 ```
 
 - **When a long command finishes**: needs [shell integration](#shell-integration).

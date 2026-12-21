@@ -2139,6 +2139,16 @@ impl SettingsWindow {
         );
         out.push(caption("BELL", colors).into_any_element());
         out.push(toggle_row(
+            "Sound",
+            "Play the system's alert sound, as when Backspace has nothing left to delete.",
+            "audible-bell",
+            &["notifications", "audible_bell"],
+            n.audible_bell,
+            defaults.audible_bell,
+            self,
+            cx,
+        ));
+        out.push(toggle_row(
             "Flash",
             "Briefly light up the pane when the bell rings.",
             "visual-bell",

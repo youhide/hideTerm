@@ -98,6 +98,9 @@
 # command_finished_after = 10
 ## Flash the pane when the bell rings.
 # visual_bell = true
+## Play the system's alert sound when the bell rings, as when you press
+## Backspace with nothing left to delete.
+# audible_bell = true
 ## Notify when the bell rings.
 # bell = false
 ## Notifications play the system's notification sound.
