@@ -347,7 +347,7 @@ for the size of a cell in pixels (`CSI 16 t`) to size their pictures.
 
 hideTerm looks for a new version on its
 [GitHub releases](https://github.com/youhide/hideTerm/releases) ten seconds
-after it starts and then once a day. When there is one, a notice in the corner
+after it starts, then every hour and when the computer wakes. When there is one, a notice in the corner
 of the window shows the version, a link to what changed, and **Install**.
 Install downloads the package for your system, puts the new version in place of
 the running one and offers to restart. With [persistent sessions](#sessions),

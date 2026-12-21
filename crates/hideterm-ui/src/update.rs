@@ -1,5 +1,5 @@
-//! Updates: hideTerm looks for a newer release on GitHub at start and once a
-//! day, and offers to install it. Installing replaces the app in place; the
+//! Updates: hideTerm looks for a newer release on GitHub at start, every
+//! hour and when the computer wakes, and offers to install it. Installing replaces the app in place; the
 //! new version runs from the next start.
 
 use std::path::{Path, PathBuf};
@@ -16,9 +16,12 @@ use crate::app_state::AppState;
 /// Where releases are published.
 pub const RELEASES_PAGE: &str = "https://github.com/youhide/hideTerm/releases";
 const LATEST_RELEASE: &str = "https://api.github.com/repos/youhide/hideTerm/releases/latest";
-/// The first look waits for the app to settle; then one a day.
+/// The first look waits for the app to settle; then one an hour, a single
+/// request, well inside GitHub's 60 an hour.
 const FIRST_CHECK: Duration = Duration::from_secs(10);
-const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// After a wake, time for the network to come back.
+const AFTER_WAKE: Duration = Duration::from_secs(30);
 /// Releases are tens of megabytes; nothing should be much bigger.
 const MAX_DOWNLOAD: u64 = 300 * 1024 * 1024;
 
@@ -74,14 +77,29 @@ pub fn init(cx: &mut App) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         cx.background_executor().timer(FIRST_CHECK).await;
         loop {
-            let wanted = cx.update(|cx| cx.global::<AppState>().config.updates.check);
-            if wanted {
-                check(false, cx).await;
-            }
+            check_if_wanted(cx).await;
             cx.background_executor().timer(CHECK_INTERVAL).await;
         }
     })
     .detach();
+    // A computer asleep through a release hears of it on waking, not up to
+    // an hour later.
+    cx.on_system_wake(|cx| {
+        cx.spawn(async move |cx: &mut AsyncApp| {
+            cx.background_executor().timer(AFTER_WAKE).await;
+            check_if_wanted(cx).await;
+        })
+        .detach();
+    })
+    .detach();
+}
+
+/// Looks, unless the settings say not to.
+async fn check_if_wanted(cx: &mut AsyncApp) {
+    let wanted = cx.update(|cx| cx.global::<AppState>().config.updates.check);
+    if wanted {
+        check(false, cx).await;
+    }
 }
 
 /// Looks now, as asked from the command palette or a menu: the answer

@@ -660,7 +660,7 @@ impl SettingsWindow {
             row(
                 "Check for updates",
                 Some(
-                    "Look for a new version at start and once a day; when there is one, a notice offers to install it.",
+                    "Look for a new version at start, every hour and when the computer wakes; when there is one, a notice offers to install it.",
                 ),
                 toggle(
                     "updates-check",

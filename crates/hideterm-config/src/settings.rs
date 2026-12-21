@@ -135,7 +135,7 @@ impl Default for HotkeyWindowSettings {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UpdateSettings {
-    /// Look for a new release at start and once a day.
+    /// Look for a new release at start, every hour and on waking.
     pub check: bool,
 }
 

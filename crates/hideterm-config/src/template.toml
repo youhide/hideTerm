@@ -141,8 +141,8 @@
 
 ## New versions of hideTerm, from its GitHub releases.
 [updates]
-## Look for one at start and once a day; when there is one, a notice offers
-## to install it.
+## Look for one at start, every hour and on waking; when there is one, a
+## notice offers to install it.
 # check = true
 
 [sessions]
