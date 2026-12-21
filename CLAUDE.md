@@ -68,7 +68,13 @@ their dotfiles (`files/hideterm/config.toml`, linked to `~/.config/hideterm`).
 - Close windows with `crate::close_window`, never `Window::remove_window`:
   on a Mac with a Touch Bar, AppKit still watches the freed view of the
   focused window and throws, which ends the app. Only an Intel MacBook Pro
-  shows it; the development Mac is one.
+  shows it; the development Mac is one. `close_window` orders the window
+  out and removes it 100 ms later.
+- The hotkey panel has `canHide` off, so it can show while hideTerm is
+  hidden (Cmd-H) without the other windows. When it goes away with the app
+  hidden, AppKit unhides the app; `macos::put_away` hides it again.
+- A window that handles a key must `cx.stop_propagation()`, or macOS hands
+  the same key to the other windows' menus (Cmd-W in Settings closed a pane).
 
 ## Testing the UI
 

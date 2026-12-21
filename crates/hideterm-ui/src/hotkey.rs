@@ -182,11 +182,19 @@ fn show(cx: &mut App) {
             window_decorations: Some(WindowDecorations::Client),
             app_id: Some("hideterm-hotkey".into()),
             icon: crate::icon::window_icon(),
+            // On macOS it is shown below, once it may stay out of Hide.
+            show: !cfg!(target_os = "macos"),
             ..WindowOptions::default()
         },
         move |window, cx| {
             #[cfg(target_os = "macos")]
-            window.set_native_titlebar_visibility(false);
+            {
+                window.set_native_titlebar_visibility(false);
+                // Showing it while hideTerm is hidden (Cmd-H) would
+                // otherwise bring back every window Hide put away.
+                crate::macos::keep_out_of_hide(window);
+                window.activate_window();
+            }
             cx.new(|cx| {
                 let mut workspace = match detached {
                     Some(detached) => Workspace::restore(detached, &profile, window, cx),
@@ -253,6 +261,16 @@ fn hide_when_inactive(window: &mut Window, cx: &mut Context<Workspace>) -> gpui:
     })
 }
 
+/// Hides the window if it is shown.
+pub fn dismiss(cx: &mut App) {
+    if let Some(handle) = cx
+        .try_global::<HotkeyWindow>()
+        .and_then(|state| state.window)
+    {
+        let _ = handle.update(cx, |workspace, window, cx| hide(workspace, window, cx));
+    }
+}
+
 /// Closes the window, keeping its tabs and sessions for the next time.
 fn hide(workspace: &Workspace, window: &mut Window, cx: &mut App) {
     let detached = workspace.detach(cx);
@@ -264,7 +282,7 @@ fn hide(workspace: &Workspace, window: &mut Window, cx: &mut App) {
     state.detached = Some(detached);
     state.deactivated_at = None;
     let others = cx.windows().len().saturating_sub(1);
-    crate::close_window(window);
+    crate::close_window(window, cx);
     // Give the focus back to the application used before, as iTerm2 does.
     if others == 0 {
         cx.hide();

@@ -342,11 +342,14 @@ impl SettingsWindow {
                 },
             ),
         ];
+        // The keys go to the window from the start, so Cmd-W closes it.
+        let focus_handle = cx.focus_handle();
+        focus_handle.focus(window, cx);
         Self {
             section: Section::Appearance,
             profile,
             colors,
-            focus_handle: cx.focus_handle(),
+            focus_handle,
             problem: None,
             notice: None,
             fonts: None,
@@ -2684,7 +2687,7 @@ impl Render for SettingsWindow {
             .bg(colors.window)
             .text_color(colors.text)
             .font_family(".SystemUIFont")
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, _| {
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 let keystroke = &event.keystroke;
                 let secondary = if cfg!(target_os = "macos") {
                     keystroke.modifiers.platform
@@ -2692,7 +2695,10 @@ impl Render for SettingsWindow {
                     keystroke.modifiers.control
                 };
                 if secondary && keystroke.key == "w" && this.recording.is_none() {
-                    crate::close_window(window);
+                    // Handled here, or macOS offers Cmd-W to the terminal
+                    // windows next, and one closes a pane.
+                    cx.stop_propagation();
+                    crate::close_window(window, cx);
                 }
             }))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {

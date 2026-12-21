@@ -39,6 +39,9 @@ use crate::workspace::{TITLEBAR_HEIGHT, TRAFFIC_LIGHTS, Workspace};
 
 /// How much the zoom commands change the font size, in points.
 const ZOOM_STEP: f32 = 1.;
+/// How long a closing window stays put away before GPUI closes it: a few
+/// screen updates.
+const CLOSE_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// Keeps the configuration watched for as long as the application runs.
 struct Watcher(#[allow(dead_code)] ConfigWatcher);
@@ -80,7 +83,15 @@ fn main() {
             cx.quit();
         });
         cx.on_action(|_: &CheckForUpdates, cx| update::check_now(cx));
-        cx.on_action(|_: &Hide, cx| cx.hide());
+        cx.on_action(|_: &Hide, cx| {
+            // After the key press: the hotkey window may be the one handling
+            // it, and cannot be closed while it does.
+            cx.defer(|cx| {
+                // It stays out of Hide, to show without the others later.
+                hotkey::dismiss(cx);
+                cx.hide();
+            });
+        });
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
         cx.on_action(|_: &NewWindow, cx| open_window(cx));
@@ -211,15 +222,26 @@ fn reload_config(cx: &mut App) {
     apply_hotkey(cx);
 }
 
-/// Registers the hotkey window's shortcut, reporting why it could not be
-/// with the other settings errors.
 /// Closes `window`: use this rather than [`Window::remove_window`].
-pub fn close_window(window: &mut Window) {
-    #[cfg(target_os = "macos")]
-    macos::release_focus(window);
-    window.remove_window();
+pub fn close_window(window: &mut Window, cx: &mut App) {
+    if cfg!(target_os = "macos") {
+        // Off the screen now, closed once AppKit has let go of its views
+        // (see `macos::put_away`).
+        #[cfg(target_os = "macos")]
+        macos::put_away(window);
+        let handle = window.window_handle();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(CLOSE_DELAY).await;
+            let _ = cx.update_window(handle, |_, window, _| window.remove_window());
+        })
+        .detach();
+    } else {
+        window.remove_window();
+    }
 }
 
+/// Registers the hotkey window's shortcut, reporting why it could not be
+/// with the other settings errors.
 fn apply_hotkey(cx: &mut App) {
     if let Some(message) = hotkey::apply_settings(cx) {
         log::error!("{message}");

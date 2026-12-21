@@ -5,8 +5,8 @@
 use std::ffi::c_void;
 
 use gpui::Window;
-use objc2::msg_send;
 use objc2::runtime::AnyObject;
+use objc2::{class, msg_send};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 // Private, but stable for years: iTerm2, kitty, WezTerm and winit use it
@@ -30,13 +30,14 @@ fn ns_window(window: &Window) -> Option<*mut AnyObject> {
     (!ns_window.is_null()).then_some(ns_window)
 }
 
-/// Takes the keyboard focus from `window`'s views, before closing it.
+/// Takes `window` off the screen and its views out of the keyboard focus,
+/// before GPUI closes it.
 ///
 /// On a Mac with a Touch Bar, AppKit watches the responder chain of the
-/// focused window. GPUI frees the window's view on closing, before AppKit
-/// stops watching it, and AppKit then throws an exception that ends the
-/// application.
-pub fn release_focus(window: &Window) {
+/// focused window and lets go of its views only at the next screen update.
+/// GPUI frees the views on closing, sooner, and AppKit then throws an
+/// exception that ends the application.
+pub fn put_away(window: &Window) {
     let Some(ns_window) = ns_window(window) else {
         return;
     };
@@ -44,6 +45,27 @@ pub fn release_focus(window: &Window) {
     // itself the first responder.
     unsafe {
         let _: bool = msg_send![ns_window, makeFirstResponder: std::ptr::null_mut::<AnyObject>()];
+        let _: () = msg_send![ns_window, orderOut: std::ptr::null_mut::<AnyObject>()];
+        // A window kept out of Hide (`keep_out_of_hide`) leaves hideTerm
+        // hidden yet active; losing it, AppKit would bring back every window
+        // Hide put away. Hiding again settles that.
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let hidden: bool = msg_send![app, isHidden];
+        if hidden {
+            let _: () = msg_send![app, hide: std::ptr::null_mut::<AnyObject>()];
+        }
+    }
+}
+
+/// Leaves `window` on screen when hideTerm is hidden (Cmd-H), and lets it
+/// show while hideTerm is hidden without bringing the other windows back.
+pub fn keep_out_of_hide(window: &Window) {
+    let Some(ns_window) = ns_window(window) else {
+        return;
+    };
+    // SAFETY: a live NSWindow, on the main thread.
+    unsafe {
+        let _: () = msg_send![ns_window, setCanHide: false];
     }
 }
 
