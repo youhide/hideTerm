@@ -10,8 +10,8 @@ use gpui::{
 };
 use hideterm_core::Rgb;
 use hideterm_mux::{
-    Axis, Direction, Divider, Layout, LayoutTree, Pane, PaneId, PtySize, Rect, Tmux, TmuxEvent,
-    TmuxLayout,
+    Axis, Direction, Divider, Layout, LayoutTree, OpenRequest, Pane, PaneId, PtySize, Rect, Tmux,
+    TmuxEvent, TmuxLayout,
 };
 
 use crate::app_state::{AppState, ViewSettings};
@@ -240,6 +240,17 @@ pub struct Workspace {
     _subscriptions: Vec<Subscription>,
 }
 
+/// What a new pane runs.
+#[derive(Clone, Copy)]
+enum Run<'a> {
+    /// What its profile says: the shell, most often.
+    Profile,
+    /// This program with its arguments, in the profile's place.
+    Command(&'a [String]),
+    /// What another program asked for.
+    Request(&'a OpenRequest),
+}
+
 impl Workspace {
     /// A window with one tab of `profile`. If its shell cannot start, the
     /// window shows why instead.
@@ -256,6 +267,46 @@ impl Workspace {
         workspace.make_persistent(crate::sessions::new_window_key(), window, cx);
         workspace.open_tab(profile, window, cx);
         workspace
+    }
+
+    /// A window with one tab, running what another program asked for.
+    pub fn new_running(
+        opened: Result<OpenRequest, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut workspace = Self::empty(window, cx);
+        workspace.make_persistent(crate::sessions::new_window_key(), window, cx);
+        workspace.open_request(opened, window, cx);
+        workspace
+    }
+
+    /// Whether the window is about to go away, its last tab gone. One that
+    /// shows why its shell did not start stays.
+    pub fn is_closing(&self) -> bool {
+        self.tabs.is_empty() && self.spawn_error.is_none()
+    }
+
+    /// Runs what another program asked for in a new tab of the default
+    /// profile, or shows why it does not.
+    pub fn open_request(
+        &mut self,
+        opened: Result<OpenRequest, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A refusal shows again even if an equal one was dismissed.
+        self.dismissed_notice = None;
+        match opened {
+            Ok(request) => {
+                let profile = cx.global::<AppState>().default_profile();
+                self.open_tab_running(&profile, Run::Request(&request), window, cx);
+            }
+            Err(refusal) => {
+                self.spawn_error = Some(refusal);
+                cx.notify();
+            }
+        }
     }
 
     /// A window as the last run left it: its tabs and splits, showing the
@@ -573,26 +624,33 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(PaneId, PaneView)> {
-        self.spawn_pane_running(profile, None, window, cx)
+        self.spawn_pane_running(profile, Run::Profile, window, cx)
     }
 
-    /// Starts a pane of `profile`, running `command` in place of the
-    /// profile's when given.
+    /// Starts a pane of `profile` that runs what `run` says.
     fn spawn_pane_running(
         &mut self,
         profile: &str,
-        command: Option<&[String]>,
+        run: Run,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(PaneId, PaneView)> {
-        let directory = self.inherited_directory(profile, cx);
-        let state = cx.global::<AppState>();
-        let mut options = state.spawn_options(profile);
+        let mut options = cx.global::<AppState>().spawn_options(profile);
+        let directory = match run {
+            Run::Profile => self.inherited_directory(profile, cx),
+            Run::Command(command) => {
+                options.command = Some(command.to_vec());
+                self.inherited_directory(profile, cx)
+            }
+            Run::Request(request) => {
+                options.command = Some(request.command.clone());
+                // It runs as asked for, with nothing added to it.
+                options.shell_integration = None;
+                request.directory.clone()
+            }
+        };
         if directory.is_some() {
             options.working_directory = directory;
-        }
-        if let Some(command) = command {
-            options.command = Some(command.to_vec());
         }
         let (tx, rx) = futures::channel::mpsc::unbounded();
         let on_event = move |event| {
@@ -604,6 +662,11 @@ impl Workspace {
             .then(|| crate::sessions::client(cx))
             .flatten();
         let spawned = match server {
+            // Once and no more: a server that did not answer may have
+            // started it all the same.
+            Some(client) if matches!(run, Run::Request(_)) => {
+                Pane::spawn_remote(&client, &options, INITIAL_SIZE, on_event)
+            }
             Some(client) => Pane::spawn_remote(&client, &options, INITIAL_SIZE, on_event.clone())
                 .or_else(|error| {
                     log::error!("the session server could not start a shell: {error:#}");
@@ -715,7 +778,7 @@ impl Workspace {
                     .find_map(|tab| tab.panes.get(&id))
                     .map(|pane| pane.view.read(cx).profile().to_owned());
                 if let Some(profile) = profile {
-                    self.open_tab_running(&profile, Some(command), window, cx);
+                    self.open_tab_running(&profile, Run::Command(command), window, cx);
                 }
             }
         }
@@ -1011,17 +1074,17 @@ impl Workspace {
             info.tmux.new_window();
             return;
         }
-        self.open_tab_running(profile, None, window, cx);
+        self.open_tab_running(profile, Run::Profile, window, cx);
     }
 
     fn open_tab_running(
         &mut self,
         profile: &str,
-        command: Option<&[String]>,
+        run: Run,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((id, pane)) = self.spawn_pane_running(profile, command, window, cx) else {
+        let Some((id, pane)) = self.spawn_pane_running(profile, run, window, cx) else {
             return;
         };
         self.tabs.push(Tab {

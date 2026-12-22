@@ -153,6 +153,20 @@ outlives it.
 
 The hotkey window and tmux tabs keep their panes in the app.
 
+## Commands from other programs
+
+`hideterm -e <program>` hands its command to the hideTerm already open
+(`hideterm-mux/src/handoff.rs`): one line of JSON, answered by one byte, over
+`app.sock` next to the session server's socket (the named pipe
+`hideterm-app-<user>` on Windows). With nobody listening, the new process opens
+as the app and runs the command itself. A hideTerm that finds the socket taken
+waits for the other to quit, so the version started after an update takes over.
+On macOS, files opened with hideTerm arrive through AppKit instead, and both end
+in `hideterm-ui/src/open_command.rs`.
+
+What runs is never saved: the session server keeps the running program, not its
+command line, so nothing can start it a second time.
+
 ## Performance
 
 Targets, measured from M2 on:

@@ -34,6 +34,6 @@ pub use palette::{Palette, Rgb};
 pub use quick_select::{Candidate, CandidateKind};
 pub use search::{MAX_MATCHES, SearchMatch};
 pub use selection::{Point, Selection, SelectionKind, SelectionRange, Side};
-pub use state::DEFAULT_SCROLLBACK;
+pub use state::{DEFAULT_SCROLLBACK, path_of_file_url};
 pub use terminal::{CommandBlock, Cursor, Terminal, TerminalEvent};
 pub use triggers::{Trigger, Triggered};

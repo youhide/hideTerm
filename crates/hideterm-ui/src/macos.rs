@@ -200,6 +200,58 @@ pub fn present_notifications_in_front() {
     }
 }
 
+/// Keeps AppKit from opening the command line's arguments as files: in
+/// `hideterm -e vim notes.txt` it would hand hideTerm `notes.txt` to run.
+/// Call before the application starts.
+pub fn leave_arguments_alone() {
+    // SAFETY: plain Foundation calls with live strings; the defaults keep
+    // what they are given.
+    unsafe {
+        let string = |text: &std::ffi::CStr| -> *mut AnyObject {
+            msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()]
+        };
+        let values: *mut AnyObject = msg_send![
+            class!(NSDictionary),
+            dictionaryWithObject: string(c"NO"),
+            forKey: string(c"NSTreatUnknownArgumentsAsOpen")
+        ];
+        let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
+        let _: () = msg_send![defaults, registerDefaults: values];
+    }
+}
+
+/// Whether the file at `path` was downloaded and nobody allowed it to run
+/// yet: macOS marks it, and clears it with a flag once the user agrees.
+pub fn is_quarantined(path: &str) -> bool {
+    /// The user agreed to open it (`QTN_FLAG_USER_APPROVED`).
+    const APPROVED: u32 = 0x40;
+    let Ok(path) = std::ffi::CString::new(path) else {
+        return true;
+    };
+    let mut mark = [0u8; 256];
+    // SAFETY: both strings end in NUL and the buffer has the size given.
+    let length = unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            c"com.apple.quarantine".as_ptr(),
+            mark.as_mut_ptr().cast(),
+            mark.len(),
+            0,
+            0,
+        )
+    };
+    let Ok(length) = usize::try_from(length) else {
+        // Not marked: made here.
+        return false;
+    };
+    // `flags;time;program;id`, the flags in hexadecimal.
+    let flags = std::str::from_utf8(&mark[..length])
+        .ok()
+        .and_then(|mark| mark.split(';').next())
+        .and_then(|flags| u32::from_str_radix(flags, 16).ok());
+    flags.is_none_or(|flags| flags & APPROVED == 0)
+}
+
 /// The processes `pid` started, from the system's process information:
 /// two calls per process, rather than a look at every process.
 pub fn child_processes(pid: u32) -> Vec<hideterm_mux::Child> {

@@ -1780,7 +1780,8 @@ fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-fn path_of_file_url(url: &str) -> Option<String> {
+/// The path a `file://` URL names, whatever its host.
+pub fn path_of_file_url(url: &str) -> Option<String> {
     let rest = url
         .strip_prefix("file://")
         .or_else(|| url.strip_prefix("kitty-shell-cwd://"))?;

@@ -1,4 +1,4 @@
-//! Where the session server listens.
+//! Where the session server and the app listen.
 
 use std::io;
 
@@ -6,12 +6,23 @@ use interprocess::local_socket::Name;
 use interprocess::local_socket::prelude::*;
 
 /// The name of this user's session server socket.
+pub fn session_socket() -> io::Result<Name<'static>> {
+    socket("sessions")
+}
+
+/// The name of the socket where the running app takes commands to open
+/// (see [`listen`](crate::listen)).
+pub fn app_socket() -> io::Result<Name<'static>> {
+    socket("app")
+}
+
+/// The name of this user's socket for `purpose`.
 ///
 /// On Unix, a socket file in a directory only its owner can enter: the
 /// runtime directory (`$XDG_RUNTIME_DIR/hideterm`), or a `hideterm-<user>`
 /// directory in the temporary one. On Windows, a named pipe with the user's
 /// name in it.
-pub fn session_socket() -> io::Result<Name<'static>> {
+fn socket(purpose: &str) -> io::Result<Name<'static>> {
     #[cfg(unix)]
     {
         use interprocess::local_socket::GenericFilePath;
@@ -32,7 +43,7 @@ pub fn session_socket() -> io::Result<Name<'static>> {
         // Only the owner may change the permissions: this fails if someone
         // else made the directory, and closes it if it was open.
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-        dir.join("sessions.sock")
+        dir.join(format!("{purpose}.sock"))
             .into_os_string()
             .to_fs_name::<GenericFilePath>()
             .map(Name::into_owned)
@@ -40,7 +51,7 @@ pub fn session_socket() -> io::Result<Name<'static>> {
     #[cfg(windows)]
     {
         use interprocess::local_socket::GenericNamespaced;
-        format!("hideterm-sessions-{}", user())
+        format!("hideterm-{purpose}-{}", user())
             .to_ns_name::<GenericNamespaced>()
             .map(Name::into_owned)
     }

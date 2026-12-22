@@ -18,6 +18,7 @@ mod kitty_keys;
 #[cfg(target_os = "macos")]
 mod macos;
 mod notification;
+mod open_command;
 mod open_file;
 mod placement;
 mod sessions;
@@ -36,9 +37,11 @@ use gpui::{
 };
 use gpui_platform::application;
 use hideterm_config::ConfigWatcher;
+use hideterm_mux::OpenRequest;
 
 use crate::app_state::AppState;
 use crate::keys::*;
+use crate::open_command::{Launch, Requests};
 use crate::workspace::{TITLEBAR_HEIGHT, TRAFFIC_LIGHTS, Workspace};
 
 /// How much the zoom commands change the font size, in points.
@@ -74,11 +77,25 @@ impl Global for Watcher {}
 
 fn main() {
     env_logger::init();
-    if sessions::serve_if_asked() {
+    let command = match open_command::parse(std::env::args_os().skip(1)) {
+        Ok(Launch::App) => None,
+        Ok(Launch::Run(command)) => Some(command),
+        Ok(Launch::Server) => return sessions::serve(),
+        Err(message) => {
+            eprintln!("hideterm: {message}");
+            std::process::exit(2);
+        }
+    };
+    let Some(mut requests) = Requests::start(command) else {
+        // The hideTerm already open runs it.
         return;
-    }
+    };
 
+    #[cfg(target_os = "macos")]
+    macos::leave_arguments_alone();
     let app = application().with_assets(icons::Assets);
+    #[cfg(target_os = "macos")]
+    requests.take_files(&app);
     // Clicking the Dock icon, or opening hideTerm again, with no terminal
     // window shown opens one, even while the app keeps running for the
     // hotkey window.
@@ -87,7 +104,7 @@ fn main() {
             open_window(cx);
         }
     });
-    app.run(|cx: &mut App| {
+    app.run(move |cx: &mut App| {
         let mut state = AppState::load(hideterm_config::config_dir());
         state.installed_fonts = cx
             .text_system()
@@ -194,13 +211,15 @@ fn main() {
         .detach();
 
         sessions::connect(cx);
-        let saved = sessions::saved_windows(cx);
-        if saved.is_empty() {
-            open_window(cx);
+        let mut opening: Vec<_> = sessions::saved_windows(cx)
+            .into_iter()
+            .map(|(key, window)| open_window_with(Opening::Saved(key, window), cx))
+            .collect();
+        let asked = requests.waiting();
+        if opening.is_empty() && asked.is_empty() {
+            opening.push(open_window_with(Opening::Fresh, cx));
         }
-        for (key, window) in saved {
-            open_window_with(Opening::Saved(key, window), cx);
-        }
+        requests.serve(asked, opening, cx);
         cx.activate(true);
     });
 }
@@ -315,7 +334,13 @@ fn zoom(points: f32, cx: &mut App) {
 /// Opens a window with a tab of the default profile, sized to the
 /// configured number of cells.
 fn open_window(cx: &mut App) {
-    open_window_with(Opening::Fresh, cx);
+    open_window_with(Opening::Fresh, cx).detach_and_log_err(cx);
+}
+
+/// Opens a window for what another program asked hideTerm to run, or for why
+/// it does not.
+pub fn open_window_for(opened: Result<OpenRequest, String>, cx: &mut App) -> OpeningWindow {
+    open_window_with(Opening::Asked(opened), cx)
 }
 
 /// How many terminal windows are open, leaving out the hotkey window and
@@ -331,6 +356,9 @@ fn terminal_windows(cx: &App) -> usize {
 enum Opening {
     /// A tab of the default profile, where the last window was.
     Fresh,
+    /// A tab running what another program asked for, where the last window
+    /// was.
+    Asked(Result<OpenRequest, String>),
     /// A window as the last run left it.
     Saved(String, sessions::SavedWindow),
     /// A tab dragged out of another window, at `bounds`.
@@ -356,11 +384,16 @@ pub fn open_moved_tab(
             display,
         },
         cx,
-    );
+    )
+    .detach_and_log_err(cx);
 }
 
+/// A window on its way: GPUI opens windows a moment later, and until then
+/// they are not among the app's.
+pub type OpeningWindow = gpui::Task<anyhow::Result<gpui::WindowHandle<Workspace>>>;
+
 /// Opens a window as `opening` says.
-fn open_window_with(opening: Opening, cx: &mut App) {
+fn open_window_with(opening: Opening, cx: &mut App) -> OpeningWindow {
     let state = cx.global::<AppState>();
     let profile = state.default_profile();
     let settings = state.view_settings(&profile, gpui::WindowAppearance::Dark);
@@ -440,6 +473,7 @@ fn open_window_with(opening: Opening, cx: &mut App) {
                         Workspace::reopen(key, &saved, &profile, window, cx)
                     }
                     Opening::Fresh => Workspace::new_persistent(&profile, window, cx),
+                    Opening::Asked(opened) => Workspace::new_running(opened, window, cx),
                     Opening::Moved { tabs, .. } => {
                         Workspace::with_moved_tab(tabs, &profile, window, cx)
                     }
@@ -449,5 +483,4 @@ fn open_window_with(opening: Opening, cx: &mut App) {
             })
         },
     )
-    .detach_and_log_err(cx);
 }

@@ -23,18 +23,14 @@ struct Sessions(MuxClient);
 
 impl Global for Sessions {}
 
-/// Runs the session server if the command line asks for it; true if it did.
-pub fn serve_if_asked() -> bool {
-    if !std::env::args().skip(1).any(|arg| arg == SERVER_ARG) {
-        return false;
-    }
+/// Runs the session server, until it has nothing left to do.
+pub fn serve() {
     let result = hideterm_mux::session_socket()
         .context("no place for the session socket")
         .and_then(hideterm_mux::serve);
     if let Err(error) = result {
         log::error!("the session server failed: {error:#}");
     }
-    true
 }
 
 /// Connects to the session server, starting it if needed, when the

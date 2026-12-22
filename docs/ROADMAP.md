@@ -107,6 +107,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Blocks: each command and its output become one unit (copy only the output,
       rerun, see status and duration). Built on M4's OSC 133.
 - [ ] Collapse a block's output to its command line.
+- [x] Commands from other programs, in a new tab: `hideterm -e`, and scripts
+      opened with hideTerm on macOS.
 - [x] Persistent sessions: a session server process runs the shells, which
       survive quitting hideTerm, a crash or an update; the next start shows
       every window as it was (like tmux, without tmux). Closing a window still

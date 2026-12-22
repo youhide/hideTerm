@@ -377,6 +377,33 @@ Editors that run in a terminal (`vim`, `nvim`, `hx`, `nano`, `emacs -nw`...)
 open in a new tab. Folders open in the file manager. The **Terminal** section
 of the settings window has the same setting.
 
+## Running a command from another program
+
+Other programs can have hideTerm run something, in a new tab of the window in
+front, or in a new window when none is open:
+
+```bash
+hideterm -e <program> [arguments...]
+```
+
+Everything after `-e` goes to the program as it is, with no shell in between.
+It starts in the directory `hideterm` was called from. If hideTerm is already
+open, that one runs it and the new `hideterm` exits at once with status 0,
+without waiting for the program; otherwise hideTerm opens and stays.
+On macOS the executable is `hideTerm.app/Contents/MacOS/hideterm`.
+
+The program gets the default profile's look and `env`, and the environment of
+the running hideTerm rather than that of the caller: pass what it needs as
+arguments. The tab closes when the program ends, like any other.
+
+On macOS, hideTerm also runs scripts (`.command` files) opened with it, from
+**Open With** in the Finder or `open -a hideTerm <file>`. The file must be
+executable and starts in the profile's directory. Terminal stays the default
+app for them. A downloaded script that you have not allowed to run does not.
+
+A command runs once: windows shown again at the next start show the programs
+still running, and do not start any over.
+
 ## Inline images
 
 Programs can show pictures right in the terminal, with any of the three
