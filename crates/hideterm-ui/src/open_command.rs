@@ -8,7 +8,7 @@
 use std::ffi::OsString;
 
 use futures::StreamExt;
-use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::App;
 use hideterm_mux::OpenRequest;
 
@@ -61,7 +61,7 @@ pub type Opened = Result<OpenRequest, String>;
 pub struct Requests {
     /// For the files macOS asks to open.
     #[cfg(target_os = "macos")]
-    sender: UnboundedSender<Opened>,
+    sender: futures::channel::mpsc::UnboundedSender<Opened>,
     receiver: UnboundedReceiver<Opened>,
 }
 
