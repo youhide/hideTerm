@@ -8,7 +8,7 @@
 
 A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
-**[Website](https://youhide.github.io/hideTerm/)** · **[Download](https://github.com/youhide/hideTerm/releases/latest)** · **[Configuration](docs/CONFIGURATION.md)** · **[Roadmap](docs/ROADMAP.md)**
+**[Website](https://youhide.github.io/hideTerm/)** · **[Download](https://github.com/youhide/hideTerm/releases/latest)** · **[Guide](https://youhide.github.io/hideTerm/docs/)** · **[Roadmap](docs/ROADMAP.md)**
 
 [![CI](https://github.com/youhide/hideTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/youhide/hideTerm/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
@@ -257,9 +257,13 @@ without touching it. Details in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentation
 
-Read it on the website, at [youhide.github.io/hideTerm/docs](https://youhide.github.io/hideTerm/docs/), or here:
+For using hideTerm, on the website, at [youhide.github.io/hideTerm/docs](https://youhide.github.io/hideTerm/docs/), or here:
 
-- [Configuration](docs/CONFIGURATION.md): settings, themes, profiles and key bindings.
+- [Guide](docs/guide/index.md): install it, what each feature does, shortcuts and troubleshooting.
+- [Settings file reference](docs/CONFIGURATION.md): every part of `config.toml`.
+
+For working on it:
+
 - [Architecture](docs/ARCHITECTURE.md): how the code is split and how data flows.
 - [Roadmap](docs/ROADMAP.md): milestones, from M0 to the first release.
 - [Architecture Decision Records](docs/adr/README.md): the reasoning behind each major choice.

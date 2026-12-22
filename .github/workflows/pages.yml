@@ -6,8 +6,9 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - "docs/**"
-      - "README.md"
+      - "docs/guide/**"
+      - "docs/assets/**"
+      - "docs/CONFIGURATION.md"
       - "scripts/build-docs.py"
       - "assets/icons/hideterm.svg"
       - ".github/workflows/pages.yml"

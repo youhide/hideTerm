@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Builds the website's documentation from the Markdown in the repository.
 
-The Markdown stays the one source: README's "Getting started" and the guides
-in docs/ become pages under docs/ on the website, with links between them
-kept on the site and every other link sent to the file on GitHub.
+The website is for people who use hideTerm: it gets the guide in docs/guide/
+and the settings file reference. What is about the code (architecture, roadmap,
+decisions) stays in the repository. Links between published pages are kept on
+the site and every other link is sent to the file on GitHub. A page of the
+guide that is not in PAGES, or a link to a page or section that does not
+exist, stops the build.
 
 Usage: scripts/build-docs.py <output directory>
 Needs the `markdown` package (pip install markdown).
@@ -23,24 +26,23 @@ SPONSOR = "https://github.com/sponsors/youhide"
 
 # (page, title, what it is about, source file)
 PAGES = [
-    ("index", "Getting started", "Install hideTerm, or build it, and make it yours.", "README.md"),
-    ("configuration", "Configuration", "Settings, shell integration, themes, profiles and keys.", "docs/CONFIGURATION.md"),
-    ("architecture", "Architecture", "How the code is split and how data flows through it.", "docs/ARCHITECTURE.md"),
-    ("roadmap", "Roadmap", "Where hideTerm is going, milestone by milestone.", "docs/ROADMAP.md"),
+    ("index", "Getting started", "Install hideTerm and take the first steps.", "docs/guide/index.md"),
+    ("tabs-and-splits", "Windows, tabs and splits", "Open, arrange, rename and move tabs and panes.", "docs/guide/tabs-and-splits.md"),
+    ("text", "Working with text", "Copy, find, open links and files, and look back in time.", "docs/guide/text.md"),
+    ("commands", "Commands and notifications", "See how each command ended, and be told when a long one is done.", "docs/guide/commands.md"),
+    ("hotkey-window", "Hotkey window", "A terminal that drops down from the top of the screen.", "docs/guide/hotkey-window.md"),
+    ("tmux", "tmux and SSH", "tmux windows as tabs, and hideTerm on servers.", "docs/guide/tmux.md"),
+    ("sessions", "Quitting and updates", "What keeps running when you quit, and how to update.", "docs/guide/sessions.md"),
+    ("appearance", "Themes and appearance", "Themes, fonts, transparency and the cursor.", "docs/guide/appearance.md"),
+    ("settings", "Settings and profiles", "The settings window, profiles and changing shortcuts.", "docs/guide/settings.md"),
+    ("shortcuts", "Keyboard shortcuts", "Every command and its keys on each system.", "docs/guide/shortcuts.md"),
+    ("scripts", "Opening from other programs", "Run something in hideTerm from a script or another app.", "docs/guide/scripts.md"),
+    ("troubleshooting", "Troubleshooting", "What to do when something is not right.", "docs/guide/troubleshooting.md"),
+    ("configuration", "Settings file reference", "Every part of config.toml.", "docs/CONFIGURATION.md"),
 ]
 PAGE_OF = {source: page for page, _, _, source in PAGES}
 
 LINK = re.compile(r"(!?\[[^\]]*\])\(([^)\s]+)\)")
-
-
-def getting_started() -> str:
-    """README's "Getting started", as a page of its own."""
-    text = (ROOT / "README.md").read_text()
-    start = text.index("## Getting started")
-    end = text.index("\n## ", start + 1)
-    section = text[start:end]
-    section = section.replace("## Getting started", "# Getting started", 1)
-    return re.sub(r"^### ", "## ", section, flags=re.M)
 
 
 def rewrite_links(text: str, source: str) -> str:
@@ -54,13 +56,12 @@ def rewrite_links(text: str, source: str) -> str:
         path, _, anchor = target.partition("#")
         resolved = posixpath.normpath(posixpath.join(base, path)) if path else source
         anchor = f"#{anchor}" if anchor else ""
-        # Only README's "Getting started" is on the site.
-        if resolved == "README.md" and anchor[1:] not in ("getting-started", "install", "build-from-source"):
-            return f"{label}({GITHUB}/blob/main/README.md{anchor})"
         if resolved in PAGE_OF:
             return f"{label}({PAGE_OF[resolved]}.html{anchor})"
-        if resolved.startswith("docs/assets/"):
+        if resolved.startswith("docs/assets/") and (ROOT / resolved).is_file():
             return f"{label}(../assets/{posixpath.basename(resolved)})"
+        if not (ROOT / resolved).exists():
+            sys.exit(f"{source}: {target} does not exist")
         return f"{label}({GITHUB}/blob/main/{resolved}{anchor})"
 
     return LINK.sub(fix, text)
@@ -157,10 +158,27 @@ TEMPLATE = """<!DOCTYPE html>
 """
 
 
+def check(out: Path) -> None:
+    """Every link between the pages leads to a page and a section."""
+    pages = {f"{page}.html": (out / f"{page}.html").read_text() for page, *_ in PAGES}
+    ids = {name: set(re.findall(r'\bid="([^"]+)"', text)) for name, text in pages.items()}
+    for name, text in pages.items():
+        for href in re.findall(r'href="([^":]*)"', text):
+            path, _, anchor = href.partition("#")
+            if path.startswith("../"):
+                continue
+            path = path or name
+            if path not in pages or (anchor and anchor not in ids[path]):
+                sys.exit(f"{name}: the link {href} leads nowhere")
+
+
 def build(out: Path) -> None:
+    unlisted = {p.relative_to(ROOT).as_posix() for p in (ROOT / "docs/guide").glob("*.md")} - set(PAGE_OF)
+    if unlisted:
+        sys.exit(f"not in PAGES: {', '.join(sorted(unlisted))}")
     out.mkdir(parents=True, exist_ok=True)
     for index, (page, title, about, source) in enumerate(PAGES):
-        text = getting_started() if source == "README.md" else (ROOT / source).read_text()
+        text = (ROOT / source).read_text()
         text = rewrite_links(text, source)
         md = markdown.Markdown(
             extensions=["extra", "sane_lists", "toc"],
@@ -185,6 +203,7 @@ def build(out: Path) -> None:
         )
         (out / f"{page}.html").write_text(page_html)
         print(f"docs/{page}.html  from {source}")
+    check(out)
 
 
 if __name__ == "__main__":
