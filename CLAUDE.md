@@ -34,10 +34,12 @@ allows it.
 ## Releasing
 
 1. Bump `version` in the root `Cargo.toml`, run the checks, commit, push.
-2. On the Mac, run `scripts/release.sh` in the Terminal panel, after the
-   owner unlocks the login keychain there (`security unlock-keychain`): the
-   agent's own shell runs in another security session, where the keychain
-   stays locked and `codesign` fails with `errSecInternalComponent`. It
+2. On the Mac, run `scripts/release.sh`, in the background: it takes longer
+   than a foreground command may. The agent's own shell can sign: the
+   certificate is in a keychain of its own, which every zsh opens, so nobody
+   types a password. If `codesign` fails there with
+   `errSecInternalComponent`, the keychain is locked: run the script in the
+   Terminal panel after the owner runs `security unlock-keychain`. It
    builds the universal macOS app (Apple silicon and Intel in one binary),
    signs it with "Developer ID Application: Youri Mattar (637ZH9X5Q3)",
    notarizes and staples the app and the `.dmg`, puts it in a draft release
