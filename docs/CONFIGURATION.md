@@ -469,7 +469,7 @@ and no window for 30 seconds. Turning this off takes effect at the next start.
 The hotkey window and tmux tabs are not kept. Opening hideTerm a second time
 while it runs opens a new window rather than the ones already shown.
 
-**Quit hideTerm** keeps the shells: `cmd-q` on macOS, `ctrl-alt-shift-q` on
+**Quit hideTerm** keeps the shells: `cmd-q` or **Quit** in the Dock on macOS, `ctrl-alt-shift-q` on
 Windows and Linux, or **Quit hideTerm** in the menu. Closing the last window
 closes its shells.
 

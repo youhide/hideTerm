@@ -123,6 +123,12 @@ fn main() {
             sessions::leave(cx);
             cx.quit();
         });
+        // Quit from the Dock, or by the system logging out: no action then.
+        cx.on_app_quit(|cx| {
+            sessions::leave(cx);
+            async {}
+        })
+        .detach();
         cx.on_action(|_: &CheckForUpdates, cx| update::check_now(cx));
         #[cfg(target_os = "macos")]
         cx.observe_displays(|_, cx| keep_windows_on_screen(cx))
