@@ -100,8 +100,8 @@ TEMPLATE = """<!DOCTYPE html>
   <title>{title} · hideTerm docs</title>
   <meta name="description" content="{about}">
   <meta name="theme-color" content="#16171f">
-  <link rel="icon" href="../icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -112,7 +112,7 @@ TEMPLATE = """<!DOCTYPE html>
   <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 
   <header class="nav">
-    <a class="brand" href="../"><img src="../icon.svg" alt="" width="30" height="30">hideTerm</a>
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
     <nav>
       <a href="../#features">Features</a>
       <a href="../#download">Download</a>
@@ -142,7 +142,7 @@ TEMPLATE = """<!DOCTYPE html>
   </div>
 
   <footer>
-    <div class="brand"><img src="../icon.svg" alt="" width="24" height="24">hideTerm</div>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
     <p>Made with Rust and <a href="https://gpui.rs">GPUI</a> by <a href="https://github.com/youhide">Youri Theodora Kopoulos Kirchner Mattar</a>. MIT or Apache-2.0.</p>
     <nav>
       <a href="{github}">GitHub</a>
