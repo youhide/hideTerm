@@ -30,6 +30,8 @@ mod triggers;
 mod update;
 mod workspace;
 
+use std::io::Write as _;
+
 use futures::StreamExt;
 use gpui::{
     App, Bounds, Global, Menu, MenuItem, TitlebarOptions, Window, WindowBounds, WindowOptions,
@@ -81,6 +83,11 @@ fn main() {
         Ok(Launch::App) => None,
         Ok(Launch::Run(command)) => Some(command),
         Ok(Launch::Server) => return sessions::serve(),
+        Ok(Launch::Version) => {
+            // Whoever asked may be gone, or have given no output to write to.
+            let _ = writeln!(std::io::stdout(), "hideterm {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
         Err(message) => {
             eprintln!("hideterm: {message}");
             std::process::exit(2);

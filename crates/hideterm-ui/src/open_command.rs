@@ -18,6 +18,7 @@ use crate::workspace::Workspace;
 
 /// The argument the program to run follows, as in xterm and most others.
 const RUN_ARG: &str = "-e";
+const VERSION_ARG: &str = "--version";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -26,6 +27,8 @@ pub enum Launch {
     App,
     /// The session server.
     Server,
+    /// Its version, on the standard output, and nothing else.
+    Version,
     /// The app, running this program with these arguments in a new tab.
     Run(Vec<String>),
 }
@@ -37,6 +40,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
     while let Some(arg) = args.next() {
         if arg == SERVER_ARG {
             return Ok(Launch::Server);
+        }
+        if arg == VERSION_ARG {
+            return Ok(Launch::Version);
         }
         if arg == RUN_ARG {
             let command = args
@@ -224,6 +230,10 @@ mod tests {
     fn everything_after_the_flag_is_the_programs() {
         assert_eq!(launch(&["-e", "vim", "a b"]), run(&["vim", "a b"]));
         assert_eq!(
+            launch(&["-e", "git", VERSION_ARG]),
+            run(&["git", VERSION_ARG])
+        );
+        assert_eq!(
             launch(&["-e", "docker", "exec", "-e", "A=1", "", SERVER_ARG]),
             run(&["docker", "exec", "-e", "A=1", "", SERVER_ARG])
         );
@@ -234,6 +244,7 @@ mod tests {
         assert_eq!(launch(&[]), Ok(Launch::App));
         assert_eq!(launch(&["vim", "file"]), Ok(Launch::App));
         assert_eq!(launch(&[SERVER_ARG]), Ok(Launch::Server));
+        assert_eq!(launch(&[VERSION_ARG]), Ok(Launch::Version));
     }
 
     #[test]

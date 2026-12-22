@@ -396,6 +396,9 @@ The program gets the default profile's look and `env`, and the environment of
 the running hideTerm rather than that of the caller: pass what it needs as
 arguments. The tab closes when the program ends, like any other.
 
+`hideterm --version` prints the version (`hideterm 0.1.18`) and exits. Both
+came with 0.1.18: older versions ignore them and open a window.
+
 On macOS, hideTerm also runs scripts (`.command` files) opened with it, from
 **Open With** in the Finder or `open -a hideTerm <file>`. The file must be
 executable and starts in the profile's directory. Terminal stays the default
