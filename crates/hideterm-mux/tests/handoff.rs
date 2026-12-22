@@ -8,14 +8,33 @@ use hideterm_mux::{OpenRequest, hand_over, listen};
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{ListenerOptions, Name, Stream};
 
+/// Removes a test's sockets when the test, and so its thread, ends: the
+/// threads that listen on them never do.
+#[cfg(unix)]
+struct Sockets(Vec<std::path::PathBuf>);
+
+#[cfg(unix)]
+impl Drop for Sockets {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+#[cfg(unix)]
+thread_local! {
+    static SOCKETS: std::cell::RefCell<Sockets> = const { std::cell::RefCell::new(Sockets(Vec::new())) };
+}
+
 fn socket(tag: &str) -> Name<'static> {
     let unique = format!("hideterm-handoff-{tag}-{}", std::process::id());
     #[cfg(unix)]
     {
         use interprocess::local_socket::GenericFilePath;
-        std::env::temp_dir()
-            .join(format!("{unique}.sock"))
-            .into_os_string()
+        let path = std::env::temp_dir().join(format!("{unique}.sock"));
+        SOCKETS.with_borrow_mut(|sockets| sockets.0.push(path.clone()));
+        path.into_os_string()
             .to_fs_name::<GenericFilePath>()
             .unwrap()
             .into_owned()
