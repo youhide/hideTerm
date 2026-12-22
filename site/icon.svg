@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="100 100 824 824" role="img" aria-label="hideTerm">
+  <!-- Safari puts a white plate behind an icon when over half of it is one
+       dark color. The lighter top of this gradient keeps it under that. -->
   <defs>
     <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2c2e3b"/>
+      <stop offset="0" stop-color="#44475a"/>
       <stop offset="1" stop-color="#1f2029"/>
     </linearGradient>
     <linearGradient id="prompt" x1="0" y1="0" x2="1" y2="1">
