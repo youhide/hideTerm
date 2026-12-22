@@ -8,7 +8,7 @@ Linux. Changes apply at once.
 The **Appearance** section shows each theme as a small terminal. Click one to
 use it.
 
-![The gallery of themes in the settings](../assets/settings.png)
+![The gallery of themes in the settings](../assets/settings.webp)
 
 With **Match System**, you pick one theme for light mode and one for dark mode,
 and hideTerm changes with your system. **Always the Same** keeps one theme.
@@ -40,7 +40,7 @@ the file's name. You can also [write a theme](../CONFIGURATION.md#themes).
 In the **Text** section, choose among the monospace fonts on your computer, the
 size and the space between lines. A preview shows the result.
 
-![The Text section of the settings, with a preview](../assets/settings-text.png)
+![The Text section of the settings, with a preview](../assets/settings-text.webp)
 
 **Ligatures** draws combinations such as `->` and `!=` as single symbols, if
 the font has them. It is off to begin with.

@@ -49,7 +49,7 @@ File paths work too, when the file exists. If a line number follows the path,
 as in `src/main.rs:12:5` in a compiler's error, your editor opens right at
 that line.
 
-![A compiler error whose file path is underlined, ready to open in the editor](../assets/open-file.png)
+![A compiler error whose file path is underlined, ready to open in the editor](../assets/open-file.webp)
 
 To choose the editor, write its name in **Open files with**, in the
 **Terminal** section of the settings: `code`, `cursor`, `zed`, `subl`,
@@ -69,7 +69,7 @@ numbers. Press Cmd-Shift-Space (Ctrl-Shift-Space), then type a label:
 
 Esc, or any key that is no label, puts the labels away.
 
-![Quick Select's labels over git hashes, a web address and a file path](../assets/quick-select.png)
+![Quick Select's labels over git hashes, a web address and a file path](../assets/quick-select.webp)
 
 ## Look back in time
 
@@ -86,7 +86,7 @@ program cleared it. Press Cmd-Alt-B (Ctrl-Shift-B), then:
 The wheel and the timeline at the bottom work too. Nothing stops while you
 look, and typing brings you back to now.
 
-![Instant Replay showing a screen from seconds ago, with a timeline along the bottom](../assets/instant-replay.png)
+![Instant Replay showing a screen from seconds ago, with a timeline along the bottom](../assets/instant-replay.webp)
 
 Each pane remembers its last 8 MB of output. **Instant replay**, in the
 **Terminal** section of the settings, keeps more, less or nothing.
@@ -97,7 +97,7 @@ Programs that draw pictures in the terminal work in hideTerm, among them
 `imgcat`, `kitten icat`, `chafa` and `img2sixel`. The pictures scroll with the
 text.
 
-![A picture drawn in the terminal in three ways](../assets/images.png)
+![A picture drawn in the terminal in three ways](../assets/images.webp)
 
 ## Make the text bigger or smaller
 

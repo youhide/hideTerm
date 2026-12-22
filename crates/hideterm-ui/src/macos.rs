@@ -307,6 +307,77 @@ pub fn child_processes(pid: u32) -> Vec<hideterm_mux::Child> {
         .collect()
 }
 
+/// What `window` looks like on the screen, as macOS draws it: the title bar,
+/// the buttons and the round corners, without the shadow or anything over
+/// it. An app may see its own windows without the permission to record the
+/// screen.
+#[cfg(feature = "pictures")]
+pub fn picture_of(window: &Window) -> Option<image::RgbaImage> {
+    #[repr(C)]
+    struct Image(c_void);
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        static CGRectNull: Rect;
+        fn CGWindowListCreateImage(bounds: Rect, list: u32, window: u32, image: u32) -> *mut Image;
+        fn CGImageGetWidth(image: *mut Image) -> usize;
+        fn CGImageGetHeight(image: *mut Image) -> usize;
+        fn CGImageGetBytesPerRow(image: *mut Image) -> usize;
+        fn CGImageGetBitsPerPixel(image: *mut Image) -> usize;
+        fn CGImageGetDataProvider(image: *mut Image) -> *mut c_void;
+        fn CGDataProviderCopyData(provider: *mut c_void) -> *mut c_void;
+        fn CGImageRelease(image: *mut Image);
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFDataGetBytePtr(data: *mut c_void) -> *const u8;
+        fn CFDataGetLength(data: *mut c_void) -> isize;
+        fn CFRelease(object: *mut c_void);
+    }
+    /// `kCGWindowListOptionIncludingWindow`: that window alone.
+    const THE_WINDOW: u32 = 1 << 3;
+    /// `kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution`.
+    const NO_SHADOW_SHARPEST: u32 = 1 | 1 << 3;
+
+    let ns_window = ns_window(window)?;
+    // SAFETY: a live NSWindow, on the main thread. What Create and Copy
+    // return is ours to release, once its bytes are copied.
+    let (width, height, row, bytes) = unsafe {
+        let number: isize = msg_send![ns_window, windowNumber];
+        let number = u32::try_from(number).ok()?;
+        let image = CGWindowListCreateImage(CGRectNull, THE_WINDOW, number, NO_SHADOW_SHARPEST);
+        if image.is_null() {
+            return None;
+        }
+        let (width, height) = (CGImageGetWidth(image), CGImageGetHeight(image));
+        let (row, bits) = (CGImageGetBytesPerRow(image), CGImageGetBitsPerPixel(image));
+        let data = CGDataProviderCopyData(CGImageGetDataProvider(image));
+        CGImageRelease(image);
+        if data.is_null() {
+            return None;
+        }
+        let length = usize::try_from(CFDataGetLength(data)).unwrap_or_default();
+        let bytes = std::slice::from_raw_parts(CFDataGetBytePtr(data), length).to_vec();
+        CFRelease(data);
+        if bits != 32 {
+            return None;
+        }
+        (width, height, row, bytes)
+    };
+    let mut picture = image::RgbaImage::new(width.try_into().ok()?, height.try_into().ok()?);
+    for (from, to) in bytes.chunks(row).zip(picture.rows_mut()) {
+        for (from, to) in from.as_chunks::<4>().0.iter().zip(to) {
+            // Blue first, and each color already multiplied by the opacity.
+            let [blue, green, red, alpha] = *from;
+            let plain = |color: u8| match alpha {
+                0 => 0,
+                _ => (u32::from(color) * 255 / u32::from(alpha)).min(255) as u8,
+            };
+            to.0 = [plain(red), plain(green), plain(blue), alpha];
+        }
+    }
+    Some(picture)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

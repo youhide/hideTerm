@@ -12,7 +12,7 @@ there, works, and so does a newer bash from Homebrew.
 A dot beside each prompt is **green** when its command succeeded and **red**
 when it failed.
 
-![Commands in bash, each prompt marked with a green or a red dot](../assets/shell-integration.png)
+![Commands in bash, each prompt marked with a green or a red dot](../assets/shell-integration.webp)
 
 Put the mouse over a command or its output to see its *block*: how it ended,
 how long it took, and buttons to:
@@ -22,7 +22,7 @@ how long it took, and buttons to:
 - **Rerun** it, when the shell is waiting for a command;
 - **Select** all of it.
 
-![A failed command's block, with its status, its time and its buttons](../assets/command-blocks.png)
+![A failed command's block, with its status, its time and its buttons](../assets/command-blocks.webp)
 
 To hide the blocks and keep the rest, turn off **Command blocks** in the
 **Terminal** section of the settings.
@@ -71,7 +71,7 @@ under **Bell**, in the **Notifications** section.
 A *trigger* watches the output for a pattern and acts when it shows up: it
 colors the text, notifies you, rings the bell or runs a command.
 
-![Build output where triggers color errors in red and a warning in yellow](../assets/triggers.png)
+![Build output where triggers color errors in red and a warning in yellow](../assets/triggers.webp)
 
 Triggers are written in the [settings file](settings.md#the-settings-file).
 This one paints the word "error" red:

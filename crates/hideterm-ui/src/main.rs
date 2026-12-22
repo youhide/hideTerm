@@ -20,6 +20,8 @@ mod macos;
 mod notification;
 mod open_command;
 mod open_file;
+#[cfg(all(feature = "pictures", target_os = "macos"))]
+mod pictures;
 mod placement;
 mod sessions;
 mod settings_window;
@@ -234,6 +236,8 @@ fn main() {
         }
         requests.serve(asked, opening, cx);
         cx.activate(true);
+        #[cfg(all(feature = "pictures", target_os = "macos"))]
+        pictures::start(cx);
     });
 }
 

@@ -54,7 +54,7 @@ Open hideTerm and your usual shell is there, ready to type in. Try these:
 | Find any command by its name | Cmd-Shift-P | Ctrl-Shift-P |
 | Change the settings | Cmd-, | Ctrl-, |
 
-![A hideTerm window with two tabs; the first is split into three panes](../assets/screenshot.png)
+![A hideTerm window with three tabs; the first is split into three panes](../assets/screenshot.webp)
 
 On Windows and Linux, most of hideTerm's shortcuts take Shift or Alt as well,
 because plain Ctrl combinations such as Ctrl-C belong to the programs you run.
@@ -66,7 +66,7 @@ Cmd-Shift-P (Ctrl-Shift-P), type a few letters of what you want, such as
 "split", and press Enter. It also opens tabs with your
 [profiles](settings.md#profiles) and tries out [themes](appearance.md#themes).
 
-![The command palette listing themes](../assets/command-palette.png)
+![The command palette listing themes](../assets/command-palette.webp)
 
 **The right-click menu** has what you need most on the text under the mouse:
 copy, paste, find, split and, over a link, open or copy it.

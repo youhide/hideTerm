@@ -16,7 +16,7 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![Status](https://img.shields.io/badge/status-early%20development-yellow)
 
-<img src="docs/assets/screenshot.png" width="760" alt="hideTerm window with two tabs; the first is split into vim, git log and top">
+<img src="docs/assets/screenshot.webp" width="760" alt="A hideTerm window on macOS with three tabs; the first is split into an editor, the git log and a list of files">
 
 <sub>On Linux, with the default dark theme (Dracula): two tabs, the first split three ways into <code>vim</code>, <code>git log</code> and <code>top</code>.</sub>
 
@@ -76,61 +76,61 @@ output) and WASM plugins.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/assets/colors.png" alt="hideTerm showing text styles, the 256-color palette, a truecolor gradient, box drawing, Japanese text, emoji and colored ls output"></td>
-<td width="50%"><img src="docs/assets/command-palette.png" alt="The command palette listing themes"></td>
+<td width="50%"><img src="docs/assets/colors.webp" alt="hideTerm showing text styles, the 256-color palette, a truecolor gradient, box drawing, Japanese text, emoji and colored ls output"></td>
+<td width="50%"><img src="docs/assets/command-palette.webp" alt="The command palette listing themes"></td>
 </tr>
 <tr>
 <td><sub>Colors, text styles, wide characters and emoji.</sub></td>
 <td><sub>The command palette: every command, theme and profile.</sub></td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/assets/screenshot-light.png" alt="hideTerm in light mode with the Alucard theme: vim, git log and top in split panes"></td>
+<td colspan="2"><img src="docs/assets/screenshot-light.webp" alt="hideTerm in light mode with the Alucard theme: an editor, the git log and a list of files in split panes"></td>
 </tr>
 <tr>
 <td colspan="2"><sub>In light mode, hideTerm switches to Alucard, Dracula's light variant.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/settings.png" alt="The settings window: a gallery of themes, each shown as a small terminal"></td>
-<td width="50%"><img src="docs/assets/settings-text.png" alt="The settings window's Text section: font, size, line height, ligatures and a live preview"></td>
+<td width="50%"><img src="docs/assets/settings.webp" alt="The settings window: a gallery of themes, each shown as a small terminal"></td>
+<td width="50%"><img src="docs/assets/settings-text.webp" alt="The settings window's Text section: font, size, line height, ligatures and a live preview"></td>
 </tr>
 <tr>
 <td><sub>Settings: pick a theme from the gallery, for light and dark mode.</sub></td>
 <td><sub>Fonts, with a live preview. Every change is saved to <code>config.toml</code>.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/shell-integration.png" alt="Commands in bash, each prompt marked with a green dot when it succeeded and a red one when it failed"></td>
-<td width="50%"><img src="docs/assets/images.png" alt="The hideTerm logo shown inline with iTerm2's protocol and kitty's, and a rainbow drawn with sixel"></td>
+<td width="50%"><img src="docs/assets/shell-integration.webp" alt="Commands in bash, each prompt marked with a green dot when it succeeded and a red one when it failed"></td>
+<td width="50%"><img src="docs/assets/images.webp" alt="The hideTerm logo shown inline with iTerm2's protocol and kitty's, and a rainbow drawn with sixel"></td>
 </tr>
 <tr>
 <td><sub>Shell integration: each command marked by how it ended. Jump between them, or copy one's output.</sub></td>
 <td><sub>Inline images with iTerm2's protocol, kitty's and sixel.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/triggers.png" alt="Build output where triggers color error and FAILED in red and a warning in yellow"></td>
-<td width="50%"><img src="docs/assets/open-file.png" alt="A compiler error whose file path is underlined, ready to open in the editor at its line"></td>
+<td width="50%"><img src="docs/assets/triggers.webp" alt="Build output where triggers color error and FAILED in red and a warning in yellow"></td>
+<td width="50%"><img src="docs/assets/open-file.webp" alt="A compiler error whose file path is underlined, ready to open in the editor at its line"></td>
 </tr>
 <tr>
 <td><sub>Triggers: color what a pattern matches, or notify, ring or run a command.</sub></td>
 <td><sub>Cmd-click a path to open it in your editor, at the line printed after it.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/instant-replay.png" alt="Instant replay showing a loop's output from seconds ago, before the screen was cleared, with a timeline along the bottom"></td>
-<td width="50%"><img src="docs/assets/context-menu.png" alt="The right-click menu over a link: open or copy it, copy, paste, find, instant replay, splits, settings"></td>
+<td width="50%"><img src="docs/assets/instant-replay.webp" alt="Instant replay showing a loop's output from seconds ago, before the screen was cleared, with a timeline along the bottom"></td>
+<td width="50%"><img src="docs/assets/context-menu.webp" alt="The right-click menu over a link: open or copy it, copy, paste, find, instant replay, splits, settings"></td>
 </tr>
 <tr>
 <td><sub>Instant replay: go back in time and see the screen as it was, even after <code>clear</code>.</sub></td>
 <td><sub>The right-click menu, with each command's keys.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/tmux.png" alt="A tmux session attached with tmux -CC: its windows are tabs and its two panes a native split"></td>
-<td width="50%"><img src="docs/assets/quick-select.png" alt="Quick select's labels over git hashes, a URL, a UUID, an address and a file path"></td>
+<td width="50%"><img src="docs/assets/tmux.webp" alt="A tmux session attached with tmux -CC: its windows are tabs and its two panes a native split"></td>
+<td width="50%"><img src="docs/assets/quick-select.webp" alt="Quick select's labels over git hashes, a URL, a UUID, an address and a file path"></td>
 </tr>
 <tr>
 <td><sub><code>tmux -CC</code>: a tmux session's windows as tabs and its panes as splits, here or over ssh.</sub></td>
 <td><sub>Quick select: a label on everything worth copying; type it to copy, with Shift to open.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/command-blocks.png" alt="A failed command's block under the mouse: a red bar beside it, its exit status and time, and buttons to copy its output or command, rerun it or select it"></td>
+<td width="50%"><img src="docs/assets/command-blocks.webp" alt="A failed command's block under the mouse: a red bar beside it, its exit status and time, and buttons to copy its output or command, rerun it or select it"></td>
 <td width="50%"></td>
 </tr>
 <tr>

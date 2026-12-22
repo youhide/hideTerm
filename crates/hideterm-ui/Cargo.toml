@@ -16,6 +16,10 @@ path = "src/main.rs"
 name = "text"
 harness = false
 
+[features]
+# The app draws its own pictures: see scripts/pictures.sh.
+pictures = []
+
 [dependencies]
 anyhow.workspace = true
 dirs.workspace = true

@@ -22,7 +22,7 @@ And to one on a server:
 ssh server -t tmux -CC attach
 ```
 
-![A tmux session whose windows are tabs and whose two panes are a split](../assets/tmux.png)
+![A tmux session whose windows are tabs and whose two panes are a split](../assets/tmux.webp)
 
 - A new tab opens a tmux window, and a split splits the tmux pane.
 - Closing a pane or a tab closes it in tmux too.
