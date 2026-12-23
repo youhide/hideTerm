@@ -53,7 +53,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Snapshot tests of typical program output with `insta`.
 - [x] Property-based fuzzing with `proptest`: random bytes and near-valid escape sequences,
       mixed with resizes, scrolling and selection, never panic or break invariants.
-- [x] Parser throughput benchmarks with `criterion`, run and reported in CI.
+- [x] Parser throughput benchmarks with `criterion`, run by hand in the Benchmarks workflow.
 
 ## M3: everyday use
 
@@ -99,6 +99,8 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Instant replay: go back in time and see the screen as it was.
 - [x] tmux integration (`tmux -CC`): tmux windows and panes become native tabs and splits.
 - [x] Preferences window, writing to the same TOML file (done in M3).
+- [x] Tabs show what runs in them: the program's icon, a name that follows a
+      template or is typed by hand, and a mark for new output or the bell.
 - [x] New tabs and splits open in the current pane's directory (OSC 7, and
       the process's own directory on Linux).
 
@@ -133,7 +135,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
   offer to restart.
 - [ ] Performance: profile and optimize based on the M2 measurements.
 - [x] Website on GitHub Pages (`site/`, published to the `gh-pages` branch).
-- [ ] User documentation on the website.
+- [x] User documentation on the website.
 
 ## Backlog
 

@@ -23,10 +23,8 @@ Written in Rust and drawn on the GPU with [GPUI](https://gpui.rs).
 </div>
 
 > [!NOTE]
-> hideTerm is in early development. It runs your shell, colors and full-screen
-> apps like `vim`, with mouse selection, copy and paste, input methods, and
-> lines that reflow when the window is resized. Follow
-> along in the [roadmap](docs/ROADMAP.md).
+> hideTerm is young, and new versions come out often. Everything marked ✅
+> below works today; what comes next is in the [roadmap](docs/ROADMAP.md).
 
 ## Why hideTerm
 
@@ -40,7 +38,8 @@ Four pillars drive every decision:
 
 ### ⚡ Fluid
 No input lag, smooth scrolling, 120 Hz where the display allows it.
-Performance is a feature: it is measured, and it must not regress.
+Performance is a feature: benchmarks for throughput and input latency come
+with the code.
 
 </td>
 <td width="50%" valign="top">
@@ -58,15 +57,15 @@ integration, triggers, search, instant replay, and clickable file paths.
 ### 🎨 Beautiful and customizable
 Themes, ligatures, transparency and blur, an animated cursor, native-looking
 tabs and title bar. Everything adjustable, from a config file or the
-preferences window.
+settings window.
 
 </td>
 <td width="50%" valign="top">
 
 ### ✨ Modern
 Commands as blocks, a command palette, shells that survive quitting the app,
-the newest protocols (kitty keyboard and graphics, synchronized
-output) and WASM plugins.
+and the newest protocols (kitty keyboard and graphics, synchronized
+output).
 
 </td>
 </tr>
@@ -149,9 +148,10 @@ output) and WASM plugins.
 | ✅ | Mouse selection, copy and paste, mouse support in apps | M2 |
 | ✅ | Lines reflow when the window is resized | M2 |
 | ✅ | Dead keys and input methods (Japanese, Chinese, Korean) | M2 |
-| ✅ | `vttest`, snapshot and fuzz tests, throughput and input latency benchmarks in CI | M2 |
+| ✅ | `vttest`, snapshot and fuzz tests, throughput and input latency benchmarks | M2 |
 | ✅ | Tabs and splits, with keyboard navigation and draggable dividers | M3 |
 | ✅ | Drag tabs between windows: reorder, tear out, join | M4 |
+| ✅ | Tabs show the icon and name of what runs in them, and mark activity; rename them, or choose how they are named | M4 |
 | ✅ | Profiles and themes (including `.itermcolors` import), live reload | M3 |
 | ✅ | Light and dark themes that follow the system; built-in theme gallery | M3 |
 | ✅ | Command palette and configurable key bindings | M3 |
@@ -177,6 +177,7 @@ output) and WASM plugins.
 | ✅ | Command blocks: each command and its output as a unit, with its status, time, copy and rerun | M5 |
 | ✅ | Releases for macOS, Windows and Linux, and updates from inside the app | M6 |
 | ✅ | Persistent sessions: shells survive quitting, crashes and updates | M5 |
+| ✅ | Commands from other programs in a new tab: `hideterm -e`, and scripts opened with hideTerm on macOS | M5 |
 | 🗓️ | WASM plugins | M5 |
 
 ✅ done · 🚧 in progress · 🗓️ planned. The full list is in the [roadmap](docs/ROADMAP.md).

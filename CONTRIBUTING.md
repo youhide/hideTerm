@@ -61,8 +61,9 @@ PROPTEST_CASES=30000 cargo test -p hideterm-core --release --test robustness
 
 ### Benchmarks
 
-CI reports the parser's throughput on every push (see the Benchmarks job's
-summary). To measure locally, and to compare a change against the last run:
+The Benchmarks workflow, run by hand, reports the parser's throughput and the
+input latency in its summary. To measure locally, and to compare a change
+against the last run:
 
 ```bash
 cargo bench -p hideterm-core
