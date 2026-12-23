@@ -12,7 +12,7 @@ there, works, and so does a newer bash from Homebrew.
 A dot beside each prompt is **green** when its command succeeded and **red**
 when it failed.
 
-![Commands in bash, each prompt marked with a green or a red dot](../assets/shell-integration.webp)
+![Commands in zsh, each prompt marked with a green or a red dot](../assets/shell-integration.webp)
 
 Put the mouse over a command or its output to see its *block*: how it ended,
 how long it took, and buttons to:

@@ -146,7 +146,7 @@ audible_bell = true          # Play the system's alert sound when it rings.
   and names the command: zsh and fish always report it; bash reports it
   when the command goes into its history, so not for commands that
   `HISTCONTROL` leaves out.
-- **When a program asks**: `printf '\e]9;Build done\a'` (iTerm2's form) or
+- **When a program asks**: `printf '\e]9;Build done\a'` (OSC 9) or
   `printf '\e]777;notify;Title;Body\a'` (rxvt's). ConEmu's OSC 9 progress
   codes are not notifications.
 
@@ -251,7 +251,7 @@ next start. See [Quitting and updates](guide/sessions.md).
 
 ## Pictures from programs
 
-Programs can draw pictures with iTerm2's protocol (OSC 1337 `File=`), kitty's
+Programs can draw pictures with OSC 1337 (`File=`, what `imgcat` sends), kitty's
 graphics protocol or sixel. Not supported yet, of kitty's: shared memory,
 animation, Unicode placeholders and relative placements. Pictures larger than
 8192 pixels on a side are refused.
@@ -267,8 +267,8 @@ Default, Nord, One Dark, Solarized Dark, Solarized Light, Tokyo Night.
 Your own themes go in a `[themes]` table, or as files in the `themes` folder
 next to `config.toml`:
 
-- `<name>.itermcolors`: a color preset exported from iTerm2, or downloaded
-  from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes).
+- `<name>.itermcolors`: a color preset in that format, such as those of
+  [this collection](https://github.com/mbadolato/iTerm2-Color-Schemes).
 - `<name>.toml`: the same fields as a `[themes.<name>]` table.
 
 ```toml

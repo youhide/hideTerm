@@ -43,7 +43,7 @@ Depends: libc6, libfontconfig1, libfreetype6, libxkbcommon0, libxkbcommon-x11-0,
 Maintainer: hideTerm contributors <noreply@github.com>
 Homepage: https://github.com/youhide/hideTerm
 Description: A fast, beautiful terminal
- hideTerm is a GPU-accelerated terminal in the spirit of iTerm2, for macOS,
+ hideTerm is a fast, beautiful terminal drawn on the GPU, for macOS,
  Windows and Linux: tabs and splits, themes, shell integration, inline
  images, triggers, instant replay and tmux integration.
 CONTROL
@@ -66,7 +66,7 @@ URL: https://github.com/youhide/hideTerm
 Requires: libvulkan.so.1()(64bit)
 
 %description
-hideTerm is a GPU-accelerated terminal in the spirit of iTerm2, for macOS,
+hideTerm is a fast, beautiful terminal drawn on the GPU, for macOS,
 Windows and Linux: tabs and splits, themes, shell integration, inline
 images, triggers, instant replay and tmux integration.
 

@@ -4,9 +4,9 @@
 
 # hideTerm
 
-**The fluidity and features of iTerm2, on macOS, Windows and Linux.**
+**A fast, beautiful terminal for macOS, Windows and Linux.**
 
-A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
+Written in Rust and drawn on the GPU with [GPUI](https://gpui.rs).
 
 **[Website](https://youhide.github.io/hideTerm/)** · **[Download](https://github.com/youhide/hideTerm/releases/latest)** · **[Guide](https://youhide.github.io/hideTerm/docs/)** · **[Roadmap](docs/ROADMAP.md)**
 
@@ -18,7 +18,7 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
 <img src="docs/assets/screenshot.webp" width="760" alt="A hideTerm window on macOS with three tabs; the first is split into an editor, the git log and a list of files">
 
-<sub>On Linux, with the default dark theme (Dracula): two tabs, the first split three ways into <code>vim</code>, <code>git log</code> and <code>top</code>.</sub>
+<sub>On macOS, with the default dark theme (Dracula): three tabs, the first split into <code>nvim</code>, <code>git log</code> and <code>git diff</code>.</sub>
 
 </div>
 
@@ -30,8 +30,8 @@ A GPU-accelerated terminal written in Rust, built on [GPUI](https://gpui.rs).
 
 ## Why hideTerm
 
-iTerm2 is wonderful, but it only exists on macOS. hideTerm brings what makes it
-great to every platform, plus what modern terminals have added since.
+A terminal should be as good on Windows and Linux as it is on macOS. hideTerm
+is the same on all three, with everything a day in the terminal asks for.
 Four pillars drive every decision:
 
 <table>
@@ -45,7 +45,7 @@ Performance is a feature: it is measured, and it must not regress.
 </td>
 <td width="50%" valign="top">
 
-### 🧰 iTerm's features, everywhere
+### 🧰 Complete, everywhere
 Tabs, splits and profiles; drag a tab by its icon to reorder it, tear it
 out into a window of its own, or join it to another window. Hotkey window. `tmux -CC` integration. Shell
 integration, triggers, search, instant replay, and clickable file paths.
@@ -76,7 +76,7 @@ output) and WASM plugins.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/assets/colors.webp" alt="hideTerm showing text styles, the 256-color palette, a truecolor gradient, box drawing, Japanese text, emoji and colored ls output"></td>
+<td width="50%"><img src="docs/assets/colors.webp" alt="hideTerm showing text styles, the 256-color palette, a truecolor gradient, box drawing, Japanese text and emoji"></td>
 <td width="50%"><img src="docs/assets/command-palette.webp" alt="The command palette listing themes"></td>
 </tr>
 <tr>
@@ -98,23 +98,23 @@ output) and WASM plugins.
 <td><sub>Fonts, with a live preview. Every change is saved to <code>config.toml</code>.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/shell-integration.webp" alt="Commands in bash, each prompt marked with a green dot when it succeeded and a red one when it failed"></td>
-<td width="50%"><img src="docs/assets/images.webp" alt="The hideTerm logo shown inline with iTerm2's protocol and kitty's, and a rainbow drawn with sixel"></td>
+<td width="50%"><img src="docs/assets/shell-integration.webp" alt="Commands in zsh, each prompt marked with a green dot when it succeeded and a red one when it failed"></td>
+<td width="50%"><img src="docs/assets/images.webp" alt="The hideTerm logo shown inline, and a colorful wave drawn with sixel"></td>
 </tr>
 <tr>
 <td><sub>Shell integration: each command marked by how it ended. Jump between them, or copy one's output.</sub></td>
-<td><sub>Inline images with iTerm2's protocol, kitty's and sixel.</sub></td>
+<td><sub>Inline images, kitty's graphics protocol and sixel.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/assets/triggers.webp" alt="Build output where triggers color error and FAILED in red and a warning in yellow"></td>
-<td width="50%"><img src="docs/assets/open-file.webp" alt="A compiler error whose file path is underlined, ready to open in the editor at its line"></td>
+<td width="50%"><img src="docs/assets/open-file.webp" alt="Search results with a file path underlined, ready to open in the editor at its line"></td>
 </tr>
 <tr>
 <td><sub>Triggers: color what a pattern matches, or notify, ring or run a command.</sub></td>
 <td><sub>Cmd-click a path to open it in your editor, at the line printed after it.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/assets/instant-replay.webp" alt="Instant replay showing a loop's output from seconds ago, before the screen was cleared, with a timeline along the bottom"></td>
+<td width="50%"><img src="docs/assets/instant-replay.webp" alt="Instant replay showing the screen as it was seconds ago, with a timeline along the bottom"></td>
 <td width="50%"><img src="docs/assets/context-menu.webp" alt="The right-click menu over a link: open or copy it, copy, paste, find, instant replay, splits, settings"></td>
 </tr>
 <tr>
@@ -123,7 +123,7 @@ output) and WASM plugins.
 </tr>
 <tr>
 <td width="50%"><img src="docs/assets/tmux.webp" alt="A tmux session attached with tmux -CC: its windows are tabs and its two panes a native split"></td>
-<td width="50%"><img src="docs/assets/quick-select.webp" alt="Quick select's labels over git hashes, a URL, a UUID, an address and a file path"></td>
+<td width="50%"><img src="docs/assets/quick-select.webp" alt="Quick select's labels over git hashes, URLs and file paths"></td>
 </tr>
 <tr>
 <td><sub><code>tmux -CC</code>: a tmux session's windows as tabs and its panes as splits, here or over ssh.</sub></td>
@@ -167,7 +167,7 @@ output) and WASM plugins.
 | ✅ | Shell integration: marks by each command's exit status, jump between commands, copy a command's output | M4 |
 | ✅ | Hotkey window: a terminal that drops down with a global shortcut | M4 |
 | ✅ | Notifications when a long command ends or a program asks; visual bell | M4 |
-| ✅ | Inline images: iTerm's, kitty's and sixel | M4 |
+| ✅ | Inline images: OSC 1337, kitty's and sixel | M4 |
 | ✅ | Click a file path to open it in your editor, at the line printed after it | M4 |
 | ✅ | Triggers: a pattern in the output highlights, notifies, rings or runs a command | M4 |
 | ✅ | Instant replay: see the screen as it was seconds or minutes ago | M4 |
@@ -273,8 +273,7 @@ For working on it:
 
 hideTerm stands on the shoulders of [GPUI](https://gpui.rs) from the Zed team,
 [`vte`](https://github.com/alacritty/vte) from Alacritty and
-[`portable-pty`](https://github.com/wezterm/wezterm) from WezTerm, and is
-inspired by [iTerm2](https://iterm2.com).
+[`portable-pty`](https://github.com/wezterm/wezterm) from WezTerm.
 
 ## License
 

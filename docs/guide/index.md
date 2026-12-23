@@ -1,8 +1,7 @@
 # Getting started
 
-hideTerm is a terminal for macOS, Windows and Linux, with the features people
-love in iTerm2 on all three. This page installs it and shows the first things
-worth knowing.
+hideTerm is a fast, beautiful terminal that works the same on macOS, Windows
+and Linux. This page installs it and shows the first things worth knowing.
 
 ## Install
 

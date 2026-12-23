@@ -49,7 +49,7 @@ File paths work too, when the file exists. If a line number follows the path,
 as in `src/main.rs:12:5` in a compiler's error, your editor opens right at
 that line.
 
-![A compiler error whose file path is underlined, ready to open in the editor](../assets/open-file.webp)
+![Search results with a file path underlined, ready to open in the editor](../assets/open-file.webp)
 
 To choose the editor, write its name in **Open files with**, in the
 **Terminal** section of the settings: `code`, `cursor`, `zed`, `subl`,
@@ -69,7 +69,7 @@ numbers. Press Cmd-Shift-Space (Ctrl-Shift-Space), then type a label:
 
 Esc, or any key that is no label, puts the labels away.
 
-![Quick Select's labels over git hashes, a web address and a file path](../assets/quick-select.webp)
+![Quick Select's labels over git hashes, web addresses and file paths](../assets/quick-select.webp)
 
 ## Look back in time
 
@@ -97,7 +97,7 @@ Programs that draw pictures in the terminal work in hideTerm, among them
 `imgcat`, `kitten icat`, `chafa` and `img2sixel`. The pictures scroll with the
 text.
 
-![A picture drawn in the terminal in three ways](../assets/images.webp)
+![The hideTerm logo and a colorful wave drawn in the terminal](../assets/images.webp)
 
 ## Make the text bigger or smaller
 

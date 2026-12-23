@@ -1942,7 +1942,7 @@ impl SettingsWindow {
         if cfg!(any(target_os = "macos", target_os = "windows")) {
             out.push(row(
                 "Tabs in the title bar",
-                Some("Tabs take the title bar's place, as in iTerm2. For new windows."),
+                Some("Tabs take the title bar's place. For new windows."),
                 toggle(
                     "tabs-in-titlebar",
                     s.window.tabs_in_titlebar,
@@ -2469,7 +2469,7 @@ impl SettingsWindow {
             ),
             row(
                 "Copy on select",
-                Some("Selecting text copies it, as in iTerm2."),
+                Some("Selecting text copies it, with no shortcut."),
                 toggle(
                     "copy-on-select",
                     s.terminal.copy_on_select,

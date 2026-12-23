@@ -20,12 +20,12 @@ and Tokyo Night.
 To try a theme without changing your settings, open the command palette and
 type "theme". It lasts until you quit.
 
-### Use an iTerm2 theme
+### Add a theme
 
-hideTerm reads iTerm2's `.itermcolors` files. Export yours from iTerm2, or
-choose among the hundreds in
-[iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes), and
-put the file in the `themes` folder:
+hideTerm reads `.itermcolors` files, a common format for terminal colors. Use
+one you already have, or choose among the hundreds in
+[this collection](https://github.com/mbadolato/iTerm2-Color-Schemes), and put
+the file in the `themes` folder:
 
 | System | Folder |
 |---|---|

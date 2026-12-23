@@ -4,7 +4,7 @@ Every milestone ends with something that works and can be used or tested on all
 three platforms. Order matters more than dates.
 
 The four pillars (see the [README](../README.md#why-hideterm)) decide what gets
-in: **fluidity**, **iTerm's features everywhere**, **beautiful and
+in: **fluidity**, **complete everywhere**, **beautiful and
 customizable**, and **modern**.
 
 ## M0: foundation ✅
@@ -45,7 +45,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Mouse selection (drag, double-click word, triple-click line, Shift to select over
       mouse apps), copy on select, copy and paste shortcuts, middle-click paste.
 - [x] Reflow lines on resize (the primary screen; full-screen apps redraw the alternate one).
-- [x] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS (off by default, as in iTerm2).
+- [x] IME (dead keys, Japanese, Chinese) and Option as Meta on macOS (off by default).
 - [x] Synchronized output (mode 2026), curly and colored underlines, OSC 52 (clipboard).
 - [x] Window title (OSC 0/2), palette queries and changes (OSC 4/10/11/12), reverse video (DECSCNM).
 - [x] `vttest`: cursor movement, screen features, scroll regions, origin mode and renditions pass.
@@ -77,11 +77,11 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Adjustable padding and line spacing; light/dark themes that follow the system;
       blinking cursor; dimmed panes without focus.
 - [x] Background picture, with how strongly it shows and how it fits.
-- [x] Tabs in the title bar, as in iTerm2 (macOS and Windows).
+- [x] Tabs in the title bar (macOS and Windows).
 - [x] Animated cursor: it glides to where it goes as you type and edit.
 - [x] Built-in theme gallery (Catppuccin, Dracula, Solarized, Tokyo Night...).
 
-## M4: the iTerm touch
+## M4: the power tools
 
 - [x] Scrollback search: every match highlighted, older and newer, case
       sensitivity, and it keeps up while the program writes.
@@ -92,7 +92,7 @@ Enough to use `vim`, `htop`, `less` and `git` without surprises.
 - [x] Triggers: a regex on the output fires a highlight, a notification or a command.
 - [x] Links (OSC 8 and detected URLs): underlined while Cmd (Ctrl elsewhere)
       is held, opened with a click.
-- [x] Inline images: iTerm's protocol (OSC 1337), kitty and sixel.
+- [x] Inline images: OSC 1337, kitty and sixel.
 - [x] System notifications: when a long command ends, when a program asks
   (OSC 9, OSC 777), on the bell; and a visual bell.
 - [x] Semantic history: clicking a file path opens it in the editor.
