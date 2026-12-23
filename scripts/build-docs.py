@@ -144,12 +144,14 @@ TEMPLATE = """<!DOCTYPE html>
 
   <footer>
     <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
-    <p>Made with Rust and <a href="https://gpui.rs">GPUI</a> by <a href="https://github.com/youhide">Youri Theodora Kopoulos Kirchner Mattar</a>. MIT or Apache-2.0.</p>
-    <nav>
+    <p>Made with Rust by <a href="https://github.com/youhide">youhide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
       <a href="{github}">GitHub</a>
+      <a href="index.html">Docs</a>
       <a href="{sponsor}">Sponsor</a>
       <a href="{github}/issues">Issues</a>
     </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
   </footer>
 
   <script src="../docs.js" defer></script>
