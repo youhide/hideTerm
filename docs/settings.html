@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings and profiles · hideTerm docs</title>
+  <meta name="description" content="The settings window, profiles and changing shortcuts.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html" aria-current="page">Settings and profiles</a><ul class="toc"><li><a href="#the-settings-window">The settings window</a></li><li><a href="#profiles">Profiles</a></li><li><a href="#what-new-tabs-run">What new tabs run</a></li><li><a href="#change-a-shortcut">Change a shortcut</a></li><li><a href="#the-settings-file">The settings file</a></li></ul></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="settings-and-profiles">Settings and profiles<a class="anchor" href="#settings-and-profiles" title="Permanent link">#</a></h1>
+<h2 id="the-settings-window">The settings window<a class="anchor" href="#the-settings-window" title="Permanent link">#</a></h2>
+<p>Open it with Cmd-, on macOS or Ctrl-, on Windows and Linux. Each change
+applies at once, in every window, and is saved for you. A <strong>Reset</strong> button
+shows beside what you changed, to go back to the default.</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>What is there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Appearance</strong></td>
+<td>Theme, transparency, blur and background picture</td>
+</tr>
+<tr>
+<td><strong>Text</strong></td>
+<td>Font, size, line height and ligatures</td>
+</tr>
+<tr>
+<td><strong>Window</strong></td>
+<td>Room around the text, size of new windows, tabs in the title bar</td>
+</tr>
+<tr>
+<td><strong>Cursor</strong></td>
+<td>Shape, blinking and gliding</td>
+</tr>
+<tr>
+<td><strong>Terminal</strong></td>
+<td>What new tabs run and where, your editor, scrollback, selection, command blocks, keeping shells running</td>
+</tr>
+<tr>
+<td><strong>Tabs</strong></td>
+<td>What each tab is called and what it shows</td>
+</tr>
+<tr>
+<td><strong>Notifications</strong></td>
+<td>What to tell you about, and the bell</td>
+</tr>
+<tr>
+<td><strong>Keys</strong></td>
+<td>Every shortcut</td>
+</tr>
+<tr>
+<td><strong>Hotkey Window</strong></td>
+<td>The terminal that drops down from the top of the screen</td>
+</tr>
+<tr>
+<td><strong>Updates</strong></td>
+<td>Your version, and whether to look for new ones</td>
+</tr>
+</tbody>
+</table>
+<h2 id="profiles">Profiles<a class="anchor" href="#profiles" title="Permanent link">#</a></h2>
+<p>A profile is a set of settings with a name. Use them to tell things apart: a
+red theme for the production server, a bigger font for presentations, a tab
+that starts in your project's folder.</p>
+<ol>
+<li>In the settings window, click <strong>New Profile</strong> and type a name.</li>
+<li>With the profile selected, change what you want in any section. What you do
+   not change stays as in the Default profile, even if you change that later.</li>
+<li>To open a tab with it, type its name in the command palette and pick <strong>New
+   Tab with Profile</strong>.</li>
+</ol>
+<p><strong>Use for New Tabs</strong> makes a profile the one that new tabs and windows open
+with. <strong>Delete Profile</strong> removes it. A split keeps the profile of the pane you
+split.</p>
+<p>Shortcuts, the hotkey window and updates are the same for all profiles.</p>
+<h2 id="what-new-tabs-run">What new tabs run<a class="anchor" href="#what-new-tabs-run" title="Permanent link">#</a></h2>
+<p>In the <strong>Terminal</strong> section:</p>
+<ul>
+<li><strong>Command</strong> is the program that new tabs run. Empty, it is your usual shell.
+  On Windows, for instance, write <code>pwsh</code> or <code>wsl</code>.</li>
+<li><strong>Working directory</strong> is where they start.</li>
+<li><strong>Open new tabs where you are</strong> starts them in the current folder instead,
+  when you already have a tab open.</li>
+<li><strong>Option as Meta</strong>, on macOS, is for Emacs and for shell shortcuts such as
+  Option-B and Option-F: Option stops typing symbols.</li>
+</ul>
+<p>Press Enter to save what you write in the first two.</p>
+<h2 id="change-a-shortcut">Change a shortcut<a class="anchor" href="#change-a-shortcut" title="Permanent link">#</a></h2>
+<p>In the <strong>Keys</strong> section, look for the command, click its shortcut and press the
+new keys. If another command had them, hideTerm tells you which.</p>
+<ul>
+<li><strong>Esc</strong> leaves it as it was.</li>
+<li><strong>Backspace</strong> removes the shortcut.</li>
+<li><strong>Reset All</strong> brings back every default.</li>
+</ul>
+<p><a href="shortcuts.html">Keyboard shortcuts</a> lists them all.</p>
+<h2 id="the-settings-file">The settings file<a class="anchor" href="#the-settings-file" title="Permanent link">#</a></h2>
+<p>Everything you change goes to a text file, <code>config.toml</code>, that you can also
+edit, copy to another computer or keep with your dotfiles. <strong>Edit
+config.toml…</strong> in the settings window opens it, with every setting explained.</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Where it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS and Linux</td>
+<td><code>~/.config/hideterm/config.toml</code></td>
+</tr>
+<tr>
+<td>Windows</td>
+<td><code>%APPDATA%\hideterm\config.toml</code></td>
+</tr>
+</tbody>
+</table>
+<p>hideTerm applies the file as soon as you save it. If there is a mistake, a
+notice says what and where, and the last good settings stay until you fix it.</p>
+<p>A few things are only in the file: triggers, environment variables, extra
+fonts for missing characters and themes you write yourself. The
+<a href="configuration.html">settings file reference</a> explains every line.</p>
+      </article>
+      <nav class="pager"><a class="prev" href="appearance.html"><span>Previous</span>Themes and appearance</a><a class="next" href="shortcuts.html"><span>Next</span>Keyboard shortcuts</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/settings.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>

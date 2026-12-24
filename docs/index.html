@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting started · hideTerm docs</title>
+  <meta name="description" content="Install hideTerm and take the first steps.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html" aria-current="page">Getting started</a><ul class="toc"><li><a href="#install">Install</a></li><li><a href="#your-first-minutes">Your first minutes</a></li><li><a href="#finding-your-way">Finding your way</a></li><li><a href="#make-it-yours">Make it yours</a></li><li><a href="#what-to-read-next">What to read next</a></li></ul></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="getting-started">Getting started<a class="anchor" href="#getting-started" title="Permanent link">#</a></h1>
+<p>hideTerm is a fast, beautiful terminal that works the same on macOS, Windows
+and Linux. This page installs it and shows the first things worth knowing.</p>
+<h2 id="install">Install<a class="anchor" href="#install" title="Permanent link">#</a></h2>
+<h3 id="macos">macOS<a class="anchor" href="#macos" title="Permanent link">#</a></h3>
+<p>With <a href="https://brew.sh">Homebrew</a>:</p>
+<pre><code class="language-bash">brew install --cask youhide/tap/hideterm
+</code></pre>
+<p>Or download the <a href="https://github.com/youhide/hideTerm/releases/latest/download/hideTerm-macos-universal.dmg"><code>.dmg</code></a>,
+open it and drag hideTerm to Applications. It runs on Apple silicon and Intel
+Macs, from macOS 12 on.</p>
+<h3 id="windows">Windows<a class="anchor" href="#windows" title="Permanent link">#</a></h3>
+<p>Download the <a href="https://github.com/youhide/hideTerm/releases/latest/download/hideTerm-windows-x86_64-setup.exe">installer</a>
+and run it. It installs for your user, with no administrator prompt, and adds
+hideTerm to the Start menu. The installer is not signed yet, so Windows shows
+a SmartScreen notice the first time: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+<p>To use hideTerm without installing it, unzip the
+<a href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm-windows-x86_64.zip">portable version</a>
+and run <code>hideterm.exe</code>.</p>
+<h3 id="linux">Linux<a class="anchor" href="#linux" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>File</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Debian, Ubuntu</td>
+<td><a href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm_amd64.deb"><code>.deb</code></a></td>
+<td><code>sudo apt install ./hideterm_amd64.deb</code></td>
+</tr>
+<tr>
+<td>Fedora</td>
+<td><a href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm.x86_64.rpm"><code>.rpm</code></a></td>
+<td><code>sudo dnf install ./hideterm.x86_64.rpm</code></td>
+</tr>
+<tr>
+<td>openSUSE</td>
+<td><a href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm.x86_64.rpm"><code>.rpm</code></a></td>
+<td><code>sudo zypper install ./hideterm.x86_64.rpm</code></td>
+</tr>
+<tr>
+<td>Any other</td>
+<td><a href="https://github.com/youhide/hideTerm/releases/latest/download/hideTerm-x86_64.AppImage">AppImage</a></td>
+<td><code>chmod +x hideTerm-x86_64.AppImage</code>, then run it</td>
+</tr>
+<tr>
+<td>Any other</td>
+<td><a href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm-linux-x86_64.tar.gz"><code>.tar.gz</code></a></td>
+<td>Unpack it and run <code>bin/hideterm</code></td>
+</tr>
+</tbody>
+</table>
+<p>The Windows and Linux packages are for 64-bit Intel and AMD computers.</p>
+<h2 id="your-first-minutes">Your first minutes<a class="anchor" href="#your-first-minutes" title="Permanent link">#</a></h2>
+<p>Open hideTerm and your usual shell is there, ready to type in. Try these:</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Open a tab</td>
+<td>Cmd-T</td>
+<td>Ctrl-Shift-T</td>
+</tr>
+<tr>
+<td>Split the pane, side by side</td>
+<td>Cmd-D</td>
+<td>Ctrl-Shift-E</td>
+</tr>
+<tr>
+<td>Split it, one above the other</td>
+<td>Cmd-Shift-D</td>
+<td>Ctrl-Shift-O</td>
+</tr>
+<tr>
+<td>Find text</td>
+<td>Cmd-F</td>
+<td>Ctrl-Shift-F</td>
+</tr>
+<tr>
+<td>Find any command by its name</td>
+<td>Cmd-Shift-P</td>
+<td>Ctrl-Shift-P</td>
+</tr>
+<tr>
+<td>Change the settings</td>
+<td>Cmd-,</td>
+<td>Ctrl-,</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="A hideTerm window with three tabs; the first is split into three panes" src="../assets/screenshot.webp" /></p>
+<p>On Windows and Linux, most of hideTerm's shortcuts take Shift or Alt as well,
+because plain Ctrl combinations such as Ctrl-C belong to the programs you run.</p>
+<h2 id="finding-your-way">Finding your way<a class="anchor" href="#finding-your-way" title="Permanent link">#</a></h2>
+<p><strong>The command palette</strong> lists every command with its shortcut. Open it with
+Cmd-Shift-P (Ctrl-Shift-P), type a few letters of what you want, such as
+"split", and press Enter. It also opens tabs with your
+<a href="settings.html#profiles">profiles</a> and tries out <a href="appearance.html#themes">themes</a>.</p>
+<p><img alt="The command palette listing themes" src="../assets/command-palette.webp" /></p>
+<p><strong>The right-click menu</strong> has what you need most on the text under the mouse:
+copy, paste, find, split and, over a link, open or copy it.</p>
+<p><strong>The menu</strong> is in the menu bar on macOS. On Windows and Linux it is the ☰
+button at the right of the tab bar.</p>
+<h2 id="make-it-yours">Make it yours<a class="anchor" href="#make-it-yours" title="Permanent link">#</a></h2>
+<p>Open the settings and pick a theme and a font: every change applies at once
+and is saved for you. <a href="appearance.html">Themes and appearance</a> covers the looks,
+and <a href="settings.html">Settings and profiles</a> the rest.</p>
+<h2 id="what-to-read-next">What to read next<a class="anchor" href="#what-to-read-next" title="Permanent link">#</a></h2>
+<ul>
+<li><a href="tabs-and-splits.html">Windows, tabs and splits</a>: arrange your work.</li>
+<li><a href="text.html">Working with text</a>: copy, search, open links and files, and look
+  back in time.</li>
+<li><a href="commands.html">Commands and notifications</a>: see how each command ended, and
+  be told when a long one is done.</li>
+<li><a href="troubleshooting.html">Troubleshooting</a>: when something is not right.</li>
+</ul>
+      </article>
+      <nav class="pager"><a class="next" href="tabs-and-splits.html"><span>Next</span>Windows, tabs and splits</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/index.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Working with text · hideTerm docs</title>
+  <meta name="description" content="Copy, find, open links and files, and look back in time.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html" aria-current="page">Working with text</a><ul class="toc"><li><a href="#select-and-copy">Select and copy</a></li><li><a href="#paste">Paste</a></li><li><a href="#scroll">Scroll</a></li><li><a href="#find">Find</a></li><li><a href="#open-links-and-files">Open links and files</a></li><li><a href="#copy-without-the-mouse">Copy without the mouse</a></li><li><a href="#look-back-in-time">Look back in time</a></li><li><a href="#pictures">Pictures</a></li><li><a href="#make-the-text-bigger-or-smaller">Make the text bigger or smaller</a></li></ul></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="working-with-text">Working with text<a class="anchor" href="#working-with-text" title="Permanent link">#</a></h1>
+<h2 id="select-and-copy">Select and copy<a class="anchor" href="#select-and-copy" title="Permanent link">#</a></h2>
+<p>Drag to select. Double-click selects a word, and a third click the whole line.
+Dragging past the top or the bottom of the pane scrolls as you select.</p>
+<p>What you select is copied right away. If you would rather copy yourself, turn
+off <strong>Copy on select</strong> in the <strong>Terminal</strong> section of the settings and use
+Cmd-C (Ctrl-Shift-C on Windows and Linux).</p>
+<p>Some programs, such as <code>vim</code>, <code>htop</code> or <code>tmux</code>, use the mouse themselves. Hold
+<strong>Shift</strong> while you drag to select text there.</p>
+<h2 id="paste">Paste<a class="anchor" href="#paste" title="Permanent link">#</a></h2>
+<p>Paste with Cmd-V (Ctrl-Shift-V or Shift-Insert on Windows and Linux). A middle
+click pastes too: on Linux, the text you selected last; on macOS and Windows,
+the clipboard.</p>
+<h2 id="scroll">Scroll<a class="anchor" href="#scroll" title="Permanent link">#</a></h2>
+<p>Scroll with the trackpad or the wheel to see what went by. hideTerm keeps
+10,000 lines in each pane; <strong>Scrollback</strong> in the <strong>Terminal</strong> section of the
+settings changes that.</p>
+<p><strong>Clear Scrollback</strong>, Cmd-K (Ctrl-Shift-K), throws away the lines above the
+screen.</p>
+<h2 id="find">Find<a class="anchor" href="#find" title="Permanent link">#</a></h2>
+<p>Press Cmd-F (Ctrl-Shift-F) and type. Every match is highlighted, on the screen
+and in the lines above it, and the bar shows how many there are. If you had
+something selected, the search starts with it.</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>Press</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Go to the match before (older)</td>
+<td>Enter, or Cmd-G (F3 on Windows and Linux)</td>
+</tr>
+<tr>
+<td>Go to the match after (newer)</td>
+<td>Shift-Enter, or Cmd-Shift-G (Shift-F3)</td>
+</tr>
+<tr>
+<td>Tell capital letters apart</td>
+<td>The <strong>Aa</strong> button</td>
+</tr>
+<tr>
+<td>Close the bar</td>
+<td>Esc</td>
+</tr>
+</tbody>
+</table>
+<h2 id="open-links-and-files">Open links and files<a class="anchor" href="#open-links-and-files" title="Permanent link">#</a></h2>
+<p>Hold <strong>Cmd</strong> (<strong>Ctrl</strong> on Windows and Linux) and the links under the mouse are
+underlined. Click one to open it. A web address opens in your browser.</p>
+<p>A program can hide any address behind any text, so hideTerm asks before it
+opens a link meant for another app, or a file that can run as a program.</p>
+<p>File paths work too, when the file exists. If a line number follows the path,
+as in <code>src/main.rs:12:5</code> in a compiler's error, your editor opens right at
+that line.</p>
+<p><img alt="Search results with a file path underlined, ready to open in the editor" src="../assets/open-file.webp" /></p>
+<p>To choose the editor, write its name in <strong>Open files with</strong>, in the
+<strong>Terminal</strong> section of the settings: <code>code</code>, <code>cursor</code>, <code>zed</code>, <code>subl</code>,
+<code>idea</code>, <code>nvim</code>, <code>vim</code> and others. Left empty, the file opens in the app your
+system picks. An editor that runs in the terminal, such as <code>nvim</code>, opens in a
+new tab. See <a href="configuration.html#opening-files">every way to set it</a>.</p>
+<h2 id="copy-without-the-mouse">Copy without the mouse<a class="anchor" href="#copy-without-the-mouse" title="Permanent link">#</a></h2>
+<p><strong>Quick Select</strong> puts a label on everything on the screen that is worth
+copying: web addresses, file paths, git hashes, IP addresses, UUIDs and long
+numbers. Press Cmd-Shift-Space (Ctrl-Shift-Space), then type a label:</p>
+<ul>
+<li><strong>the label</strong> copies the text;</li>
+<li><strong>the label with Shift</strong> opens a web address or a file, and types anything
+  else at the prompt.</li>
+</ul>
+<p>Esc, or any key that is no label, puts the labels away.</p>
+<p><img alt="Quick Select's labels over git hashes, web addresses and file paths" src="../assets/quick-select.webp" /></p>
+<h2 id="look-back-in-time">Look back in time<a class="anchor" href="#look-back-in-time" title="Permanent link">#</a></h2>
+<p><strong>Instant Replay</strong> shows the screen as it was moments ago, even after a
+program cleared it. Press Cmd-Alt-B (Ctrl-Shift-B), then:</p>
+<table>
+<thead>
+<tr>
+<th>Press</th>
+<th>To go</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>← →</td>
+<td>One step back or forward</td>
+</tr>
+<tr>
+<td>Shift-← Shift-→</td>
+<td>Five seconds back or forward</td>
+</tr>
+<tr>
+<td>Home, End</td>
+<td>To the oldest moment, or the latest</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>Back to now</td>
+</tr>
+</tbody>
+</table>
+<p>The wheel and the timeline at the bottom work too. Nothing stops while you
+look, and typing brings you back to now.</p>
+<p><img alt="Instant Replay showing a screen from seconds ago, with a timeline along the bottom" src="../assets/instant-replay.webp" /></p>
+<p>Each pane remembers its last 8 MB of output. <strong>Instant replay</strong>, in the
+<strong>Terminal</strong> section of the settings, keeps more, less or nothing.</p>
+<h2 id="pictures">Pictures<a class="anchor" href="#pictures" title="Permanent link">#</a></h2>
+<p>Programs that draw pictures in the terminal work in hideTerm, among them
+<code>imgcat</code>, <code>kitten icat</code>, <code>chafa</code> and <code>img2sixel</code>. The pictures scroll with the
+text.</p>
+<p><img alt="The hideTerm logo and a colorful wave drawn in the terminal" src="../assets/images.webp" /></p>
+<h2 id="make-the-text-bigger-or-smaller">Make the text bigger or smaller<a class="anchor" href="#make-the-text-bigger-or-smaller" title="Permanent link">#</a></h2>
+<p>Cmd-= and Cmd-- (Ctrl-= and Ctrl--) change the size of the text until you
+quit, and Cmd-0 (Ctrl-0) goes back. To change it for good, use <strong>Size</strong> in the
+<strong>Text</strong> section of the settings.</p>
+      </article>
+      <nav class="pager"><a class="prev" href="tabs-and-splits.html"><span>Previous</span>Windows, tabs and splits</a><a class="next" href="commands.html"><span>Next</span>Commands and notifications</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/text.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>

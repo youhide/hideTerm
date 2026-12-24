@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hideTerm: a fast, beautiful terminal for macOS, Windows and Linux</title>
+  <meta name="description" content="A fast, beautiful terminal written in Rust and drawn on the GPU. Tabs, splits, command blocks, inline images, tmux integration, a hotkey window and themes, on every platform.">
+  <meta name="theme-color" content="#16171f">
+  <meta property="og:title" content="hideTerm">
+  <meta property="og:description" content="A fast, beautiful terminal for macOS, Windows and Linux. Written in Rust, drawn on the GPU.">
+  <meta property="og:image" content="https://youhide.github.io/hideTerm/assets/screenshot.png">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="#top"><img src="tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#themes">Themes</a>
+      <a href="#download">Download</a>
+      <a href="docs/">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span><span class="stars" data-stars hidden></span>
+    </a>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <a class="pill" href="https://github.com/youhide/hideTerm/releases" data-release-pill>
+        <span class="dot"></span><span data-release-label>Open source · written in Rust</span><span class="arrow">→</span>
+      </a>
+      <h1>The terminal you'll<br><span class="grad">want to live in.</span></h1>
+      <p class="lede">Tabs, splits, command blocks and a hotkey window, the same on macOS, Windows and Linux. Drawn on the GPU, written in Rust, and beautiful from the first launch.</p>
+      <div class="cta">
+        <a class="btn primary" href="#download" data-primary-download>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+          <span data-primary-label>Download hideTerm</span>
+        </a>
+        <a class="btn ghost" href="https://github.com/youhide/hideTerm">Star on GitHub</a>
+      </div>
+      <p class="fine">Free · MIT or Apache-2.0 · <span data-platform-note>macOS, Windows and Linux</span></p>
+
+      <div class="showcase" data-tilt>
+        <div class="window shot">
+          <img src="assets/screenshot.webp" width="1120" height="700" alt="hideTerm on macOS with three tabs; the first split into an editor, the git log and a list of files">
+        </div>
+        <div class="glow" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <section class="stats reveal">
+      <div><strong>GPU</strong><span>drawn every frame, up to 120 Hz</span></div>
+      <div><strong>Rust</strong><span>fast, safe and lean on memory</span></div>
+      <div><strong>3</strong><span>platforms, one experience</span></div>
+      <div><strong>11</strong><span>built-in themes, plus your own</span></div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="head reveal">
+        <p class="kicker">Features</p>
+        <h2>Everything a terminal should do.<br><span class="muted">On every system, and then some.</span></h2>
+      </div>
+
+      <div class="bento">
+        <article class="card reveal">
+          <div class="copy">
+            <h3>Command blocks</h3>
+            <p>Every command and its output is a unit. See whether it passed and how long it took, then copy the output, copy the command or run it again with one click.</p>
+          </div>
+          <img src="assets/command-blocks.webp" alt="A command block with its status, duration and buttons" loading="lazy">
+        </article>
+        <article class="card reveal">
+          <div class="copy">
+            <h3>Quick select</h3>
+            <p>Every URL, path, hash and IP on screen gets a label. Type it and it's copied, or opened with Shift.</p>
+          </div>
+          <img src="assets/quick-select.webp" alt="Labels over URLs and paths" loading="lazy">
+        </article>
+        <article class="card reveal">
+          <div class="copy">
+            <h3>Pictures, right in the terminal</h3>
+            <p>Inline images, kitty's graphics protocol and sixel, so <code>imgcat</code>, <code>chafa</code> and plots just work.</p>
+          </div>
+          <img src="assets/images.webp" alt="An image drawn inline in the terminal" loading="lazy">
+        </article>
+        <article class="card reveal">
+          <div class="copy">
+            <h3>tmux, the native way</h3>
+            <p><code>tmux -CC</code> turns tmux windows and panes into real tabs and splits. Detach, reattach, keep working.</p>
+          </div>
+          <img src="assets/tmux.webp" alt="tmux panes as native splits" loading="lazy">
+        </article>
+        <article class="card reveal">
+          <div class="copy">
+            <h3>Instant replay</h3>
+            <p>Something scrolled by too fast or got cleared? Rewind the screen and see it as it was.</p>
+          </div>
+          <img src="assets/instant-replay.webp" alt="Instant replay scrubbing back in time" loading="lazy">
+        </article>
+        <article class="card reveal">
+          <div class="copy">
+            <h3>Settings that are a joy to use</h3>
+            <p>Themes, fonts, cursor, profiles and shortcuts in a real settings window. Every change lands in a plain TOML file, comments and all, and applies at once.</p>
+          </div>
+          <img src="assets/settings.webp" alt="The settings window with the theme gallery" loading="lazy">
+        </article>
+      </div>
+
+      <ul class="grid-list reveal">
+        <li><b>Hotkey window</b> drops down from the top of the screen with a global shortcut.</li>
+        <li><b>Shell integration</b> marks each prompt with its exit status and jumps between commands.</li>
+        <li><b>Tabs that tell you more</b>: the icon and name of what runs in each, and a dot when something new shows up.</li>
+        <li><b>Splits</b> with draggable dividers, and new ones open where you are.</li>
+        <li><b>Triggers</b> highlight, notify or run a command when a pattern shows up.</li>
+        <li><b>Click a path</b> to open it in your editor, right at the line.</li>
+        <li><b>Notifications</b> when a long command finishes while you're elsewhere.</li>
+        <li><b>Command palette</b> for every action, with fuzzy search.</li>
+        <li><b>Kitty keyboard protocol</b> so Neovim and Helix see every key.</li>
+        <li><b>Search the scrollback</b>, with every match highlighted.</li>
+        <li><b>Vibrancy, Acrylic and Mica</b>, transparency, blur and background pictures.</li>
+        <li><b>Smooth scrolling</b> and a cursor that glides as you type.</li>
+        <li><b>Shells that stay</b> when you quit, update or crash, just as you left them.</li>
+        <li><b>Opens from other programs</b>: <code>hideterm -e</code> runs a command in a new tab.</li>
+        <li><b>Updates itself</b> from GitHub releases, in one click.</li>
+      </ul>
+    </section>
+
+    <section id="themes" class="section themes">
+      <div class="head reveal">
+        <p class="kicker">Themes</p>
+        <h2>Gorgeous in the dark.<br><span class="muted">And in the light.</span></h2>
+        <p class="sub">Dracula by default, Alucard in light mode, following your system. Or pick from the gallery, import your own and give every profile its own look.</p>
+      </div>
+      <div class="theme-switch reveal" role="tablist">
+        <button role="tab" aria-selected="true" data-theme-shot="assets/screenshot.webp">Dracula</button>
+        <button role="tab" aria-selected="false" data-theme-shot="assets/screenshot-light.webp">Alucard</button>
+      </div>
+      <div class="window shot theme-window reveal">
+        <img data-theme-img src="assets/screenshot.webp" width="1120" height="700" alt="hideTerm in the selected theme" loading="lazy">
+      </div>
+      <div class="swatches reveal" aria-label="Built-in themes">
+        <span style="--a:#282a36;--b:#bd93f9;--c:#ff79c6">Dracula</span>
+        <span style="--a:#fffbeb;--b:#644ac9;--c:#a3144d">Alucard</span>
+        <span style="--a:#1e1e2e;--b:#cba6f7;--c:#f38ba8">Catppuccin Mocha</span>
+        <span style="--a:#eff1f5;--b:#8839ef;--c:#d20f39">Catppuccin Latte</span>
+        <span style="--a:#2e3440;--b:#88c0d0;--c:#b48ead">Nord</span>
+        <span style="--a:#282c34;--b:#61afef;--c:#c678dd">One Dark</span>
+        <span style="--a:#282828;--b:#fabd2f;--c:#fb4934">Gruvbox Dark</span>
+        <span style="--a:#1a1b26;--b:#7aa2f7;--c:#bb9af7">Tokyo Night</span>
+        <span style="--a:#002b36;--b:#268bd2;--c:#d33682">Solarized Dark</span>
+        <span style="--a:#fdf6e3;--b:#268bd2;--c:#d33682">Solarized Light</span>
+      </div>
+    </section>
+
+    <section class="section split reveal">
+      <div>
+        <p class="kicker">Built right</p>
+        <h2>Fast because it's built that way.</h2>
+        <p class="sub">A terminal core that knows nothing about windows, tested with snapshots, fuzzing and <code>vttest</code>. Parsing on its own thread, drawing once per frame on the GPU with <a href="https://gpui.rs">GPUI</a>. Benchmarks for throughput and keystroke latency come with the code.</p>
+        <a class="link" href="docs/settings.html">Make it yours →</a>
+      </div>
+      <div class="term" aria-label="Configuration example">
+        <div class="titlebar"><i></i><i></i><i></i><span>~/.config/hideterm/config.toml</span></div>
+<pre><code><span class="c"># Follows the system: dark and light</span>
+<span class="k">theme</span> = { <span class="k">dark</span> = <span class="s">"Dracula"</span>, <span class="k">light</span> = <span class="s">"Alucard"</span> }
+
+<span class="h">[font]</span>
+<span class="k">family</span> = <span class="s">"JetBrains Mono"</span>
+<span class="k">size</span> = <span class="n">14</span>
+<span class="k">ligatures</span> = <span class="n">true</span>
+
+<span class="h">[window]</span>
+<span class="k">opacity</span> = <span class="n">0.92</span>
+<span class="k">blur</span> = <span class="n">true</span>
+
+<span class="h">[hotkey_window]</span>
+<span class="k">key</span> = <span class="s">"alt-space"</span></code></pre>
+      </div>
+    </section>
+
+    <section id="download" class="section download">
+      <div class="head reveal">
+        <p class="kicker">Download</p>
+        <h2>Get hideTerm.</h2>
+        <p class="sub" data-version-note>Free and open source. Pick your system.</p>
+      </div>
+      <div class="dl-grid">
+        <a class="dl reveal" data-os="mac" data-asset="dmg" href="https://github.com/youhide/hideTerm/releases/latest/download/hideTerm-macos-universal.dmg">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.24 1.83-3.32 1.91-3.37-1.04-1.52-2.66-1.73-3.24-1.75-1.38-.14-2.69.81-3.39.81-.7 0-1.78-.79-2.92-.77-1.5.02-2.89.87-3.66 2.22-1.56 2.71-.4 6.72 1.12 8.92.74 1.07 1.63 2.28 2.8 2.24 1.12-.05 1.55-.73 2.9-.73 1.36 0 1.74.73 2.92.7 1.21-.02 1.97-1.09 2.71-2.17.85-1.25 1.2-2.45 1.22-2.52-.03-.01-2.34-.9-2.37-3.58zM14.14 6.03c.62-.75 1.04-1.79.92-2.83-.89.04-1.97.59-2.61 1.34-.57.66-1.07 1.72-.94 2.74 1 .08 2.01-.5 2.63-1.25z"/></svg>
+          <h3>macOS</h3>
+          <p>Universal <code>.dmg</code> for Apple silicon and Intel</p>
+          <span class="go">Download</span>
+        </a>
+        <a class="dl reveal" data-os="win" data-asset="windows" href="https://github.com/youhide/hideTerm/releases/latest/download/hideTerm-windows-x86_64-setup.exe">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.1l7.4-1v7.1H3V5.1zm8.3-1.1L21 2.6v8.6h-9.7V4zM3 12.1h7.4v7.1L3 18.2v-6.1zm8.3 0H21v8.6l-9.7-1.4v-7.2z"/></svg>
+          <h3>Windows</h3>
+          <p>Installer for Windows 10 and 11, x64</p>
+          <span class="go">Download</span>
+        </a>
+        <a class="dl reveal" data-os="linux" data-asset="deb" href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm_amd64.deb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.4.4 2.3.2 3.3-.3 1.4-2.6 3.3-3.3 5.6-.5 1.7.1 2.6.6 2.9-.3.6-.4 1.4.4 1.8 1 .5 2.4-.2 3.3.3.9.6 1.6.6 2.4.6s1.6 0 2.4-.6c.9-.5 2.3.2 3.3-.3.8-.4.7-1.2.4-1.8.5-.3 1.1-1.2.6-2.9-.7-2.3-3-4.2-3.3-5.6-.2-1 .2-1.9.2-3.3C15.6 3.9 14.2 2 12 2zm-1.4 4c.4 0 .7.5.7 1.1s-.3 1-.7 1-.7-.4-.7-1 .3-1.1.7-1.1zm2.8 0c.4 0 .7.5.7 1.1s-.3 1-.7 1-.7-.4-.7-1 .3-1.1.7-1.1zM12 9c.9 0 2 .5 2 .9s-1.1 1.1-2 1.1-2-.7-2-1.1.1-.9 2-.9z"/></svg>
+          <h3>Linux</h3>
+          <p><code>.deb</code> for Debian and Ubuntu, x64</p>
+          <span class="go">Download</span>
+        </a>
+      </div>
+      <p class="fine center">Other Linux: the <a data-asset-link="appimage" href="https://github.com/youhide/hideTerm/releases/latest/download/hideTerm-x86_64.AppImage">AppImage</a>, an <a data-asset-link="rpm" href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm.x86_64.rpm">.rpm</a> for Fedora and openSUSE, or the <a data-asset-link="tar" href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm-linux-x86_64.tar.gz">.tar.gz</a> · Windows without installing: the <a data-asset-link="zip" href="https://github.com/youhide/hideTerm/releases/latest/download/hideterm-windows-x86_64.zip">.zip</a> · macOS with Homebrew: <code>brew install --cask youhide/tap/hideterm</code> · Or build it yourself: <code>cargo run --release -p hideterm-ui</code> · <a href="https://github.com/youhide/hideTerm/releases">All releases and checksums</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="brand"><img src="tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="docs/">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>

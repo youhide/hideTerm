@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commands and notifications · hideTerm docs</title>
+  <meta name="description" content="See how each command ended, and be told when a long one is done.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html" aria-current="page">Commands and notifications</a><ul class="toc"><li><a href="#see-how-a-command-ended">See how a command ended</a></li><li><a href="#move-between-commands">Move between commands</a></li><li><a href="#be-told-when-a-command-ends">Be told when a command ends</a></li><li><a href="#the-bell">The bell</a></li><li><a href="#react-to-what-programs-print">React to what programs print</a></li></ul></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="commands-and-notifications">Commands and notifications<a class="anchor" href="#commands-and-notifications" title="Permanent link">#</a></h1>
+<p>hideTerm knows where each command you run starts and ends, and how it ended.
+It works by itself with <strong>zsh</strong>, <strong>fish</strong> and <strong>bash 4 or later</strong>. This is the
+<em>shell integration</em>, and it does not touch your shell's own files.</p>
+<p>The bash that comes with macOS is too old for it. zsh, the default shell
+there, works, and so does a newer bash from Homebrew.</p>
+<h2 id="see-how-a-command-ended">See how a command ended<a class="anchor" href="#see-how-a-command-ended" title="Permanent link">#</a></h2>
+<p>A dot beside each prompt is <strong>green</strong> when its command succeeded and <strong>red</strong>
+when it failed.</p>
+<p><img alt="Commands in zsh, each prompt marked with a green or a red dot" src="../assets/shell-integration.webp" /></p>
+<p>Put the mouse over a command or its output to see its <em>block</em>: how it ended,
+how long it took, and buttons to:</p>
+<ul>
+<li><strong>Copy Output</strong>, without selecting anything;</li>
+<li><strong>Copy Command</strong>;</li>
+<li><strong>Rerun</strong> it, when the shell is waiting for a command;</li>
+<li><strong>Select</strong> all of it.</li>
+</ul>
+<p><img alt="A failed command's block, with its status, its time and its buttons" src="../assets/command-blocks.webp" /></p>
+<p>To hide the blocks and keep the rest, turn off <strong>Command blocks</strong> in the
+<strong>Terminal</strong> section of the settings.</p>
+<h2 id="move-between-commands">Move between commands<a class="anchor" href="#move-between-commands" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Jump to the command before</td>
+<td>Cmd-Shift-↑</td>
+<td>Ctrl-Shift-↑</td>
+</tr>
+<tr>
+<td>Jump to the command after</td>
+<td>Cmd-Shift-↓</td>
+<td>Ctrl-Shift-↓</td>
+</tr>
+<tr>
+<td>Copy what the last command printed</td>
+<td>Cmd-Shift-A</td>
+<td>Ctrl-Alt-Shift-A</td>
+</tr>
+</tbody>
+</table>
+<h2 id="be-told-when-a-command-ends">Be told when a command ends<a class="anchor" href="#be-told-when-a-command-ends" title="Permanent link">#</a></h2>
+<p>Start something long and go do something else: when a command that ran for 10
+seconds or more ends, hideTerm shows a notification saying whether it worked.
+It only does so when you are not looking at that pane.</p>
+<p>The <strong>Notifications</strong> section of the settings has these choices:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>When a long command finishes</strong></td>
+<td>How long a command has to run to count, or <strong>Off</strong></td>
+</tr>
+<tr>
+<td><strong>When a program asks</strong></td>
+<td>Lets programs notify you, such as a build or an assistant that needs you</td>
+</tr>
+<tr>
+<td><strong>When the bell rings</strong></td>
+<td>Notifies you of the bell as well; off to begin with</td>
+</tr>
+<tr>
+<td><strong>Play a sound</strong></td>
+<td>The sound of the notifications</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Send Test Notification</strong> shows one right away. If nothing appears, see
+<a href="troubleshooting.html#notifications-do-not-show">Troubleshooting</a>.</p>
+<p>To send a notification from your own script:</p>
+<pre><code class="language-bash">printf '\e]9;Build done\a'
+</code></pre>
+<h2 id="the-bell">The bell<a class="anchor" href="#the-bell" title="Permanent link">#</a></h2>
+<p>When a program rings the bell, hideTerm plays the system's alert sound and
+flashes the pane. Your shell does it too, for instance when you press
+Backspace and there is nothing left to delete. Turn off <strong>Sound</strong> or <strong>Flash</strong>
+under <strong>Bell</strong>, in the <strong>Notifications</strong> section.</p>
+<h2 id="react-to-what-programs-print">React to what programs print<a class="anchor" href="#react-to-what-programs-print" title="Permanent link">#</a></h2>
+<p>A <em>trigger</em> watches the output for a pattern and acts when it shows up: it
+colors the text, notifies you, rings the bell or runs a command.</p>
+<p><img alt="Build output where triggers color errors in red and a warning in yellow" src="../assets/triggers.webp" /></p>
+<p>Triggers are written in the <a href="settings.html#the-settings-file">settings file</a>.
+This one paints the word "error" red:</p>
+<pre><code class="language-toml">[[triggers]]
+regex = '\berror\b'
+action = &quot;highlight&quot;
+foreground = &quot;#ff5555&quot;
+</code></pre>
+<p>And this one tells you when a deploy is over:</p>
+<pre><code class="language-toml">[[triggers]]
+regex = 'deployed (\S+)'
+action = &quot;notify&quot;
+message = 'Deployed \1'
+</code></pre>
+<p>See <a href="configuration.html#triggers">everything a trigger can do</a>.</p>
+      </article>
+      <nav class="pager"><a class="prev" href="text.html"><span>Previous</span>Working with text</a><a class="next" href="hotkey-window.html"><span>Next</span>Hotkey window</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/commands.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>

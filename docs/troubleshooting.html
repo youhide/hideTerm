@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Troubleshooting · hideTerm docs</title>
+  <meta name="description" content="What to do when something is not right.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a><ul class="toc"><li><a href="#a-notice-says-settings-not-applied">A notice says "Settings not applied"</a></li><li><a href="#symbols-show-as-boxes">Symbols show as boxes</a></li><li><a href="#the-font-i-chose-is-not-used">The font I chose is not used</a></li><li><a href="#no-dots-beside-my-prompts-and-no-command-blocks">No dots beside my prompts, and no command blocks</a></li><li><a href="#notifications-do-not-show">Notifications do not show</a></li><li><a href="#the-hotkey-does-nothing">The hotkey does nothing</a></li><li><a href="#i-cannot-select-text-in-a-program">I cannot select text in a program</a></li><li><a href="#option-types-symbols-instead-of-moving-by-words">Option types symbols instead of moving by words</a></li><li><a href="#a-tab-closes-as-soon-as-it-opens">A tab closes as soon as it opens</a></li><li><a href="#clicking-a-file-path-does-nothing">Clicking a file path does nothing</a></li><li><a href="#windows-says-it-protected-my-pc">Windows says it protected my PC</a></li><li><a href="#an-update-could-not-be-installed">An update could not be installed</a></li><li><a href="#report-a-problem">Report a problem</a></li></ul></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="troubleshooting">Troubleshooting<a class="anchor" href="#troubleshooting" title="Permanent link">#</a></h1>
+<h2 id="a-notice-says-settings-not-applied">A notice says "Settings not applied"<a class="anchor" href="#a-notice-says-settings-not-applied" title="Permanent link">#</a></h2>
+<p>The <a href="settings.html#the-settings-file">settings file</a> has a mistake. The notice
+says what is wrong and on which line. Until you fix it, hideTerm keeps the last
+settings that worked.</p>
+<p>To start over, quit hideTerm, rename <code>config.toml</code> and open it again: without
+the file, everything has its default.</p>
+<h2 id="symbols-show-as-boxes">Symbols show as boxes<a class="anchor" href="#symbols-show-as-boxes" title="Permanent link">#</a></h2>
+<p>Some prompts and tools use icons that most fonts do not have. Install a
+<a href="https://www.nerdfonts.com">Nerd Font</a> and choose it in the <strong>Text</strong> section of
+the settings. To keep your font and take only the missing characters from
+another, add this to the settings file, with the name of the font you
+installed:</p>
+<pre><code class="language-toml">[font]
+fallback = [&quot;Symbols Nerd Font Mono&quot;]
+</code></pre>
+<h2 id="the-font-i-chose-is-not-used">The font I chose is not used<a class="anchor" href="#the-font-i-chose-is-not-used" title="Permanent link">#</a></h2>
+<p>When a font in the settings file is not installed, hideTerm uses the system's
+monospace font. Check the name in the <strong>Text</strong> section, which lists the fonts
+it found. Restart hideTerm if you have just installed the font.</p>
+<h2 id="no-dots-beside-my-prompts-and-no-command-blocks">No dots beside my prompts, and no command blocks<a class="anchor" href="#no-dots-beside-my-prompts-and-no-command-blocks" title="Permanent link">#</a></h2>
+<ul>
+<li>Check that <strong>Shell integration</strong> is on, in the <strong>Terminal</strong> section, and open
+  a new tab: it loads when the shell starts.</li>
+<li>It works with zsh, fish and bash 4 or later. The bash that comes with macOS
+  is older than that; <code>bash --version</code> tells yours.</li>
+<li>The dots go in the room around the text. If <strong>Padding</strong>, in the <strong>Window</strong>
+  section, is 0, there is no place for them.</li>
+<li>On a server, you have to <a href="tmux.html#see-how-commands-ended-on-a-server">load it yourself</a>.</li>
+</ul>
+<h2 id="notifications-do-not-show">Notifications do not show<a class="anchor" href="#notifications-do-not-show" title="Permanent link">#</a></h2>
+<p>hideTerm only notifies you when you are <em>not</em> looking at the pane: its window
+is behind another app, or you are in another pane. <strong>Send Test Notification</strong>,
+in the <strong>Notifications</strong> section, always sends one.</p>
+<p>If the test does not show either, allow hideTerm in your system's own
+notification settings, and check that no focus or do-not-disturb mode is on.</p>
+<h2 id="the-hotkey-does-nothing">The hotkey does nothing<a class="anchor" href="#the-hotkey-does-nothing" title="Permanent link">#</a></h2>
+<ul>
+<li>Another program may have taken the same keys. hideTerm shows a notice when it
+  cannot have them; choose others.</li>
+<li>hideTerm has to be running.</li>
+<li>On Linux it needs X11. With Wayland the hotkey window is not available yet.</li>
+</ul>
+<h2 id="i-cannot-select-text-in-a-program">I cannot select text in a program<a class="anchor" href="#i-cannot-select-text-in-a-program" title="Permanent link">#</a></h2>
+<p>The program is using the mouse. Hold <strong>Shift</strong> while you drag.</p>
+<h2 id="option-types-symbols-instead-of-moving-by-words">Option types symbols instead of moving by words<a class="anchor" href="#option-types-symbols-instead-of-moving-by-words" title="Permanent link">#</a></h2>
+<p>On macOS, turn on <strong>Option as Meta</strong> in the <strong>Terminal</strong> section.</p>
+<h2 id="a-tab-closes-as-soon-as-it-opens">A tab closes as soon as it opens<a class="anchor" href="#a-tab-closes-as-soon-as-it-opens" title="Permanent link">#</a></h2>
+<p>A tab closes when what it runs ends. Check <strong>Command</strong>, in the <strong>Terminal</strong>
+section: if it is a program that ends right away, clear it to go back to your
+shell.</p>
+<h2 id="clicking-a-file-path-does-nothing">Clicking a file path does nothing<a class="anchor" href="#clicking-a-file-path-does-nothing" title="Permanent link">#</a></h2>
+<ul>
+<li>Hold <strong>Cmd</strong> (<strong>Ctrl</strong> on Windows and Linux) as you click. If the path is not
+  underlined, hideTerm did not find the file from the folder the shell is in.</li>
+<li>If it opens in the wrong app, set <strong>Open files with</strong> in the <strong>Terminal</strong>
+  section.</li>
+</ul>
+<h2 id="windows-says-it-protected-my-pc">Windows says it protected my PC<a class="anchor" href="#windows-says-it-protected-my-pc" title="Permanent link">#</a></h2>
+<p>The Windows installer is not signed yet. In the SmartScreen notice, choose
+<strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+<h2 id="an-update-could-not-be-installed">An update could not be installed<a class="anchor" href="#an-update-could-not-be-installed" title="Permanent link">#</a></h2>
+<p>Choose <strong>Download</strong> in the notice, get the package for your system and install
+it over the one you have. Your settings stay.</p>
+<h2 id="report-a-problem">Report a problem<a class="anchor" href="#report-a-problem" title="Permanent link">#</a></h2>
+<p>Open an <a href="https://github.com/youhide/hideTerm/issues">issue on GitHub</a>. Say what
+you did, what you expected and what happened, with your system and the version
+in <strong>About hideTerm</strong>.</p>
+<p>If you can, open hideTerm from another terminal and add what it prints there:</p>
+<pre><code class="language-bash">RUST_LOG=info /Applications/hideTerm.app/Contents/MacOS/hideterm
+</code></pre>
+<p>On Linux, it is <code>RUST_LOG=info hideterm</code>.</p>
+      </article>
+      <nav class="pager"><a class="prev" href="scripts.html"><span>Previous</span>Opening from other programs</a><a class="next" href="configuration.html"><span>Next</span>Settings file reference</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/troubleshooting.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>

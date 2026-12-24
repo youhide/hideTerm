@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyboard shortcuts · hideTerm docs</title>
+  <meta name="description" content="Every command and its keys on each system.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html" aria-current="page">Keyboard shortcuts</a><ul class="toc"><li><a href="#tabs-and-windows">Tabs and windows</a></li><li><a href="#panes">Panes</a></li><li><a href="#text">Text</a></li><li><a href="#commands-you-ran">Commands you ran</a></li><li><a href="#hideterm">hideTerm</a></li><li><a href="#with-the-mouse">With the mouse</a></li></ul></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="keyboard-shortcuts">Keyboard shortcuts<a class="anchor" href="#keyboard-shortcuts" title="Permanent link">#</a></h1>
+<p>Every command, with the keys it has to begin with. A command with no keys is in
+the command palette, and you can give it some in the <strong>Keys</strong> section of the
+settings: see <a href="settings.html#change-a-shortcut">Change a shortcut</a>.</p>
+<p>The last column is the command's name in the
+<a href="configuration.html#keys">settings file</a>.</p>
+<h2 id="tabs-and-windows">Tabs and windows<a class="anchor" href="#tabs-and-windows" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New Tab</td>
+<td>Cmd-T</td>
+<td>Ctrl-Shift-T</td>
+<td><code>new_tab</code></td>
+</tr>
+<tr>
+<td>New Window</td>
+<td>Cmd-N</td>
+<td>Ctrl-Shift-N</td>
+<td><code>new_window</code></td>
+</tr>
+<tr>
+<td>Close Tab</td>
+<td>Cmd-Shift-W</td>
+<td>Ctrl-Shift-Q</td>
+<td><code>close_tab</code></td>
+</tr>
+<tr>
+<td>Rename Tab</td>
+<td>—</td>
+<td>—</td>
+<td><code>rename_tab</code></td>
+</tr>
+<tr>
+<td>Merge All Windows</td>
+<td>—</td>
+<td>—</td>
+<td><code>merge_all_windows</code></td>
+</tr>
+<tr>
+<td>Next Tab</td>
+<td>Cmd-Shift-], Ctrl-Tab</td>
+<td>Ctrl-Tab, Ctrl-Page Down</td>
+<td><code>next_tab</code></td>
+</tr>
+<tr>
+<td>Previous Tab</td>
+<td>Cmd-Shift-[, Ctrl-Shift-Tab</td>
+<td>Ctrl-Shift-Tab, Ctrl-Page Up</td>
+<td><code>previous_tab</code></td>
+</tr>
+<tr>
+<td>Go to Tab 1</td>
+<td>Cmd-1</td>
+<td>Alt-1</td>
+<td><code>select_tab_1</code></td>
+</tr>
+<tr>
+<td>Go to Tab 2</td>
+<td>Cmd-2</td>
+<td>Alt-2</td>
+<td><code>select_tab_2</code></td>
+</tr>
+<tr>
+<td>Go to Tab 3</td>
+<td>Cmd-3</td>
+<td>Alt-3</td>
+<td><code>select_tab_3</code></td>
+</tr>
+<tr>
+<td>Go to Tab 4</td>
+<td>Cmd-4</td>
+<td>Alt-4</td>
+<td><code>select_tab_4</code></td>
+</tr>
+<tr>
+<td>Go to Tab 5</td>
+<td>Cmd-5</td>
+<td>Alt-5</td>
+<td><code>select_tab_5</code></td>
+</tr>
+<tr>
+<td>Go to Tab 6</td>
+<td>Cmd-6</td>
+<td>Alt-6</td>
+<td><code>select_tab_6</code></td>
+</tr>
+<tr>
+<td>Go to Tab 7</td>
+<td>Cmd-7</td>
+<td>Alt-7</td>
+<td><code>select_tab_7</code></td>
+</tr>
+<tr>
+<td>Go to Tab 8</td>
+<td>Cmd-8</td>
+<td>Alt-8</td>
+<td><code>select_tab_8</code></td>
+</tr>
+<tr>
+<td>Go to Last Tab</td>
+<td>Cmd-9</td>
+<td>Alt-9</td>
+<td><code>select_last_tab</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="panes">Panes<a class="anchor" href="#panes" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Split Right</td>
+<td>Cmd-D</td>
+<td>Ctrl-Shift-E</td>
+<td><code>split_right</code></td>
+</tr>
+<tr>
+<td>Split Down</td>
+<td>Cmd-Shift-D</td>
+<td>Ctrl-Shift-O</td>
+<td><code>split_down</code></td>
+</tr>
+<tr>
+<td>Close Pane</td>
+<td>Cmd-W</td>
+<td>Ctrl-Shift-W</td>
+<td><code>close_pane</code></td>
+</tr>
+<tr>
+<td>Focus Pane Left</td>
+<td>Cmd-Alt-←</td>
+<td>Ctrl-Alt-←</td>
+<td><code>focus_pane_left</code></td>
+</tr>
+<tr>
+<td>Focus Pane Right</td>
+<td>Cmd-Alt-→</td>
+<td>Ctrl-Alt-→</td>
+<td><code>focus_pane_right</code></td>
+</tr>
+<tr>
+<td>Focus Pane Above</td>
+<td>Cmd-Alt-↑</td>
+<td>Ctrl-Alt-↑</td>
+<td><code>focus_pane_up</code></td>
+</tr>
+<tr>
+<td>Focus Pane Below</td>
+<td>Cmd-Alt-↓</td>
+<td>Ctrl-Alt-↓</td>
+<td><code>focus_pane_down</code></td>
+</tr>
+<tr>
+<td>Focus Next Pane</td>
+<td>Cmd-]</td>
+<td>Ctrl-Shift-]</td>
+<td><code>focus_next_pane</code></td>
+</tr>
+<tr>
+<td>Focus Previous Pane</td>
+<td>Cmd-[</td>
+<td>Ctrl-Shift-[</td>
+<td><code>focus_previous_pane</code></td>
+</tr>
+<tr>
+<td>Move Divider Left</td>
+<td>Cmd-Ctrl-←</td>
+<td>Ctrl-Alt-Shift-←</td>
+<td><code>resize_pane_left</code></td>
+</tr>
+<tr>
+<td>Move Divider Right</td>
+<td>Cmd-Ctrl-→</td>
+<td>Ctrl-Alt-Shift-→</td>
+<td><code>resize_pane_right</code></td>
+</tr>
+<tr>
+<td>Move Divider Up</td>
+<td>Cmd-Ctrl-↑</td>
+<td>Ctrl-Alt-Shift-↑</td>
+<td><code>resize_pane_up</code></td>
+</tr>
+<tr>
+<td>Move Divider Down</td>
+<td>Cmd-Ctrl-↓</td>
+<td>Ctrl-Alt-Shift-↓</td>
+<td><code>resize_pane_down</code></td>
+</tr>
+<tr>
+<td>Make Panes the Same Size</td>
+<td>Cmd-Ctrl-=</td>
+<td>Ctrl-Alt-=</td>
+<td><code>equalize_panes</code></td>
+</tr>
+<tr>
+<td>Zoom Pane</td>
+<td>Cmd-Shift-Enter</td>
+<td>Ctrl-Shift-X</td>
+<td><code>toggle_zoom</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="text">Text<a class="anchor" href="#text" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Copy</td>
+<td>Cmd-C</td>
+<td>Ctrl-Shift-C</td>
+<td><code>copy</code></td>
+</tr>
+<tr>
+<td>Paste</td>
+<td>Cmd-V</td>
+<td>Ctrl-Shift-V, Shift-Insert</td>
+<td><code>paste</code></td>
+</tr>
+<tr>
+<td>Select All</td>
+<td>Cmd-A</td>
+<td>Ctrl-Shift-A</td>
+<td><code>select_all</code></td>
+</tr>
+<tr>
+<td>Find</td>
+<td>Cmd-F</td>
+<td>Ctrl-Shift-F</td>
+<td><code>find</code></td>
+</tr>
+<tr>
+<td>Find Next (Older)</td>
+<td>Cmd-G</td>
+<td>F3</td>
+<td><code>find_next</code></td>
+</tr>
+<tr>
+<td>Find Previous (Newer)</td>
+<td>Cmd-Shift-G</td>
+<td>Shift-F3</td>
+<td><code>find_previous</code></td>
+</tr>
+<tr>
+<td>Quick Select</td>
+<td>Cmd-Shift-Space</td>
+<td>Ctrl-Shift-Space</td>
+<td><code>quick_select</code></td>
+</tr>
+<tr>
+<td>Instant Replay</td>
+<td>Cmd-Alt-B</td>
+<td>Ctrl-Shift-B</td>
+<td><code>instant_replay</code></td>
+</tr>
+<tr>
+<td>Clear Scrollback</td>
+<td>Cmd-K</td>
+<td>Ctrl-Shift-K</td>
+<td><code>clear_scrollback</code></td>
+</tr>
+<tr>
+<td>Make Text Bigger</td>
+<td>Cmd-=, Cmd-+</td>
+<td>Ctrl-=, Ctrl-+</td>
+<td><code>increase_font_size</code></td>
+</tr>
+<tr>
+<td>Make Text Smaller</td>
+<td>Cmd--</td>
+<td>Ctrl--</td>
+<td><code>decrease_font_size</code></td>
+</tr>
+<tr>
+<td>Reset Text Size</td>
+<td>Cmd-0</td>
+<td>Ctrl-0</td>
+<td><code>reset_font_size</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="commands-you-ran">Commands you ran<a class="anchor" href="#commands-you-ran" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Jump to Previous Command</td>
+<td>Cmd-Shift-↑</td>
+<td>Ctrl-Shift-↑</td>
+<td><code>previous_prompt</code></td>
+</tr>
+<tr>
+<td>Jump to Next Command</td>
+<td>Cmd-Shift-↓</td>
+<td>Ctrl-Shift-↓</td>
+<td><code>next_prompt</code></td>
+</tr>
+<tr>
+<td>Copy Last Command's Output</td>
+<td>Cmd-Shift-A</td>
+<td>Ctrl-Alt-Shift-A</td>
+<td><code>select_last_output</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="hideterm">hideTerm<a class="anchor" href="#hideterm" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Command Palette</td>
+<td>Cmd-Shift-P</td>
+<td>Ctrl-Shift-P</td>
+<td><code>command_palette</code></td>
+</tr>
+<tr>
+<td>Settings</td>
+<td>Cmd-,</td>
+<td>Ctrl-,</td>
+<td><code>open_settings</code></td>
+</tr>
+<tr>
+<td>Open Settings File</td>
+<td>—</td>
+<td>—</td>
+<td><code>open_config</code></td>
+</tr>
+<tr>
+<td>Reload Settings</td>
+<td>—</td>
+<td>—</td>
+<td><code>reload_config</code></td>
+</tr>
+<tr>
+<td>Check for Updates</td>
+<td>—</td>
+<td>—</td>
+<td><code>check_for_updates</code></td>
+</tr>
+<tr>
+<td>Documentation</td>
+<td>—</td>
+<td>—</td>
+<td><code>open_docs</code></td>
+</tr>
+<tr>
+<td>About hideTerm</td>
+<td>—</td>
+<td>—</td>
+<td><code>about</code></td>
+</tr>
+<tr>
+<td>Hide hideTerm (macOS)</td>
+<td>Cmd-H</td>
+<td>—</td>
+<td><code>hide</code></td>
+</tr>
+<tr>
+<td>Hide Others (macOS)</td>
+<td>Cmd-Alt-H</td>
+<td>—</td>
+<td><code>hide_others</code></td>
+</tr>
+<tr>
+<td>Show All (macOS)</td>
+<td>—</td>
+<td>—</td>
+<td><code>show_all</code></td>
+</tr>
+<tr>
+<td>Quit hideTerm</td>
+<td>Cmd-Q</td>
+<td>Ctrl-Alt-Shift-Q</td>
+<td><code>quit</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="with-the-mouse">With the mouse<a class="anchor" href="#with-the-mouse" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>Do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Select a word, or a line</td>
+<td>Double-click, or a third click</td>
+</tr>
+<tr>
+<td>Select in a program that uses the mouse</td>
+<td>Hold Shift and drag</td>
+</tr>
+<tr>
+<td>Open a link or a file</td>
+<td>Hold Cmd (Ctrl on Windows and Linux) and click</td>
+</tr>
+<tr>
+<td>Paste</td>
+<td>Middle click</td>
+</tr>
+<tr>
+<td>Rename a tab</td>
+<td>Double-click it</td>
+</tr>
+<tr>
+<td>Close a tab</td>
+<td>Middle click on it</td>
+</tr>
+<tr>
+<td>Move a tab</td>
+<td>Drag its icon</td>
+</tr>
+<tr>
+<td>Resize panes</td>
+<td>Drag the line between them</td>
+</tr>
+</tbody>
+</table>
+      </article>
+      <nav class="pager"><a class="prev" href="settings.html"><span>Previous</span>Settings and profiles</a><a class="next" href="scripts.html"><span>Next</span>Opening from other programs</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/shortcuts.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>

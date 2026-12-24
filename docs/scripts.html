@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opening from other programs · hideTerm docs</title>
+  <meta name="description" content="Run something in hideTerm from a script or another app.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html" aria-current="page">Opening from other programs</a><ul class="toc"><li><a href="#from-a-command-line-or-a-script">From a command line or a script</a></li><li><a href="#command-files-on-macos">.command files on macOS</a></li></ul></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="opening-from-other-programs">Opening from other programs<a class="anchor" href="#opening-from-other-programs" title="Permanent link">#</a></h1>
+<p>Other programs and scripts can ask hideTerm to run something. It opens in a new
+tab of the window in front, or in a new window if there is none.</p>
+<h2 id="from-a-command-line-or-a-script">From a command line or a script<a class="anchor" href="#from-a-command-line-or-a-script" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">hideterm -e htop
+</code></pre>
+<p>Everything after <code>-e</code> is the program and its arguments, as they are. It starts
+in the folder where you ran <code>hideterm</code>. The tab closes when the program ends.</p>
+<p>To use the shell's own features, such as <code>&amp;&amp;</code>, call the shell:</p>
+<pre><code class="language-bash">hideterm -e bash -c 'make &amp;&amp; make install'
+</code></pre>
+<p>On macOS, <code>hideterm</code> is inside the app:</p>
+<pre><code class="language-bash">/Applications/hideTerm.app/Contents/MacOS/hideterm -e htop
+</code></pre>
+<p>It needs hideTerm 0.1.18 or later. <code>hideterm --version</code> says which one you
+have.</p>
+<ul>
+<li>If hideTerm is already open, <code>hideterm</code> returns right away and does not wait
+  for the program.</li>
+<li>The program gets the environment of the hideTerm that is open, not that of
+  your script. Pass what it needs as arguments.</li>
+</ul>
+<h2 id="command-files-on-macos"><code>.command</code> files on macOS<a class="anchor" href="#command-files-on-macos" title="Permanent link">#</a></h2>
+<p>To run a <code>.command</code> file in hideTerm, use <strong>Open With</strong> in the Finder, or:</p>
+<pre><code class="language-bash">open -a hideTerm script.command
+</code></pre>
+<p>The file must be executable (<code>chmod +x script.command</code>). Terminal stays the
+default app for these files unless you change it in the Finder.</p>
+<p>macOS does not let a script you downloaded run until you allow it. If you
+trust it, allow it in <strong>System Settings</strong>, under <strong>Privacy &amp; Security</strong>.</p>
+      </article>
+      <nav class="pager"><a class="prev" href="shortcuts.html"><span>Previous</span>Keyboard shortcuts</a><a class="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/scripts.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>

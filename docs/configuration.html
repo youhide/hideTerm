@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings file reference · hideTerm docs</title>
+  <meta name="description" content="Every part of config.toml.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html">Windows, tabs and splits</a></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html" aria-current="page">Settings file reference</a><ul class="toc"><li><a href="#settings">Settings</a></li><li><a href="#shell-integration">Shell integration</a></li><li><a href="#tabs">Tabs</a></li><li><a href="#notifications">Notifications</a></li><li><a href="#hotkey-window">Hotkey window</a></li><li><a href="#triggers">Triggers</a></li><li><a href="#opening-files">Opening files</a></li><li><a href="#updates">Updates</a></li><li><a href="#sessions">Sessions</a></li><li><a href="#pictures-from-programs">Pictures from programs</a></li><li><a href="#themes">Themes</a></li><li><a href="#profiles">Profiles</a></li><li><a href="#keys">Keys</a></li></ul></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="settings-file-reference">Settings file reference<a class="anchor" href="#settings-file-reference" title="Permanent link">#</a></h1>
+<p>Everything the settings window changes is in one text file, <code>config.toml</code>,
+that you can also edit yourself. This page explains each part of it.
+<a href="settings.html">Settings and profiles</a> covers the settings window.</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS and Linux</td>
+<td><code>~/.config/hideterm/config.toml</code> (or <code>$XDG_CONFIG_HOME/hideterm/config.toml</code>)</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td><code>%APPDATA%\hideterm\config.toml</code></td>
+</tr>
+</tbody>
+</table>
+<p>The file is optional: without it, everything has its default. <strong>Open Settings
+File</strong> in the command palette, or <strong>Edit config.toml…</strong> in the settings window,
+opens it, creating it with every setting listed and commented out. Remove the
+<code>#</code> in front of a line to change it.</p>
+<p>hideTerm reloads the file as soon as it is saved. If the new file has a
+mistake, the window says what and where, and the last good settings stay in use
+until it is fixed. The settings window writes to the same file and keeps your
+comments and the order of what is there.</p>
+<h2 id="settings">Settings<a class="anchor" href="#settings" title="Permanent link">#</a></h2>
+<pre><code class="language-toml">theme = { light = &quot;Alucard&quot;, dark = &quot;Dracula&quot; }
+
+[font]
+family = &quot;JetBrains Mono&quot;
+size = 14
+line_height = 1.3          # a multiple of the font size
+fallback = [&quot;Noto Color Emoji&quot;]
+ligatures = false
+
+[window]
+padding = 8                # pixels around the text
+opacity = 1.0              # 0 is clear, 1 is opaque
+blur = false               # blur what shows through, where the system can
+blur_material = &quot;acrylic&quot;  # Windows: &quot;acrylic&quot;, &quot;mica&quot; or &quot;mica_alt&quot;
+blur_radius = 20           # macOS: how far the blur spreads, 0 to 64
+columns = 100              # size of new windows, in characters
+rows = 30
+background_image = &quot;~/Pictures/wallpaper.jpg&quot;   # a picture behind the text
+background_image_opacity = 0.3   # how strongly it shows, 0 to 1
+background_image_fit = &quot;cover&quot;   # &quot;cover&quot;, &quot;contain&quot;, &quot;stretch&quot; or &quot;center&quot;
+tabs_in_titlebar = true    # macOS and Windows: tabs take the title bar's place
+
+[cursor]
+shape = &quot;block&quot;            # &quot;block&quot;, &quot;bar&quot; or &quot;underline&quot;
+blink = true
+smooth = true              # the cursor glides to where it goes
+
+[terminal]
+scrollback = 10000         # lines kept above the screen
+copy_on_select = true
+smooth_scroll = true       # the scrollback glides instead of jumping lines
+command_blocks = true      # shell integration: commands as blocks, with a toolbar
+option_as_meta = false     # macOS: Option sends ESC + key
+command = [&quot;/bin/zsh&quot;, &quot;--login&quot;]   # defaults to your shell
+working_directory = &quot;~/code&quot;        # defaults to your home folder
+inherit_directory = true   # new tabs and splits start where the current pane is
+shell_integration = true   # load the shell integration into bash, zsh and fish
+instant_replay_memory = 8  # megabytes per pane; 0 turns it off
+editor = &quot;code&quot;            # what opens a file path you click
+env = { EDITOR = &quot;vim&quot; }
+</code></pre>
+<ul>
+<li><strong><code>font.family</code></strong>: Menlo on macOS, Consolas on Windows and DejaVu Sans Mono
+  on Linux, unless you set it. If the font is not installed, hideTerm uses that
+  default, so the text stays aligned. On a Linux system without DejaVu Sans
+  Mono, it brings a small copy of its own.</li>
+<li><strong><code>window.blur</code></strong> shows with <code>opacity</code> below 1. <code>blur_radius</code> is for macOS
+  and <code>blur_material</code> for Windows, where Mica needs Windows 11. On Linux it
+  depends on the compositor.</li>
+<li><strong><code>window.background_image</code></strong> can be PNG, JPEG, GIF, BMP or WebP. It is
+  blended into the theme's background, so the text stays readable.</li>
+<li><strong><code>terminal.inherit_directory</code></strong> applies to new tabs and splits of the same
+  profile. hideTerm knows the folder when the shell reports it, which the
+  <a href="#shell-integration">shell integration</a> makes bash, zsh and fish do; on Linux
+  it also asks the system, so it works with any shell.</li>
+<li><strong><code>terminal.instant_replay_memory</code></strong> is how many megabytes of output each
+  pane keeps for <a href="text.html#look-back-in-time">Instant Replay</a>; 0 turns it
+  off.</li>
+</ul>
+<p>Programs can change the cursor and the colors while they run; they go back to
+these settings when the program resets them.</p>
+<h2 id="shell-integration">Shell integration<a class="anchor" href="#shell-integration" title="Permanent link">#</a></h2>
+<p>With <code>shell_integration</code> on, hideTerm loads a small script into bash (4 or
+later), zsh and fish when it starts them. Your startup files run as usual and
+are not changed. <a href="commands.html">Commands and notifications</a> shows what it
+gives you, and <a href="tmux.html#see-how-commands-ended-on-a-server">tmux and SSH</a>
+how to load it on a server.</p>
+<p>bash 4.0 to 4.3 cannot say when a command starts, so there only the prompts are
+marked. <code>command_blocks = false</code> hides the blocks and keeps the rest.</p>
+<h2 id="tabs">Tabs<a class="anchor" href="#tabs" title="Permanent link">#</a></h2>
+<pre><code class="language-toml">[tabs]
+title = &quot;{title}&quot;       # What a tab is called.
+follow_programs = true  # Look up what runs in each tab.
+program_icon = true     # The icon of what runs in it.
+shortcuts = true        # The keys that go to each of the first nine tabs.
+activity = true         # Dots for new output, a bell when it rang.
+</code></pre>
+<p><code>title</code> is text with placeholders in braces:</p>
+<table>
+<thead>
+<tr>
+<th>Placeholder</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{title}</code></td>
+<td>What the program set (OSC 0 or 2), or else <code>{program}</code> and <code>{directory}</code></td>
+</tr>
+<tr>
+<td><code>{program}</code></td>
+<td>What runs in the tab, or the shell at the prompt</td>
+</tr>
+<tr>
+<td><code>{job}</code></td>
+<td>What runs in the tab; nothing at the prompt</td>
+</tr>
+<tr>
+<td><code>{shell}</code></td>
+<td>The tab's shell: <code>zsh</code>, <code>pwsh</code></td>
+</tr>
+<tr>
+<td><code>{directory}</code></td>
+<td>The folder the tab is in, by its last name (<code>~</code> at home)</td>
+</tr>
+<tr>
+<td><code>{path}</code></td>
+<td>The whole folder, with <code>~</code> for home</td>
+</tr>
+<tr>
+<td><code>{profile}</code></td>
+<td>The profile the tab was opened with</td>
+</tr>
+<tr>
+<td><code>{user}</code>, <code>{host}</code></td>
+<td>Who and where</td>
+</tr>
+<tr>
+<td><code>{number}</code></td>
+<td>The tab's place in the window, from 1</td>
+</tr>
+</tbody>
+</table>
+<p>A placeholder that has nothing to say is left out, with the spaces and
+signs around it: <code>"{job} · {directory}"</code> is just the folder at the prompt.
+What runs is looked up about once a second, and only in tabs that run
+something: at a prompt shell integration marked, nothing is looked up.
+Each look reads the few processes under the tab's shell, a fraction of a
+millisecond. A program that runs a script (<code>node</code>, <code>python</code>) is named by
+its script, so Claude Code is <code>claude</code>, not <code>node</code>. With
+<code>follow_programs = false</code> nothing is looked up: tabs show the terminal's
+icon, and <code>{program}</code>, <code>{job}</code> and <code>{shell}</code> are left out.</p>
+<h2 id="notifications">Notifications<a class="anchor" href="#notifications" title="Permanent link">#</a></h2>
+<pre><code class="language-toml">[notifications]
+command_finished_after = 10  # Seconds; 0 turns it off.
+from_programs = true         # OSC 9 and OSC 777 notifications.
+bell = false                 # Notify when the bell rings.
+sound = true                 # Play the system's notification sound.
+visual_bell = true           # Flash the pane when the bell rings.
+audible_bell = true          # Play the system's alert sound when it rings.
+</code></pre>
+<ul>
+<li><strong>When a long command finishes</strong>: needs <a href="#shell-integration">shell integration</a>.
+  The notification says whether the command succeeded and how long it ran,
+  and names the command: zsh and fish always report it; bash reports it
+  when the command goes into its history, so not for commands that
+  <code>HISTCONTROL</code> leaves out.</li>
+<li><strong>When a program asks</strong>: <code>printf '\e]9;Build done\a'</code> (OSC 9) or
+  <code>printf '\e]777;notify;Title;Body\a'</code> (rxvt's). ConEmu's OSC 9 progress
+  codes are not notifications.</li>
+</ul>
+<h2 id="hotkey-window">Hotkey window<a class="anchor" href="#hotkey-window" title="Permanent link">#</a></h2>
+<pre><code class="language-toml">[hotkey_window]
+key = &quot;ctrl-`&quot;             # Off until a key is set.
+height = 0.45              # Share of the screen it covers, 0.15 to 1.
+profile = &quot;Default&quot;        # The profile its tabs open with.
+hide_on_focus_loss = true  # Hide it when you click another window.
+</code></pre>
+<p>The key takes the same form as in <code>[keys]</code>, and needs Ctrl, Alt or Cmd
+unless it is an F key. While a key is set, hideTerm keeps running in the
+background after its last window closes, to answer it.</p>
+<p>See <a href="hotkey-window.html">Hotkey window</a> for how to use it.</p>
+<h2 id="triggers">Triggers<a class="anchor" href="#triggers" title="Permanent link">#</a></h2>
+<p>A trigger runs a regular expression over each line of output as it ends,
+and acts on what it matches. Add as many as you like:</p>
+<pre><code class="language-toml">[[triggers]]
+regex = '\b(error|FAILED)\b'
+action = &quot;highlight&quot;
+foreground = &quot;#282a36&quot;
+background = &quot;#ff5555&quot;
+
+[[triggers]]
+regex = 'Finished .* in ([\d.]+s)'
+action = &quot;notify&quot;
+message = 'Build finished in \1'
+
+[[triggers]]
+regex = 'Password:'
+action = &quot;bell&quot;
+
+[[triggers]]
+regex = 'deployed (\S+)'
+action = &quot;run&quot;
+command = 'say &quot;deployed \1&quot;'
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Does</th>
+<th>With</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>highlight</code></td>
+<td>Colors the matched text.</td>
+<td><code>foreground</code>, <code>background</code> (one or both)</td>
+</tr>
+<tr>
+<td><code>notify</code></td>
+<td>Shows a desktop notification.</td>
+<td><code>message</code> (defaults to the line)</td>
+</tr>
+<tr>
+<td><code>bell</code></td>
+<td>Rings the bell (with the visual bell, the pane flashes).</td>
+<td></td>
+</tr>
+<tr>
+<td><code>run</code></td>
+<td>Runs a command, in the pane's directory.</td>
+<td><code>command</code></td>
+</tr>
+</tbody>
+</table>
+<p>In <code>message</code> and <code>command</code>, <code>\0</code> is the whole match and <code>\1</code> to <code>\9</code> its
+groups. A command gets them as the variables <code>HIDETERM_0</code> to <code>HIDETERM_9</code>,
+and <code>\N</code> stands for those: what a program printed is never read as shell
+code. Commands run with <code>sh</code> (PowerShell on Windows).</p>
+<p>The syntax is Rust's <a href="https://docs.rs/regex/latest/regex/#syntax"><code>regex</code></a>.
+Triggers belong to a profile: a profile's <code>triggers</code> replace the top
+level's. A line that a pattern cannot compile in shows as a config error.</p>
+<h2 id="opening-files">Opening files<a class="anchor" href="#opening-files" title="Permanent link">#</a></h2>
+<p><code>editor</code>, under <code>[terminal]</code>, is what opens the
+<a href="text.html#open-links-and-files">file paths you click</a>. It can be:</p>
+<ul>
+<li><strong>Not set</strong>: the file opens in the app the system picks for it.</li>
+<li><strong>An editor's name</strong>. hideTerm knows how to send it the line: <code>code</code>,
+  <code>cursor</code>, <code>windsurf</code>, <code>zed</code>, <code>subl</code>, the JetBrains IDEs (<code>idea</code>,
+  <code>rustrover</code>, <code>pycharm</code>...), <code>emacs</code>, <code>vim</code>, <code>nvim</code>, <code>hx</code>, <code>nano</code>, <code>micro</code>
+  and more. Arguments can follow (<code>"zed -n"</code>).</li>
+<li><strong>A command</strong> with <code>{file}</code>, <code>{line}</code> and <code>{column}</code> where they go:
+  <code>"my-editor --open {file} --line {line}"</code>.</li>
+<li><strong><code>"$EDITOR"</code></strong> takes the editor from that environment variable.</li>
+</ul>
+<p>Editors that run in a terminal (<code>vim</code>, <code>nvim</code>, <code>hx</code>, <code>nano</code>, <code>emacs -nw</code>...)
+open in a new tab. Folders open in the file manager.</p>
+<h2 id="updates">Updates<a class="anchor" href="#updates" title="Permanent link">#</a></h2>
+<pre><code class="language-toml">[updates]
+check = true   # false: never look for a new version on its own
+</code></pre>
+<p>hideTerm looks at its <a href="https://github.com/youhide/hideTerm/releases">GitHub releases</a>
+ten seconds after it starts, then every hour and when the computer wakes. It
+contacts only GitHub, only to read the latest release and to download it. See
+<a href="sessions.html#updates">Updates</a>.</p>
+<h2 id="sessions">Sessions<a class="anchor" href="#sessions" title="Permanent link">#</a></h2>
+<pre><code class="language-toml">[sessions]
+persistent = true   # false: shells end when hideTerm quits
+</code></pre>
+<p>The shells live in a small background process that ends on its own once it has
+had no shell and no window for 30 seconds. A change here takes effect at the
+next start. See <a href="sessions.html">Quitting and updates</a>.</p>
+<h2 id="pictures-from-programs">Pictures from programs<a class="anchor" href="#pictures-from-programs" title="Permanent link">#</a></h2>
+<p>Programs can draw pictures with OSC 1337 (<code>File=</code>, what <code>imgcat</code> sends), kitty's
+graphics protocol or sixel. Not supported yet, of kitty's: shared memory,
+animation, Unicode placeholders and relative placements. Pictures larger than
+8192 pixels on a side are refused.</p>
+<h2 id="themes">Themes<a class="anchor" href="#themes" title="Permanent link">#</a></h2>
+<p><code>theme</code> is one theme name, or one for light mode and one for dark mode:
+hideTerm follows the system's appearance as it changes.</p>
+<p>Built in: Alucard, Catppuccin Latte, Catppuccin Mocha, Dracula, Gruvbox Dark, iTerm2
+Default, Nord, One Dark, Solarized Dark, Solarized Light, Tokyo Night.</p>
+<p>Your own themes go in a <code>[themes]</code> table, or as files in the <code>themes</code> folder
+next to <code>config.toml</code>:</p>
+<ul>
+<li><code>&lt;name&gt;.itermcolors</code>: a color preset in that format, such as those of
+  <a href="https://github.com/mbadolato/iTerm2-Color-Schemes">this collection</a>.</li>
+<li><code>&lt;name&gt;.toml</code>: the same fields as a <code>[themes.&lt;name&gt;]</code> table.</li>
+</ul>
+<pre><code class="language-toml">[themes.&quot;My Theme&quot;]
+foreground = &quot;#c0caf5&quot;
+background = &quot;#1a1b26&quot;
+cursor = &quot;#c0caf5&quot;           # optional: defaults to the foreground
+cursor_text = &quot;#1a1b26&quot;      # optional: defaults to the background
+selection = &quot;#33467c&quot;        # optional: worked out from the others
+selection_text = &quot;#c0caf5&quot;   # optional: the text keeps its colors
+palette = [                  # the 16 ANSI colors: 8 normal, then 8 bright
+    &quot;#15161e&quot;, &quot;#f7768e&quot;, &quot;#9ece6a&quot;, &quot;#e0af68&quot;, &quot;#7aa2f7&quot;, &quot;#bb9af7&quot;, &quot;#7dcfff&quot;, &quot;#a9b1d6&quot;,
+    &quot;#414868&quot;, &quot;#f7768e&quot;, &quot;#9ece6a&quot;, &quot;#e0af68&quot;, &quot;#7aa2f7&quot;, &quot;#bb9af7&quot;, &quot;#7dcfff&quot;, &quot;#c0caf5&quot;,
+]
+</code></pre>
+<h2 id="profiles">Profiles<a class="anchor" href="#profiles" title="Permanent link">#</a></h2>
+<p>A profile is the settings above with its own changes on top. New tabs and
+windows use <code>default_profile</code>; the command palette opens a tab of any
+profile, and splits keep the profile of the pane they split.</p>
+<pre><code class="language-toml">default_profile = &quot;Work&quot;
+
+[profiles.Work]
+theme = &quot;Solarized Light&quot;
+font = { size = 16 }
+terminal = { working_directory = &quot;~/work&quot; }
+</code></pre>
+<h2 id="keys">Keys<a class="anchor" href="#keys" title="Permanent link">#</a></h2>
+<p><code>[keys]</code> maps keys to commands. It adds to the defaults below, replaces a
+default for the same keys, and <code>"none"</code> removes one.</p>
+<pre><code class="language-toml">[keys]
+&quot;secondary-shift-t&quot; = &quot;new_tab&quot;   # &quot;secondary&quot; is cmd on macOS, ctrl elsewhere
+&quot;ctrl-shift-w&quot; = &quot;none&quot;
+&quot;ctrl-alt-d&quot; = &quot;split_down&quot;
+</code></pre>
+<p>Keys are written as modifiers and a key joined by <code>-</code>: <code>ctrl</code>, <code>alt</code>,
+<code>shift</code>, <code>cmd</code> (the Windows key, or Super, outside macOS), <code>secondary</code>; keys
+such as <code>a</code>, <code>1</code>, <code>-</code>, <code>[</code>, <code>enter</code>, <code>tab</code>, <code>escape</code>, <code>left</code>, <code>pageup</code>, <code>f5</code>.
+Several keystrokes in a row are separated by spaces: <code>"ctrl-a c"</code>.</p>
+<p><a href="shortcuts.html">Keyboard shortcuts</a> has every command, its name here and its
+default keys.</p>
+      </article>
+      <nav class="pager"><a class="prev" href="troubleshooting.html"><span>Previous</span>Troubleshooting</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/CONFIGURATION.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>
