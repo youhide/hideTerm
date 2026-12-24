@@ -8,6 +8,8 @@ mod app_state;
 mod background;
 mod chrome;
 mod command_palette;
+#[cfg(any(target_os = "linux", test))]
+mod fonts;
 mod hotkey;
 mod icon;
 mod icons;
@@ -114,6 +116,8 @@ fn main() {
         }
     });
     app.run(move |cx: &mut App| {
+        #[cfg(target_os = "linux")]
+        fonts::lend(cx.text_system());
         let mut state = AppState::load(hideterm_config::config_dir());
         state.installed_fonts = cx
             .text_system()

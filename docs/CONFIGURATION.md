@@ -66,7 +66,8 @@ env = { EDITOR = "vim" }
 
 - **`font.family`**: Menlo on macOS, Consolas on Windows and DejaVu Sans Mono
   on Linux, unless you set it. If the font is not installed, hideTerm uses that
-  default, so the text stays aligned.
+  default, so the text stays aligned. On a Linux system without DejaVu Sans
+  Mono, it brings a small copy of its own.
 - **`window.blur`** shows with `opacity` below 1. `blur_radius` is for macOS
   and `blur_material` for Windows, where Mica needs Windows 11. On Linux it
   depends on the compositor.

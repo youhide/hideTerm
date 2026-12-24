@@ -25,6 +25,7 @@ install -Dm644 assets/icons/hideterm.png "$root/share/icons/hicolor/256x256/apps
 install -Dm644 assets/icons/hideterm.svg "$root/share/icons/hicolor/scalable/apps/hideterm.svg"
 install -Dm644 LICENSE-MIT "$root/share/doc/hideterm/LICENSE-MIT"
 install -Dm644 LICENSE-APACHE "$root/share/doc/hideterm/LICENSE-APACHE"
+install -Dm644 assets/fonts/LICENSE-DejaVu.txt "$root/share/doc/hideterm/LICENSE-DejaVu.txt"
 tar -C "$stage" -czf "dist/$name.tar.gz" "$name"
 
 # .deb: the same files under /usr.
@@ -81,6 +82,7 @@ cp -a $root/. %{buildroot}/usr/
 /usr/share/icons/hicolor/scalable/apps/hideterm.svg
 %license /usr/share/doc/hideterm/LICENSE-MIT
 %license /usr/share/doc/hideterm/LICENSE-APACHE
+%license /usr/share/doc/hideterm/LICENSE-DejaVu.txt
 SPEC
 rpmbuild --quiet --define "_topdir $rpmtop" --define "_build_id_links none" \
     --target "$arch" -bb "$rpmtop/SPECS/hideterm.spec"
