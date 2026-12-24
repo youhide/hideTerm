@@ -37,6 +37,8 @@ pub struct Release {
 pub struct Package {
     pub name: String,
     pub url: String,
+    /// Its checksum, as GitHub gives it: `sha256:<hex>`.
+    pub digest: Option<String>,
 }
 
 /// Where updating stands.
@@ -266,11 +268,13 @@ struct GithubRelease {
 struct GithubAsset {
     name: String,
     browser_download_url: String,
+    digest: Option<String>,
 }
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(120)))
+        .https_only(true)
         .user_agent(format!("hideTerm/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
@@ -306,6 +310,7 @@ fn newer_release(json: &str, current: &Version) -> Result<Option<Release>> {
         .map(|asset| Package {
             name: asset.name,
             url: asset.browser_download_url,
+            digest: asset.digest,
         });
     Ok(Some(Release {
         version,
@@ -317,6 +322,10 @@ fn newer_release(json: &str, current: &Version) -> Result<Option<Release>> {
 /// The package the release workflow makes for this system.
 fn is_package_for_this_system(name: &str) -> bool {
     let arch = std::env::consts::ARCH;
+    // It names the file the download is kept in: no folders.
+    if name.contains(['/', '\\']) {
+        return false;
+    }
     if cfg!(target_os = "macos") {
         name.ends_with("-macos-universal.dmg")
     } else if cfg!(target_os = "windows") {
@@ -331,7 +340,17 @@ fn is_package_for_this_system(name: &str) -> bool {
 fn download_and_install(package: &Package, version: &Version) -> Result<()> {
     let dir = std::env::temp_dir().join(format!("hideterm-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir)?;
+    // Of this user alone, and not there before: in a temporary directory
+    // others write to, one of them could swap the download for their own.
+    let mut private = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        private.mode(0o700);
+    }
+    private
+        .create(&dir)
+        .with_context(|| format!("creating {}", dir.display()))?;
     let result = (|| {
         let file = dir.join(&package.name);
         let bytes = agent()
@@ -342,6 +361,7 @@ fn download_and_install(package: &Package, version: &Version) -> Result<()> {
             .with_config()
             .limit(MAX_DOWNLOAD)
             .read_to_vec()?;
+        check_digest(&bytes, package.digest.as_deref())?;
         std::fs::write(&file, bytes)?;
         install_package(&file, &dir)?;
         record_installed_version(version);
@@ -349,6 +369,36 @@ fn download_and_install(package: &Package, version: &Version) -> Result<()> {
     })();
     let _ = std::fs::remove_dir_all(&dir);
     result
+}
+
+/// Fails unless `bytes` are what GitHub says the release has.
+fn check_digest(bytes: &[u8], digest: Option<&str>) -> Result<()> {
+    use sha2::Digest as _;
+    let expected = digest
+        .and_then(|digest| digest.strip_prefix("sha256:"))
+        .context("GitHub gave no checksum for the download")?;
+    let found: String = sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    if !found.eq_ignore_ascii_case(expected) {
+        bail!("the download does not match its checksum");
+    }
+    Ok(())
+}
+
+/// What the signature of a new macOS app must say: hideTerm, signed with the
+/// owner's Developer ID, whoever put it in the release.
+const MACOS_SIGNATURE: &str = "=identifier \"io.github.youhide.hideterm\" and anchor apple generic \
+     and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
+     and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
+     and certificate leaf[subject.OU] = \"637ZH9X5Q3\"";
+
+fn check_signature(app: &Path) -> Result<()> {
+    run(Command::new("/usr/bin/codesign")
+        .args(["--verify", "--deep", "--strict", "-R", MACOS_SIGNATURE])
+        .arg(app))
+    .context("the new version is not signed by hideTerm's author")
 }
 
 /// Puts the new version where this one is.
@@ -367,6 +417,10 @@ fn install_package(file: &Path, dir: &Path) -> Result<()> {
             run(Command::new("ditto")
                 .arg(mount.join("hideTerm.app"))
                 .arg(&new))?;
+            if let Err(error) = check_signature(&new) {
+                let _ = std::fs::remove_dir_all(&new);
+                return Err(error);
+            }
             // Swap the bundles; the running app keeps its files open.
             let old = bundle.with_extension("app.old");
             let _ = std::fs::remove_dir_all(&old);
@@ -410,8 +464,8 @@ fn install_package(file: &Path, dir: &Path) -> Result<()> {
             .args(["-NoProfile", "-NonInteractive", "-Command"])
             .arg(format!(
                 "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
-                file.display(),
-                unpacked.display()
+                quoted(file),
+                quoted(&unpacked)
             )))?;
     } else {
         run(Command::new("tar")
@@ -428,6 +482,11 @@ fn install_package(file: &Path, dir: &Path) -> Result<()> {
     let new = find_file(&unpacked, name).context("the package has no hideTerm in it")?;
     self_replace::self_replace(&new).context("replacing the executable")?;
     Ok(())
+}
+
+/// `path` as it goes between single quotes in PowerShell.
+fn quoted(path: &Path) -> String {
+    path.display().to_string().replace('\'', "''")
 }
 
 fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
@@ -548,6 +607,26 @@ mod tests {
         assert_eq!(release.page, "https://example.com/v0.10.0");
         assert!(newer_release("not json", &current).is_err());
         assert!(newer_release(&answer("latest", &[]), &current).is_err());
+    }
+
+    #[test]
+    fn only_the_release_itself_installs() {
+        let abc = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(check_digest(b"abc", Some(abc)).is_ok());
+        assert!(check_digest(b"abd", Some(abc)).is_err());
+        assert!(check_digest(b"abc", None).is_err());
+        assert!(check_digest(b"abc", Some("md5:900150983cd24fb0")).is_err());
+        assert!(!is_package_for_this_system("../x-macos-universal.dmg"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn another_authors_app_does_not_install() {
+        // Signed by Apple, and well: only not hideTerm.
+        let app = Path::new("/System/Applications/Calculator.app");
+        let error = format!("{:#}", check_signature(app).unwrap_err());
+        // Refused for who signed it, not for a mistake in what is asked.
+        assert!(error.contains("satisfy"), "{error}");
     }
 
     #[test]

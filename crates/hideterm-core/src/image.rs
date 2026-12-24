@@ -19,6 +19,9 @@ pub(crate) const MAX_PIXELS: u64 = 40_000_000;
 /// down, which also keeps them within what a GPU texture holds.
 pub(crate) const MAX_SIDE: u32 = 8192;
 
+/// The largest image file a program may send, in bytes.
+pub(crate) const MAX_FILE: usize = 128 << 20;
+
 /// A decoded image, as RGBA pixels.
 #[derive(Debug)]
 pub struct Image {
@@ -192,7 +195,7 @@ impl ItermFile {
         file
     }
 
-    /// Adds base64 contents. False if they do not decode.
+    /// Adds base64 contents. False if they do not decode, or are too much.
     pub fn push_base64(&mut self, text: &[u8]) -> bool {
         let text: Vec<u8> = text
             .iter()
@@ -200,11 +203,11 @@ impl ItermFile {
             .filter(|b| !b.is_ascii_whitespace())
             .collect();
         match base64::engine::general_purpose::STANDARD.decode(text) {
-            Ok(bytes) => {
+            Ok(bytes) if self.data.len() + bytes.len() <= MAX_FILE => {
                 self.data.extend(bytes);
                 true
             }
-            Err(_) => false,
+            _ => false,
         }
     }
 

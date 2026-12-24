@@ -14,12 +14,13 @@ use std::sync::Arc;
 
 use base64::Engine;
 
-use crate::image::{CursorAfter, Geometry, Image, MAX_PIXELS};
+use crate::image::{CursorAfter, Geometry, Image, MAX_FILE, MAX_PIXELS};
+use crate::state::leaves_this_computer;
 
 /// How many images programs may keep stored for later placement.
 const MAX_STORED: usize = 64;
 /// The most bytes one image may take while it is being sent.
-const MAX_TRANSMISSION: usize = 128 << 20;
+const MAX_TRANSMISSION: usize = MAX_FILE;
 
 /// A command's keys. Missing ones are zero, as the protocol says.
 #[derive(Clone, Debug, Default)]
@@ -98,6 +99,9 @@ pub(crate) struct KittyImages {
     next_id: u32,
     /// A chunked transmission: its first command and the data so far.
     pending: Option<(Command, Vec<u8>)>,
+    /// Leaves temporary files in place once read (see
+    /// [`Terminal::keep_temporary_files`](crate::Terminal::keep_temporary_files)).
+    pub(crate) keep_files: bool,
 }
 
 impl KittyImages {
@@ -110,6 +114,7 @@ impl KittyImages {
             numbers: self.numbers.clone(),
             next_id: self.next_id,
             pending: None,
+            keep_files: self.keep_files,
         }
     }
 }
@@ -179,7 +184,7 @@ impl KittyImages {
 
         match command.action {
             b't' | b'T' | b'q' => {
-                let image = match load(&command, bytes) {
+                let image = match load(&command, bytes, self.keep_files) {
                     Ok(image) => Arc::new(image),
                     Err(error) => return self.answer(&command, Err(error)),
                 };
@@ -343,27 +348,15 @@ fn decode_base64(data: &[u8]) -> Option<Vec<u8>> {
 
 /// Reads the image `command` describes from `bytes`: its contents, or the
 /// path of a file holding them.
-fn load(command: &Command, bytes: Vec<u8>) -> Result<Image, &'static str> {
+fn load(command: &Command, bytes: Vec<u8>, keep_files: bool) -> Result<Image, &'static str> {
     let bytes = match command.medium {
         b'd' => bytes,
         b'f' | b't' => {
             let path = String::from_utf8(bytes).map_err(|_| "EINVAL:bad path")?;
-            let path = std::path::Path::new(&path);
-            // Temporary files must say what they are, so that a program
-            // cannot get a file of the user's deleted.
-            let temporary = command.medium == b't';
-            if temporary && !path.to_string_lossy().contains("tty-graphics-protocol") {
-                return Err("EPERM:not a temporary file");
-            }
-            let metadata = std::fs::metadata(path).map_err(|_| "ENOENT:no such file")?;
-            if !metadata.is_file() || metadata.len() > MAX_TRANSMISSION as u64 {
-                return Err("EINVAL:not a file to read");
-            }
-            let contents = std::fs::read(path).map_err(|_| "EIO:could not read the file");
-            if temporary {
-                let _ = std::fs::remove_file(path);
-            }
-            contents?
+            read_file(&path, command.medium == b't', keep_files)
+                // One answer for all: a program on another computer must not
+                // learn which files are here.
+                .ok_or("EBADF:could not read the file")?
         }
         _ => return Err("EINVAL:unsupported transmission medium"),
     };
@@ -402,6 +395,50 @@ fn load(command: &Command, bytes: Vec<u8>) -> Result<Image, &'static str> {
         }
         _ => Err("EINVAL:unsupported format"),
     }
+}
+
+/// The contents of the image file at `path`, which is deleted after if it is
+/// `temporary` and not to be kept.
+fn read_file(path: &str, temporary: bool, keep: bool) -> Option<Vec<u8>> {
+    if leaves_this_computer(path) {
+        return None;
+    }
+    // Where it really is, past links and `..`.
+    let path = std::fs::canonicalize(path).ok()?;
+    if ["/proc", "/sys"].iter().any(|dir| path.starts_with(dir)) {
+        return None;
+    }
+    // Temporary files must say what they are and be where those go, so that
+    // a program cannot get a file of the user's deleted.
+    if temporary && !path.to_string_lossy().contains("tty-graphics-protocol") {
+        return None;
+    }
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_TRANSMISSION as u64 {
+        return None;
+    }
+    let mut contents = Vec::new();
+    let read = std::fs::File::open(&path)
+        .ok()?
+        .take(MAX_TRANSMISSION as u64)
+        .read_to_end(&mut contents);
+    if temporary && !keep && is_in_temporary_folder(&path) {
+        let _ = std::fs::remove_file(&path);
+    }
+    read.ok().map(|_| contents)
+}
+
+/// Whether `path`, with no links in it, is in a folder for temporary files.
+fn is_in_temporary_folder(path: &std::path::Path) -> bool {
+    [
+        std::env::temp_dir(),
+        "/tmp".into(),
+        "/var/tmp".into(),
+        "/dev/shm".into(),
+    ]
+    .iter()
+    .filter_map(|dir| std::fs::canonicalize(dir).ok())
+    .any(|dir| path.starts_with(dir))
 }
 
 #[cfg(test)]
@@ -508,6 +545,47 @@ mod tests {
         );
         assert_eq!(images_place(&payload).image.rgba(), [5; 4]);
         assert!(!temporary.exists());
+
+        // The name in a folder on the way does not make a file temporary.
+        let folder = dir.join("tty-graphics-protocol");
+        std::fs::create_dir_all(&folder).unwrap();
+        let around = format!("{}/../photo.rgba", folder.display());
+        let payload = format!("a=T,t=t,f=32,s=1,v=1,i=1;{}", b64(around.as_bytes()));
+        let outcome = KittyImages::default().handle(payload.as_bytes(), &GEOMETRY);
+        assert!(outcome.place.is_none());
+        assert!(plain.exists(), "a file of the user's was deleted");
+
+        // One outside the folders for temporary files is only read.
+        assert!(is_in_temporary_folder(
+            &std::fs::canonicalize(&dir).unwrap()
+        ));
+        assert!(!is_in_temporary_folder(
+            &std::fs::canonicalize(env!("CARGO_MANIFEST_DIR")).unwrap()
+        ));
+
+        // The session server reads it too, and leaves it for the window.
+        std::fs::write(&temporary, [5; 4]).unwrap();
+        let payload = format!(
+            "a=T,t=t,f=32,s=1,v=1;{}",
+            b64(temporary.to_str().unwrap().as_bytes())
+        );
+        let mut server = KittyImages {
+            keep_files: true,
+            ..KittyImages::default()
+        };
+        assert!(server.handle(payload.as_bytes(), &GEOMETRY).place.is_some());
+        assert!(temporary.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn answers_do_not_tell_which_files_exist() {
+        let ask = |path: &str| {
+            let payload = format!("a=q,t=f,f=100,i=1;{}", b64(path.as_bytes()));
+            let outcome = KittyImages::default().handle(payload.as_bytes(), &GEOMETRY);
+            outcome.response.unwrap()
+        };
+        let folder = env!("CARGO_MANIFEST_DIR");
+        assert_eq!(ask(folder), ask(&format!("{folder}/not-there")));
     }
 }

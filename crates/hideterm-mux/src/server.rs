@@ -362,6 +362,10 @@ impl Server {
                     return;
                 };
                 let mut screen = lock(&pane.screen);
+                // The window reads the same bytes after this one, and
+                // deletes the temporary files they name.
+                let shown = !screen.windows.is_empty();
+                screen.terminal.keep_temporary_files(shown);
                 screen.terminal.advance(bytes);
                 let responses = screen.terminal.take_responses();
                 let _ = screen.terminal.take_events();

@@ -31,7 +31,8 @@ computer wakes. When there is one, a notice shows in the corner of the window:
 
 - **Install** downloads it and puts it in place. Then **Restart Now** opens
   the new version, with your shells still running, or **Later** leaves it for
-  the next start.
+  the next start. hideTerm checks the download against the release's checksum
+  and, on macOS, that its author signed it; if not, nothing is installed.
 - **What's New** shows what changed.
 - **×** hides the notice until you open hideTerm again or look for updates
   yourself.

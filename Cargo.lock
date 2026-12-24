@@ -2569,6 +2569,7 @@ dependencies = [
  "interprocess",
  "log",
  "portable-pty",
+ "rustix",
  "serde",
  "serde_json",
  "sysinfo 0.40.5",
@@ -2599,6 +2600,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "ureq",
  "winresource",
 ]

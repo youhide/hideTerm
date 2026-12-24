@@ -12,9 +12,9 @@ use gpui::{
     DispatchPhase, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, Modifiers,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Render, RenderImage, Rgba, ScrollDelta, ScrollEvent, StrikethroughStyle, Subscription, Task,
-    TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored, canvas,
-    deferred, div, fill, outline, point, prelude::*, px, relative, size,
+    PromptLevel, Render, RenderImage, Rgba, ScrollDelta, ScrollEvent, StrikethroughStyle,
+    Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window,
+    anchored, canvas, deferred, div, fill, outline, point, prelude::*, px, relative, size,
 };
 use hideterm_config::TriggerAction;
 use hideterm_core::{
@@ -88,6 +88,37 @@ enum MenuItem {
 /// How far Shift-arrows move through instant replay.
 const REPLAY_JUMP: Duration = Duration::from_secs(5);
 
+/// Opens `path` with the app the system picks. One that would run is asked
+/// about first: what is in the terminal may come from anywhere.
+fn open_document(path: std::path::PathBuf, window: &mut Window, cx: &mut App) {
+    if !open_file::runs_when_opened(&path) {
+        cx.open_with_system(&path);
+        return;
+    }
+    let answer = window.prompt(
+        PromptLevel::Warning,
+        "This file can run as a program. Open it?",
+        Some(&shortened(&path.to_string_lossy())),
+        &["Show in Folder", "Open", "Cancel"],
+        cx,
+    );
+    cx.spawn(async move |cx| match answer.await {
+        Ok(0) => cx.update(|cx| cx.reveal_path(&path)),
+        Ok(1) => cx.update(|cx| cx.open_with_system(&path)),
+        _ => {}
+    })
+    .detach();
+}
+
+/// `text` cut to what a dialog has room for.
+fn shortened(text: &str) -> String {
+    const MOST: usize = 300;
+    match text.char_indices().nth(MOST) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
+    }
+}
+
 /// Instant replay in progress: the frozen recording, the moment shown, and
 /// the screen at that moment.
 struct ReplayState {
@@ -99,6 +130,10 @@ struct ReplayState {
 /// What a clicked link opens.
 enum LinkTarget {
     Url(String),
+    /// A URL for an app other than the browser.
+    App(String),
+    /// A file, with the app the system picks.
+    Document(std::path::PathBuf),
     File {
         path: std::path::PathBuf,
         line: u32,
@@ -810,7 +845,7 @@ impl TerminalView {
             return;
         }
         if self.quick_select.is_some() {
-            self.quick_select_key(keystroke, cx);
+            self.quick_select_key(keystroke, window, cx);
             cx.stop_propagation();
             return;
         }
@@ -962,7 +997,12 @@ impl TerminalView {
 
     /// A key while the labels are up: letters pick, Backspace takes one
     /// back, anything else puts the labels away.
-    fn quick_select_key(&mut self, keystroke: &gpui::Keystroke, cx: &mut Context<Self>) {
+    fn quick_select_key(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(state) = &mut self.quick_select else {
             return;
         };
@@ -986,7 +1026,7 @@ impl TerminalView {
                 if let Some(hint) = state.hints.iter().find(|hint| hint.label == typed) {
                     let candidate = hint.candidate.clone();
                     self.quick_select = None;
-                    self.pick(&candidate, modifiers.shift, cx);
+                    self.pick(&candidate, modifiers.shift, window, cx);
                 } else if state
                     .hints
                     .iter()
@@ -1001,7 +1041,13 @@ impl TerminalView {
 
     /// Copies what was picked; with Shift, opens a URL or a file, or types
     /// anything else at the prompt.
-    fn pick(&mut self, candidate: &Candidate, shift: bool, cx: &mut Context<Self>) {
+    fn pick(
+        &mut self,
+        candidate: &Candidate,
+        shift: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !shift {
             cx.write_to_clipboard(ClipboardItem::new_string(candidate.text.clone()));
             return;
@@ -1015,7 +1061,7 @@ impl TerminalView {
             })
             .flatten();
         if let Some(link) = link
-            && self.open_link(&link, cx)
+            && self.open_link(&link, window, cx)
         {
             return;
         }
@@ -1409,10 +1455,10 @@ impl TerminalView {
                 MenuItem::OpenLink(label) => {
                     let link = link.clone();
                     row(label, None, true)
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.context_menu = None;
                             if let Some(link) = &link {
-                                this.open_link(link, cx);
+                                this.open_link(link, window, cx);
                             }
                             cx.notify();
                         }))
@@ -1857,7 +1903,7 @@ impl TerminalView {
         {
             let link = self.pane.terminal().link_at(position.col, position.row);
             if let Some(link) = link
-                && self.open_link(&link, cx)
+                && self.open_link(&link, window, cx)
             {
                 return;
             }
@@ -1957,7 +2003,11 @@ impl TerminalView {
     /// Where `link` goes: its URL, or the file it names if that is there.
     fn link_target(&self, link: &Link) -> Option<LinkTarget> {
         match link.kind {
-            LinkKind::Url => Some(LinkTarget::Url(link.target.clone())),
+            LinkKind::Url => Some(match open_file::address(&link.target)? {
+                open_file::Address::Web => LinkTarget::Url(link.target.clone()),
+                open_file::Address::App => LinkTarget::App(link.target.clone()),
+                open_file::Address::File(path) => LinkTarget::Document(path),
+            }),
             LinkKind::File { line, column } => {
                 let directory = self.pane.working_directory();
                 let path = open_file::resolve(&link.target, directory.as_deref())?;
@@ -1972,15 +2022,31 @@ impl TerminalView {
 
     /// Opens `link`: a URL in the browser, a file in the editor. False if
     /// there is nothing to open.
-    fn open_link(&mut self, link: &Link, cx: &mut Context<Self>) -> bool {
+    fn open_link(&mut self, link: &Link, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(target) = self.link_target(link) else {
             return false;
         };
         match target {
             LinkTarget::Url(url) => cx.open_url(&url),
+            LinkTarget::App(url) => {
+                let answer = window.prompt(
+                    PromptLevel::Warning,
+                    "Open this link in another app?",
+                    Some(&shortened(&url)),
+                    &["Open", "Cancel"],
+                    cx,
+                );
+                cx.spawn(async move |_, cx| {
+                    if answer.await == Ok(0) {
+                        cx.update(|cx| cx.open_url(&url));
+                    }
+                })
+                .detach();
+            }
+            LinkTarget::Document(path) => open_document(path, window, cx),
             LinkTarget::File { path, line, column } => {
                 match open_file::opener(self.settings.editor.as_deref(), &path, line, column) {
-                    open_file::Opener::System => cx.open_with_system(&path),
+                    open_file::Opener::System => open_document(path, window, cx),
                     open_file::Opener::Tab(command) => {
                         cx.emit(TerminalViewEvent::OpenTab(command));
                     }
@@ -1997,7 +2063,7 @@ impl TerminalView {
                             }
                             Err(error) => {
                                 log::warn!("could not run {:?}: {error}", argv[0]);
-                                cx.open_with_system(&path);
+                                open_document(path, window, cx);
                             }
                         }
                     }

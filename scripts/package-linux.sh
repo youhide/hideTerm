@@ -3,6 +3,8 @@
 # AppImage.
 # Usage: scripts/package-linux.sh VERSION [ARCH]   (ARCH defaults to x86_64)
 # Needs dpkg-deb, rpmbuild, and appimagetool (or APPIMAGETOOL naming it).
+# APPIMAGE_RUNTIME names the AppImage runtime to use; without it, the tool
+# fetches the newest.
 set -euo pipefail
 
 version=$1
@@ -102,7 +104,8 @@ here=$(dirname "$(readlink -f "$0")")
 exec "$here/usr/bin/hideterm" "$@"
 APPRUN
 chmod 755 "$appdir/AppRun"
-ARCH=$arch "${APPIMAGETOOL:-appimagetool}" --no-appstream "$appdir" \
+ARCH=$arch "${APPIMAGETOOL:-appimagetool}" --no-appstream \
+    ${APPIMAGE_RUNTIME:+--runtime-file "$APPIMAGE_RUNTIME"} "$appdir" \
     "dist/hideTerm-$version-$arch.AppImage" >/dev/null
 rm -rf "$stage"
 ls -l dist

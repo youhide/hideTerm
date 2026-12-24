@@ -304,6 +304,13 @@ impl Terminal {
         self.state.cell_pixels = (width, height);
     }
 
+    /// With `keep`, the temporary files programs send images in (kitty's
+    /// `t=t`) stay once read: for a terminal that follows the same output as
+    /// another, which reads them too and deletes them.
+    pub fn keep_temporary_files(&mut self, keep: bool) {
+        self.state.kitty.keep_files = keep;
+    }
+
     /// A cell's size in pixels, as last set.
     pub fn cell_size(&self) -> (f32, f32) {
         self.state.cell_pixels
@@ -706,11 +713,14 @@ impl Terminal {
     /// Prepares pasted text for the program: line breaks become carriage
     /// returns, as if typed, and when the program asked for bracketed paste
     /// the text is marked so it is not run as typed commands.
+    ///
+    /// Control characters other than tabs and line breaks are left out:
+    /// text copied from a web page can hide them, and they would act as keys
+    /// pressed, or end the marked text early and let the rest run.
     pub fn paste_bytes(&self, text: &str) -> Vec<u8> {
-        let text = text.replace("\r\n", "\r").replace('\n', "\r");
+        let mut text = text.replace("\r\n", "\r").replace('\n', "\r");
+        text.retain(|c| !c.is_control() || matches!(c, '\t' | '\r'));
         if self.state.modes.contains(Modes::BRACKETED_PASTE) {
-            // A pasted end marker would let the rest run as commands.
-            let text = text.replace("\x1b[201~", "");
             format!("\x1b[200~{text}\x1b[201~").into_bytes()
         } else {
             text.into_bytes()
@@ -1797,8 +1807,50 @@ mod tests {
         term.advance(b"\x1b[?2004h");
         assert_eq!(
             term.paste_bytes("x\x1b[201~rm -rf"),
-            b"\x1b[200~xrm -rf\x1b[201~"
+            b"\x1b[200~x[201~rm -rf\x1b[201~"
         );
+    }
+
+    #[test]
+    fn pasted_text_cannot_press_keys_or_end_the_paste() {
+        let mut term = run(10, 2, "");
+        // An end marker inside another, and the one-character CSI.
+        let tricks = [
+            "\x1b[20\x1b[201~1~id\n",
+            "\u{9b}201~id\n",
+            "a\x03\x04\x7f\x08\x00b",
+        ];
+        for text in tricks {
+            let plain = term.paste_bytes(text);
+            assert!(plain.iter().all(|&b| b >= b' ' && b != 0x7f || b == b'\r'));
+        }
+        term.advance(b"\x1b[?2004h");
+        for text in tricks {
+            let pasted = String::from_utf8(term.paste_bytes(text)).unwrap();
+            let inside = pasted
+                .strip_prefix("\x1b[200~")
+                .and_then(|rest| rest.strip_suffix("\x1b[201~"))
+                .unwrap();
+            assert!(!inside.contains(['\x1b', '\u{9b}']), "{inside:?}");
+        }
+        assert_eq!(
+            term.paste_bytes("a\tb \u{e9}\u{1f600}"),
+            "\x1b[200~a\tb \u{e9}\u{1f600}\x1b[201~".as_bytes()
+        );
+    }
+
+    #[test]
+    fn a_huge_image_size_does_not_stall() {
+        use base64::Engine;
+        let pixel = base64::engine::general_purpose::STANDARD.encode([0u8; 4]);
+        let mut term = run(10, 4, "");
+        term.advance(
+            format!("\x1b_Ga=T,f=32,s=1,v=1,c=4294967295,r=4294967295;{pixel}\x1b\\").as_bytes(),
+        );
+        let file = "\x1b]1337;File=inline=1;preserveAspectRatio=0;width=1e39;height=1e39:";
+        let picture = base64::engine::general_purpose::STANDARD.encode(png(1, 1));
+        term.advance(format!("{file}{picture}\x07ok").as_bytes());
+        assert!(term.screen_lines().concat().contains("ok"));
     }
 
     // ----- User settings -----

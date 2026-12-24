@@ -29,6 +29,8 @@ notify-rust = "4"
 plist = "1"
 env_logger = "0.11"
 interprocess = "2"
+rustix = { version = "1", features = ["process"] }
+sha2 = "0.11"
 portable-pty = "0.9"
 regex = "1"
 serde = { version = "1", features = ["derive"] }

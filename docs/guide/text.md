@@ -45,6 +45,9 @@ something selected, the search starts with it.
 Hold **Cmd** (**Ctrl** on Windows and Linux) and the links under the mouse are
 underlined. Click one to open it. A web address opens in your browser.
 
+A program can hide any address behind any text, so hideTerm asks before it
+opens a link meant for another app, or a file that can run as a program.
+
 File paths work too, when the file exists. If a line number follows the path,
 as in `src/main.rs:12:5` in a compiler's error, your editor opens right at
 that line.

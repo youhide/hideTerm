@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use hideterm_core::{leaves_this_computer, path_of_file_url};
+
 use crate::settings_window::split_command;
 
 /// How to open a file.
@@ -87,6 +89,146 @@ fn program_name(program: &str) -> String {
     name.to_lowercase()
 }
 
+/// What a URL in the terminal opens.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Address {
+    /// A page or an address to write to: opens at once.
+    Web,
+    /// A file on this computer, which is there.
+    File(PathBuf),
+    /// Another app, which the user is asked about first: a program can print
+    /// any URL behind any text, and what the app does with it is unknown.
+    App,
+}
+
+/// What `url` opens; `None` if nothing should.
+pub fn address(url: &str) -> Option<Address> {
+    let (scheme, rest) = url.split_once(':')?;
+    // One letter is a Windows drive, not a scheme.
+    let is_scheme = scheme.len() > 1
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    if !is_scheme || rest.is_empty() || url.contains(char::is_control) {
+        return None;
+    }
+    match scheme.to_ascii_lowercase().as_str() {
+        "http" | "https" | "ftp" | "mailto" => Some(Address::Web),
+        "file" => {
+            let path = PathBuf::from(path_of_file_url(url)?);
+            path.exists().then_some(Address::File(path))
+        }
+        _ => Some(Address::App),
+    }
+}
+
+/// Whether the system runs the file at `path`, or could, when asked to open
+/// it: the user is asked first.
+pub fn runs_when_opened(path: &Path) -> bool {
+    let kinds: &[&str] = if cfg!(windows) {
+        &[
+            "appinstaller",
+            "application",
+            "appref-ms",
+            "bat",
+            "chm",
+            "cmd",
+            "com",
+            "cpl",
+            "diagcab",
+            "exe",
+            "gadget",
+            "hta",
+            "inf",
+            "jar",
+            "js",
+            "jse",
+            "library-ms",
+            "lnk",
+            "msc",
+            "msi",
+            "msix",
+            "msp",
+            "pif",
+            "pl",
+            "ps1",
+            "py",
+            "pyw",
+            "rb",
+            "reg",
+            "scr",
+            "search-ms",
+            "searchconnector-ms",
+            "settingcontent-ms",
+            "url",
+            "vbe",
+            "vbs",
+            "wsf",
+            "wsh",
+        ]
+    } else if cfg!(target_os = "macos") {
+        &[
+            "action",
+            "app",
+            "applescript",
+            "command",
+            "fileloc",
+            "inetloc",
+            "jar",
+            "mobileconfig",
+            "mpkg",
+            "pkg",
+            "prefpane",
+            "scpt",
+            "scptd",
+            "terminal",
+            "tool",
+            "workflow",
+        ]
+    } else {
+        &["appimage", "desktop", "jar", "run", "sh"]
+    };
+    match path.extension() {
+        Some(extension) => {
+            let extension = extension.to_string_lossy().to_ascii_lowercase();
+            // Windows drops dots and spaces at the end of a name.
+            kinds.contains(&extension.trim_end_matches(['.', ' ']))
+                || (cfg!(windows) && extension.is_empty())
+        }
+        None => is_program(path),
+    }
+}
+
+/// Whether the file at `path` is marked to run and starts as programs do.
+/// The mark alone says little: on some disks every file has it.
+#[cfg(unix)]
+fn is_program(path: &Path) -> bool {
+    use std::io::Read as _;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let marked = path
+        .metadata()
+        .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0);
+    let mut start = [0; 4];
+    marked
+        && std::fs::File::open(path)
+            .and_then(|mut file| file.read_exact(&mut start))
+            .is_ok()
+        && (start.starts_with(b"#!")
+            || matches!(
+                start,
+                [0x7f, b'E', b'L', b'F']
+                    | [0xcf | 0xce, 0xfa, 0xed, 0xfe]
+                    | [0xca, 0xfe, 0xba, 0xbe]
+            ))
+}
+
+#[cfg(not(unix))]
+fn is_program(_: &Path) -> bool {
+    false
+}
+
 /// The file `path` names, relative to `directory`, if it is there.
 pub fn resolve(path: &str, directory: Option<&Path>) -> Option<PathBuf> {
     let path = match path.strip_prefix('~') {
@@ -95,17 +237,73 @@ pub fn resolve(path: &str, directory: Option<&Path>) -> Option<PathBuf> {
         }
         _ => PathBuf::from(path),
     };
+    // On Windows, `\\host\share` is absolute, and so is what `\x` leads to.
+    let absolute = path.has_root();
     let path = if path.is_absolute() {
         path
     } else {
         directory?.join(path)
     };
+    // Only a relative path may be on another computer, where the shell is.
+    if absolute && leaves_this_computer(&path.to_string_lossy()) {
+        return None;
+    }
     path.exists().then_some(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_web_addresses_open_unasked() {
+        for url in ["https://a.b/c?d", "HTTP://a.b", "mailto:me@x.y"] {
+            assert_eq!(address(url), Some(Address::Web), "{url}");
+        }
+        for url in [
+            "ssh://host",
+            "vscode://file/a",
+            "ms-msdt:/id x",
+            "javascript:x",
+        ] {
+            assert_eq!(address(url), Some(Address::App), "{url}");
+        }
+        for url in [
+            "calc.exe",
+            r"C:\Windows\System32\calc.exe",
+            "/usr/bin/true",
+            "https:",
+            "https://a\nb",
+            "-a:b",
+            "file:///not/there",
+            "",
+        ] {
+            assert_eq!(address(url), None, "{url:?}");
+        }
+        let here = env!("CARGO_MANIFEST_DIR").replace('\\', "/");
+        let url = format!(
+            "file:///{}",
+            here.trim_start_matches('/').replace(' ', "%20")
+        );
+        assert_eq!(address(&url), Some(Address::File(PathBuf::from(here))));
+    }
+
+    #[test]
+    fn what_runs_is_told_from_what_only_opens() {
+        for name in ["a.txt", "a.pdf", "a.png", "a.rs", "a.html", "folder"] {
+            assert!(!runs_when_opened(Path::new(name)), "{name}");
+        }
+        let programs: &[&str] = if cfg!(windows) {
+            &["a.exe", "a.BAT", "a.lnk", "a.js", "a.exe.", "a.exe "]
+        } else if cfg!(target_os = "macos") {
+            &["a.app", "a.command", "a.TERMINAL", "/bin/ls"]
+        } else {
+            &["a.desktop", "a.AppImage", "/bin/sh"]
+        };
+        for name in programs {
+            assert!(runs_when_opened(Path::new(name)), "{name}");
+        }
+    }
 
     fn program(editor: &str) -> Opener {
         opener(Some(editor), Path::new("/src/main.rs"), 12, 5)

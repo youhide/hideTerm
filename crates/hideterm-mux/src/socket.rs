@@ -26,7 +26,7 @@ fn socket(purpose: &str) -> io::Result<Name<'static>> {
     #[cfg(unix)]
     {
         use interprocess::local_socket::GenericFilePath;
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 
         let dir = match std::env::var_os("XDG_RUNTIME_DIR")
             .map(std::path::PathBuf::from)
@@ -43,6 +43,15 @@ fn socket(purpose: &str) -> io::Result<Name<'static>> {
         // Only the owner may change the permissions: this fails if someone
         // else made the directory, and closes it if it was open.
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+        // In a temporary directory others write to, one of them may have put
+        // a link there, to lead the keys typed to a server of their own.
+        let made = std::fs::symlink_metadata(&dir)?;
+        if !made.is_dir() || made.uid() != rustix::process::geteuid().as_raw() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{} is not a directory of this user's", dir.display()),
+            ));
+        }
         dir.join(format!("{purpose}.sock"))
             .into_os_string()
             .to_fs_name::<GenericFilePath>()

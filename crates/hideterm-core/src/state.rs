@@ -24,6 +24,9 @@ pub const DEFAULT_SCROLLBACK: usize = 10_000;
 const TAB_WIDTH: usize = 8;
 /// Longer hyperlink URLs are ignored, as other terminals do.
 const MAX_LINK_LENGTH: usize = 2048;
+/// The most lines an image takes. Programs can ask for any size, and each
+/// line scrolls the screen; the tallest image kept needs fewer.
+const MAX_IMAGE_ROWS: usize = 1024;
 
 /// What DECSC saves and DECRC restores.
 #[derive(Clone, Debug, Default)]
@@ -103,7 +106,7 @@ pub(crate) struct State {
     /// and answering programs that ask.
     pub(crate) cell_pixels: (f32, f32),
     /// Images kitty's protocol sent, kept for later placement.
-    kitty: KittyImages,
+    pub(crate) kitty: KittyImages,
     /// A sixel image being received.
     sixel: Option<SixelDecoder>,
     /// An iTerm2 image sent in parts (`MultipartFile`).
@@ -895,7 +898,7 @@ impl State {
     ) {
         let x = self.cursor.x;
         let start_line = self.grid().line_of_row(self.cursor.y);
-        let rows = (height.ceil() as usize).max(1);
+        let rows = (height.ceil() as usize).clamp(1, MAX_IMAGE_ROWS);
         let slice = ImageSlice {
             image,
             col: x,
@@ -904,7 +907,7 @@ impl State {
             height,
             kitty,
         };
-        let end = (x + slice.columns()).min(self.cols());
+        let end = x.saturating_add(slice.columns()).min(self.cols());
         for row in 0..rows {
             if row > 0 {
                 self.line_feed();
@@ -1780,7 +1783,30 @@ fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// The path a `file://` URL names, whatever its host.
+/// Whether opening `path` on Windows would ask another computer for it
+/// (`\\host\share`) or reach a device (`\\.\pipe\name`). Windows signs in to
+/// that computer by itself, so a program in the terminal must not be able to
+/// make hideTerm look at one. WSL's files, on this computer, are fine.
+pub fn leaves_this_computer(path: &str) -> bool {
+    cfg!(windows) && is_network_path(path)
+}
+
+fn is_network_path(path: &str) -> bool {
+    let separator = ['/', '\\'];
+    let Some(rest) = path
+        .strip_prefix(separator)
+        .and_then(|rest| rest.strip_prefix(separator))
+    else {
+        return false;
+    };
+    let host = rest.split(separator).next().unwrap_or_default();
+    !["wsl$", "wsl.localhost"]
+        .iter()
+        .any(|wsl| host.eq_ignore_ascii_case(wsl))
+}
+
+/// The path a `file://` URL names, whatever its host. None if looking at it
+/// would reach another computer.
 pub fn path_of_file_url(url: &str) -> Option<String> {
     let rest = url
         .strip_prefix("file://")
@@ -1789,9 +1815,40 @@ pub fn path_of_file_url(url: &str) -> Option<String> {
     // `/C:/Users/me` on Windows is `C:/Users/me`.
     let windows_drive =
         path.len() >= 3 && path.as_bytes()[2] == b':' && path.as_bytes()[1].is_ascii_alphabetic();
-    Some(if windows_drive {
+    let path = if windows_drive {
         path[1..].to_owned()
     } else {
         path
-    })
+    };
+    (!leaves_this_computer(&path)).then_some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn network_paths_are_told_apart() {
+        for path in [
+            r"\\evil.example\share\a.png",
+            "//evil.example/share",
+            r"\/evil\share",
+            r"\\.\pipe\name",
+            r"\\?\UNC\evil\share",
+        ] {
+            assert!(is_network_path(path), "{path}");
+        }
+        for path in [
+            r"C:\Users\me",
+            "/usr/bin",
+            r"\\wsl.localhost\Ubuntu\home",
+            "//wsl$/Ubuntu",
+            "",
+            "a//b",
+        ] {
+            assert!(!is_network_path(path), "{path}");
+        }
+        let url = "file://host//evil.example/share";
+        assert_eq!(path_of_file_url(url).is_none(), cfg!(windows));
+    }
 }

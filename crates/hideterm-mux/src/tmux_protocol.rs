@@ -179,6 +179,7 @@ impl TmuxLayout {
         let mut parser = LayoutParser {
             text: body.as_bytes(),
             at: 0,
+            depth: 0,
         };
         let layout = parser.cell()?;
         (parser.at == parser.text.len()).then_some(layout)
@@ -224,7 +225,13 @@ impl TmuxLayout {
 struct LayoutParser<'a> {
     text: &'a [u8],
     at: usize,
+    /// How many splits the cell being read is in.
+    depth: usize,
 }
+
+/// The most splits inside one another read: far more than fit a screen, and
+/// few enough that a made-up layout cannot use up the stack.
+const MAX_DEPTH: usize = 64;
 
 impl LayoutParser<'_> {
     fn cell(&mut self) -> Option<TmuxLayout> {
@@ -242,6 +249,10 @@ impl LayoutParser<'_> {
             }
             Some(&open @ (b'{' | b'[')) => {
                 self.at += 1;
+                self.depth += 1;
+                if self.depth > MAX_DEPTH {
+                    return None;
+                }
                 let (axis, close) = if open == b'{' {
                     (Axis::Horizontal, b'}')
                 } else {
@@ -261,6 +272,7 @@ impl LayoutParser<'_> {
                         _ => return None,
                     }
                 }
+                self.depth -= 1;
                 TmuxLayoutKind::Split(axis, children)
             }
             _ => return None,
@@ -365,6 +377,8 @@ mod tests {
             TmuxLayoutKind::Split(Axis::Vertical, _)
         ));
         assert_eq!(TmuxLayout::parse("x,80x24"), None);
+        let endless = format!("x,{}", "1x1,0,0{".repeat(1_000_000));
+        assert_eq!(TmuxLayout::parse(&endless), None);
     }
 
     #[test]
