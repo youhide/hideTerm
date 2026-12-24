@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Stands before /usr/bin/xcrun in scripts/build-macos.sh, for the shader
+# library GPUI's build makes: it leaves out the paths of this Mac that the
+# Metal tools write into it. Everything else goes to xcrun as it came.
+#
+# Not with metal-strip: it breaks the shaders that sample a texture, text
+# among them, on AMD cards. A Mac that ran them before hides it, as it keeps
+# compiled shaders.
+set -euo pipefail
+
+# As GPUI calls it: -sdk SDK TOOL ARGUMENTS...
+case ${3:-} in
+    metal)
+        # The line tables name the folder of the shaders.
+        kept=()
+        for argument in "$@"; do
+            [[ $argument == -gline-tables-only ]] || kept+=("$argument")
+        done
+        exec /usr/bin/xcrun "${kept[@]}"
+        ;;
+    metallib)
+        # It writes down its command line, with its own real path, and the
+        # folder it ran in: so a copy of it runs in a neutral one.
+        [[ $# == 6 && $5 == -o ]] || {
+            echo "xcrun: GPUI calls metallib in a new way: $*" >&2
+            exit 1
+        }
+        metal=$(/usr/bin/xcrun -sdk "$2" -f metal)
+        tools=${metal%/usr/bin/metal}/usr/metal/current
+        work=$(mktemp -d /private/tmp/shaders.XXXXXX)
+        trap 'rm -rf "$work"' EXIT
+        mkdir "$work/bin"
+        cp -L "$tools/bin/metallib" "$work/bin/metallib"
+        ln -s "$tools/lib" "$work/lib"
+        cp "$4" "$work/shaders.air"
+        (cd "$work" && ./bin/metallib shaders.air -o shaders.metallib)
+        cp "$work/shaders.metallib" "$6"
+        ;;
+    *) exec /usr/bin/xcrun "$@" ;;
+esac
