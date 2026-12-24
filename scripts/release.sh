@@ -44,9 +44,7 @@ if ! codesign --force --sign "Developer ID Application" "$probe" 2>/dev/null; th
 fi
 rm -f "$probe"
 
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-cargo build --release -p hideterm-ui --target aarch64-apple-darwin
-cargo build --release -p hideterm-ui --target x86_64-apple-darwin
+scripts/build-macos.sh
 rm -rf dist
 scripts/package-macos.sh "$version"
 
