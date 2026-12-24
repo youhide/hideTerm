@@ -342,6 +342,7 @@ fn download_and_install(package: &Package, version: &Version) -> Result<()> {
     let _ = std::fs::remove_dir_all(&dir);
     // Of this user alone, and not there before: in a temporary directory
     // others write to, one of them could swap the download for their own.
+    #[cfg_attr(windows, allow(unused_mut))]
     let mut private = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
