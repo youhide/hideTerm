@@ -20,12 +20,9 @@ flags=(
 )
 CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}")
 export CARGO_ENCODED_RUSTFLAGS
-export PATH=$here/build-macos:$PATH
 
 for target in "$@"; do
     rustup target add "$target"
-    # Cargo does not know which xcrun made a shader library it kept.
-    cargo clean -q --release --target "$target" -p gpui_platform_apple
     cargo build --release --locked --target "$target" -p hideterm-ui
     binary=target/$target/release/hideterm
     # Not in a pipe to grep -q: it would end strings early, and fail.
