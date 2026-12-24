@@ -20,6 +20,8 @@ flags=(
 )
 CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}")
 export CARGO_ENCODED_RUSTFLAGS
+# The oldest macOS the shaders run on, and so the app: as in Info.plist.
+export MACOSX_DEPLOYMENT_TARGET=12.0
 # An xcrun that keeps the paths out of the shader library.
 export PATH=$here/build-macos:$PATH
 

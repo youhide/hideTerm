@@ -15,7 +15,7 @@ brew install --cask youhide/tap/hideterm
 
 Or download the [`.dmg`](https://github.com/youhide/hideTerm/releases/latest/download/hideTerm-macos-universal.dmg),
 open it and drag hideTerm to Applications. It runs on Apple silicon and Intel
-Macs, from macOS 11 on.
+Macs, from macOS 12 on.
 
 ### Windows
 
