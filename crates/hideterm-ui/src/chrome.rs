@@ -133,7 +133,9 @@ fn button(
         .items_center()
         .justify_center()
         .cursor_default()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // Keeps the press from what is behind without stopping it: Windows
+        // only acts on a press the window did not take for itself.
+        .occlude()
         .when(close, |button| {
             button.hover(|button| button.bg(gpui::rgb(0xc42b1c)))
         })
