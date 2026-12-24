@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Publishes the version in Cargo.toml. Run it on a Mac, from main, once the
 # version bump is pushed: it builds the macOS app here, signs and notarizes
-# it, puts it in a draft release and pushes the tag. The Release workflow then builds the Linux and
-# Windows packages on GitHub, adds them and publishes the release.
+# it, puts it in a draft release and pushes the tag. The Release workflow then
+# builds the Linux and Windows packages on GitHub, adds them and publishes the
+# release. What is new comes from docs/releases/VERSION.md.
 #
 # The macOS app is built here because a macOS runner costs ten times a Linux
 # one. Usage: scripts/release.sh
@@ -18,7 +19,9 @@ fail() {
 version=$(cargo metadata --no-deps --format-version 1 \
     | jq -r '.packages[] | select(.name == "hideterm-ui") | .version')
 tag=v$version
+news=docs/releases/$version.md
 
+[[ -s $news ]] || fail "write what is new in $news: people read it on the release's page"
 [[ -z $(git status --porcelain) ]] || fail "commit or stash your changes first"
 [[ $(git branch --show-current) == main ]] || fail "release from main"
 git fetch -q origin main
@@ -55,6 +58,7 @@ prerelease=""
 gh release create "$tag" "dist/hideTerm-$version-macos-universal.dmg" \
     --draft $prerelease \
     --title "hideTerm $version" \
+    --notes-file "$news" \
     --generate-notes \
     --target "$(git rev-parse HEAD)"
 

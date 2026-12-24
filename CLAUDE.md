@@ -34,6 +34,10 @@ allows it.
 ## Releasing
 
 1. Bump `version` in the root `Cargo.toml`, run the checks, commit, push.
+   `docs/releases/VERSION.md` says what is new, for the people who use
+   hideTerm: what they notice, by system, in plain words. It becomes the
+   release's page, which **What's New** in the app opens. Add to the next
+   version's file in the same work as the change.
 2. On the Mac, run `scripts/release.sh`, in the background: it takes longer
    than a foreground command may. The agent's own shell can sign: the
    certificate is in a keychain of its own, which every zsh opens, so nobody
