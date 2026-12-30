@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Windows, tabs and splits · hideTerm docs</title>
+  <meta name="description" content="Open, arrange, rename and move tabs and panes.">
+  <meta name="theme-color" content="#16171f">
+  <link rel="icon" href="../tab.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../touch-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body class="docs">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="nav">
+    <a class="brand" href="../"><img src="../tab.svg" alt="" width="30" height="30">hideTerm</a>
+    <nav>
+      <a href="../#features">Features</a>
+      <a href="../#download">Download</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+    </nav>
+    <a class="gh" href="https://github.com/youhide/hideTerm">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-side">
+      <details open>
+        <summary>Documentation</summary>
+        <ul><li><a href="index.html">Getting started</a></li><li><a href="tabs-and-splits.html" aria-current="page">Windows, tabs and splits</a><ul class="toc"><li><a href="#tabs">Tabs</a></li><li><a href="#splits">Splits</a></li><li><a href="#windows">Windows</a></li></ul></li><li><a href="text.html">Working with text</a></li><li><a href="commands.html">Commands and notifications</a></li><li><a href="hotkey-window.html">Hotkey window</a></li><li><a href="tmux.html">tmux and SSH</a></li><li><a href="sessions.html">Quitting and updates</a></li><li><a href="appearance.html">Themes and appearance</a></li><li><a href="settings.html">Settings and profiles</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="scripts.html">Opening from other programs</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="configuration.html">Settings file reference</a></li></ul>
+      </details>
+    </aside>
+    <main class="docs-body">
+      <article class="prose">
+<h1 id="windows-tabs-and-splits">Windows, tabs and splits<a class="anchor" href="#windows-tabs-and-splits" title="Permanent link">#</a></h1>
+<p>A window holds tabs, and a tab can be split into panes. Each pane is a
+terminal of its own.</p>
+<h2 id="tabs">Tabs<a class="anchor" href="#tabs" title="Permanent link">#</a></h2>
+<p>Open a tab with Cmd-T (Ctrl-Shift-T on Windows and Linux) or the <strong>+</strong> at the
+end of the tab bar. It starts in the folder you are in. To always start in the
+same place instead, turn off <strong>Open new tabs where you are</strong> in the
+<strong>Terminal</strong> section of the settings.</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Go to the next or previous tab</td>
+<td>Ctrl-Tab, Ctrl-Shift-Tab</td>
+<td>Ctrl-Tab, Ctrl-Shift-Tab</td>
+</tr>
+<tr>
+<td>Go to a tab by its place, 1 to 8</td>
+<td>Cmd-1 to Cmd-8</td>
+<td>Alt-1 to Alt-8</td>
+</tr>
+<tr>
+<td>Go to the last tab</td>
+<td>Cmd-9</td>
+<td>Alt-9</td>
+</tr>
+<tr>
+<td>Close the tab</td>
+<td>Cmd-Shift-W</td>
+<td>Ctrl-Shift-Q</td>
+</tr>
+</tbody>
+</table>
+<p>You can also close a tab with the × that shows when the mouse is over it, or
+with a middle click. A tab closes by itself when its shell ends.</p>
+<h3 id="rename-a-tab">Rename a tab<a class="anchor" href="#rename-a-tab" title="Permanent link">#</a></h3>
+<p>Double-click the tab, type a name and press Enter. Esc leaves the name as it
+was, and an empty name goes back to the automatic one. <strong>Rename Tab</strong> in the
+menu and the command palette does the same.</p>
+<h3 id="what-a-tab-shows">What a tab shows<a class="anchor" href="#what-a-tab-shows" title="Permanent link">#</a></h3>
+<ul>
+<li><strong>An icon</strong> for what runs in it: an editor, ssh, git, a build and so on.</li>
+<li><strong>Its name</strong>: the title the program gives it, or else the program and the
+  folder.</li>
+<li><strong>A dot</strong>, on a tab in the background, when its output changed, and <strong>a
+  bell</strong> when the bell rang in it. They go away when you open the tab.</li>
+<li><strong>Its shortcut</strong>, on the first nine tabs.</li>
+</ul>
+<p>The icon, the marks and the shortcuts can be turned off in the <strong>Tabs</strong> section
+of the settings, where you can also pick another kind of name: the program and the folder, only the
+folder, or a <a href="configuration.html#tabs">template of your own</a>.</p>
+<h3 id="move-a-tab">Move a tab<a class="anchor" href="#move-a-tab" title="Permanent link">#</a></h3>
+<p>A tab's icon is its handle. Drag it:</p>
+<ul>
+<li><strong>along the tab bar</strong>, to put the tab somewhere else;</li>
+<li><strong>onto another window's tab bar</strong>, to move the tab there;</li>
+<li><strong>anywhere else</strong>, to give the tab a window of its own.</li>
+</ul>
+<p>What runs in the tab keeps running. To bring every window's tabs together, use
+<strong>Merge All Windows</strong>, in the menu or the command palette.</p>
+<p>On Linux with Wayland, a tab cannot be dropped on another window: it gets a
+window of its own, and Merge All Windows brings it back.</p>
+<h2 id="splits">Splits<a class="anchor" href="#splits" title="Permanent link">#</a></h2>
+<p>Split the pane you are in with Cmd-D for a new one at its right, or
+Cmd-Shift-D for one below it (Ctrl-Shift-E and Ctrl-Shift-O on Windows and
+Linux). Split as many times as you need.</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>macOS</th>
+<th>Windows and Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Go to the pane in a direction</td>
+<td>Cmd-Alt-arrow</td>
+<td>Ctrl-Alt-arrow</td>
+</tr>
+<tr>
+<td>Go to the next or previous pane</td>
+<td>Cmd-], Cmd-[</td>
+<td>Ctrl-Shift-], Ctrl-Shift-[</td>
+</tr>
+<tr>
+<td>Move the divider</td>
+<td>Cmd-Ctrl-arrow</td>
+<td>Ctrl-Alt-Shift-arrow</td>
+</tr>
+<tr>
+<td>Make the panes the same size</td>
+<td>Cmd-Ctrl-=</td>
+<td>Ctrl-Alt-=</td>
+</tr>
+<tr>
+<td>Fill the tab with this pane, and back</td>
+<td>Cmd-Shift-Enter</td>
+<td>Ctrl-Shift-X</td>
+</tr>
+<tr>
+<td>Close the pane</td>
+<td>Cmd-W</td>
+<td>Ctrl-Shift-W</td>
+</tr>
+</tbody>
+</table>
+<p>You can also click a pane to go to it, and drag the line between two panes to
+resize them. The panes you are not in are dimmed.</p>
+<h2 id="windows">Windows<a class="anchor" href="#windows" title="Permanent link">#</a></h2>
+<p>Open a window with Cmd-N (Ctrl-Shift-N on Windows and Linux). It opens where
+the last one was, at the size it had. The size of the very first one is set
+in the <strong>Window</strong> section of the settings.</p>
+<p>On macOS and Windows the tabs take the title bar's place. Drag an empty part
+of the bar, or the name of a tab, to move the window. If you prefer a title
+bar above the tabs, turn off <strong>Tabs in the title bar</strong> in the same section;
+it applies to new windows.</p>
+<p>Closing a window ends what runs in it. Quitting hideTerm does not: see
+<a href="sessions.html">Quitting and updates</a>.</p>
+      </article>
+      <nav class="pager"><a class="prev" href="index.html"><span>Previous</span>Getting started</a><a class="next" href="text.html"><span>Next</span>Working with text</a></nav>
+      <p class="edit"><a href="https://github.com/youhide/hideTerm/blob/main/docs/guide/tabs-and-splits.md">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="brand"><img src="../tab.svg" alt="" width="24" height="24">hideTerm</div>
+    <p>Made with Rust by <a href="https://github.com/youhide">youHide</a>. MIT or Apache-2.0. Sibling of <a href="https://youhide.github.io/hideCore/">hideCore</a>, <a href="https://youhide.github.io/hideGit/">hideGit</a> and <a href="https://youhide.github.io/hideOS/">hideOS</a>.</p>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/youhide/hideTerm">GitHub</a>
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/sponsors/youhide">Sponsor</a>
+      <a href="https://github.com/youhide/hideTerm/issues">Issues</a>
+    </nav>
+    <p class="fineprint">Drawn on the GPU with <a href="https://gpui.rs">GPUI</a>. The default colors are <a href="https://draculatheme.com">Dracula</a>’s, by Zeno Rocha and contributors, MIT. The fonts are Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  </footer>
+
+  <script src="../docs.js" defer></script>
+</body>
+</html>
