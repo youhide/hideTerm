@@ -33,7 +33,6 @@ gpui.workspace = true
 gpui_platform.workspace = true
 hideterm-mux.workspace = true
 log.workspace = true
-notify-rust.workspace = true
 rustls.workspace = true
 self-replace.workspace = true
 semver.workspace = true
@@ -46,9 +45,18 @@ ureq.workspace = true
 workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-user-notifications = "0.3"
 libc = "0.2"
 raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.9"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+notify-rust.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

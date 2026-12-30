@@ -16,6 +16,7 @@ use gpui::{
 };
 
 use crate::app_state::AppState;
+use crate::terminal_view::SessionId;
 use crate::workspace::{Detached, Workspace};
 
 /// The smallest and largest share of the screen the window takes.
@@ -141,6 +142,20 @@ pub fn toggle(cx: &mut App) {
         cx.global_mut::<HotkeyWindow>().window = None;
     }
     show(cx);
+}
+
+/// Shows the window with a session's tab and pane in front, if it is hidden
+/// and has the session.
+pub fn show_session(id: SessionId, cx: &mut App) -> bool {
+    let has_it = cx
+        .global_mut::<HotkeyWindow>()
+        .detached
+        .as_mut()
+        .is_some_and(|detached| detached.select_session(id));
+    if has_it {
+        show(cx);
+    }
+    has_it
 }
 
 fn show(cx: &mut App) {

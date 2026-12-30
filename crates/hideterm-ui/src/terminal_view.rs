@@ -165,13 +165,17 @@ pub enum TerminalViewEvent {
     Tmux(TmuxEvent),
 }
 
-/// A terminal pane in a window: draws the screen, sends keys to the process,
-/// and keeps the PTY's size in step with the window.
+/// Tells a shell session from the others for as long as hideTerm runs, in
+/// whichever window it is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionId(pub u64);
+
 /// A shell session: its pane, the events the pane sends, and the profile it
 /// was opened with. It outlives the view showing it, so a window can close
 /// and its sessions go on in another (the hotkey window does that).
 #[derive(Clone)]
 pub struct Session {
+    id: SessionId,
     pane: Rc<Pane>,
     /// Taken by the view showing the session, and put back when that view
     /// goes away, so events wait for the next view instead of being lost.
@@ -181,11 +185,18 @@ pub struct Session {
 
 impl Session {
     pub fn new(pane: Pane, events: UnboundedReceiver<PaneEvent>, profile: String) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static OPENED: AtomicU64 = AtomicU64::new(0);
         Self {
+            id: SessionId(OPENED.fetch_add(1, Ordering::Relaxed)),
             pane: Rc::new(pane),
             events: Rc::new(RefCell::new(Some(events))),
             profile,
         }
+    }
+
+    pub fn id(&self) -> SessionId {
+        self.id
     }
 
     pub fn profile(&self) -> &str {
@@ -229,8 +240,12 @@ impl Drop for LeasedEvents {
     }
 }
 
+/// A terminal pane in a window: draws the screen, sends keys to the process,
+/// and keeps the PTY's size in step with the window.
 pub struct TerminalView {
     session: Session,
+    /// The notifications sent lately about the pane.
+    burst: notification::Burst,
     /// The background picture, once decoded, and the decoding.
     background: Option<Arc<RenderImage>>,
     _background_load: Option<Task<()>>,
@@ -458,12 +473,10 @@ impl TerminalView {
                                 cx.emit(TerminalViewEvent::Bell);
                             }
                             PaneEvent::Notification { title, body } => {
-                                if this.settings.notifications.from_programs
-                                    && !this.looked_at(window, cx)
-                                {
+                                if this.settings.notifications.from_programs {
                                     let title =
                                         title.unwrap_or_else(|| this.name_for_notifications());
-                                    notification::show(title, body, cx);
+                                    this.tell(title, body, window, cx);
                                 }
                             }
                             PaneEvent::CommandFinished {
@@ -472,17 +485,14 @@ impl TerminalView {
                                 duration,
                             } => {
                                 let after = this.settings.notifications.command_finished_after;
-                                if after > 0
-                                    && duration >= Duration::from_secs(after.into())
-                                    && !this.looked_at(window, cx)
-                                {
+                                if after > 0 && duration >= Duration::from_secs(after.into()) {
                                     let (title, body) = notification::command_finished(
                                         command.as_deref(),
                                         status,
                                         duration,
                                         &this.name_for_notifications(),
                                     );
-                                    notification::show(title, body, cx);
+                                    this.tell(title, body, window, cx);
                                 }
                             }
                             PaneEvent::Triggered(found) => this.on_trigger(found, window, cx),
@@ -540,6 +550,7 @@ impl TerminalView {
             flashing: false,
             last_input: Instant::now(),
             awaiting_echo: None,
+            burst: notification::Burst::default(),
             echoed: Rc::default(),
             layout: Rc::default(),
             block_toolbar_bounds: Rc::default(),
@@ -621,6 +632,40 @@ impl TerminalView {
         window.is_window_active() && self.focus_handle.contains_focused(window, cx)
     }
 
+    /// Notifies the user about the pane, unless they are looking at it. A
+    /// click on the notification comes back to the pane.
+    fn tell(&mut self, title: String, body: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.looked_at(window, cx) {
+            return;
+        }
+        let (now, wait) = self.burst.add(title, body);
+        if let Some((title, body)) = now {
+            notification::show(&title, &body, Some(self.session.id()), cx);
+        }
+        let Some(mut wait) = wait else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(wait).await;
+                let next = this.update_in(cx, |this, window, cx| {
+                    let (held, wait) = this.burst.ended(&this.name_for_notifications());
+                    if let Some((title, body)) = held
+                        && !this.looked_at(window, cx)
+                    {
+                        notification::show(&title, &body, Some(this.session.id()), cx);
+                    }
+                    wait
+                });
+                match next {
+                    Ok(Some(next)) => wait = next,
+                    _ => break,
+                }
+            }
+        })
+        .detach();
+    }
+
     /// The program rang the bell: sound it, flash the pane and notify, as
     /// set. Shells ring it for a key that does nothing, such as Backspace
     /// with nothing left to delete.
@@ -629,10 +674,11 @@ impl TerminalView {
         if settings.audible_bell {
             window.play_system_bell();
         }
-        if settings.bell && !self.looked_at(window, cx) {
-            notification::show("Bell".into(), self.name_for_notifications(), cx);
+        let (notifies, flashes) = (settings.bell, settings.visual_bell);
+        if notifies {
+            self.tell("Bell".into(), self.name_for_notifications(), window, cx);
         }
-        if settings.visual_bell && !self.flashing {
+        if flashes && !self.flashing {
             self.flashing = true;
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(VISUAL_BELL).await;
@@ -658,7 +704,7 @@ impl TerminalView {
                     Some(message) => triggers::substitute(message, &found.captures),
                     None => found.line.clone(),
                 };
-                notification::show(self.name_for_notifications(), body, cx);
+                self.tell(self.name_for_notifications(), body, window, cx);
             }
             TriggerAction::Run => {
                 let Some(template) = &trigger.command else {

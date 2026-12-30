@@ -47,6 +47,9 @@ in the **Notifications** section, always sends one.
 If the test does not show either, allow hideTerm in your system's own
 notification settings, and check that no focus or do-not-disturb mode is on.
 
+On Linux with Wayland, a click on a notification goes to the pane, but some
+desktops do not bring the window to the front: they only mark it.
+
 ## The hotkey does nothing
 
 - Another program may have taken the same keys. hideTerm shows a notice when it

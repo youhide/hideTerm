@@ -39,7 +39,11 @@ To hide the blocks and keep the rest, turn off **Command blocks** in the
 
 Start something long and go do something else: when a command that ran for 10
 seconds or more ends, hideTerm shows a notification saying whether it worked.
-It only does so when you are not looking at that pane.
+It only does so when you are not looking at that pane. Click the notification
+to go to it.
+
+When a pane sends many in a row, the first ones show and the rest become one,
+which says how many there were.
 
 The **Notifications** section of the settings has these choices:
 

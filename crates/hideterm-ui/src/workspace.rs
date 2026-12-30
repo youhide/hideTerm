@@ -18,7 +18,7 @@ use crate::app_state::{AppState, ViewSettings};
 use crate::command_palette::{CommandPalette, PaletteEvent, PaletteItem};
 use crate::icons::Icon;
 use crate::keys::*;
-use crate::terminal_view::{Session, TerminalView, TerminalViewEvent};
+use crate::terminal_view::{Session, SessionId, TerminalView, TerminalViewEvent};
 use crate::text_field::{FieldColors, TextField, TextFieldEvent};
 
 /// The key context workspace shortcuts are bound in.
@@ -156,6 +156,49 @@ pub struct Detached {
     tabs: Vec<DetachedTab>,
     active: usize,
     next_pane: u64,
+}
+
+impl Detached {
+    /// Puts the tab and pane of a session in front, if it is among these.
+    pub fn select_session(&mut self, id: SessionId) -> bool {
+        for (index, (layout, sessions, ..)) in self.tabs.iter_mut().enumerate() {
+            if let Some((pane, _)) = sessions.iter().find(|(_, session)| session.id() == id) {
+                layout.focus(*pane);
+                self.active = index;
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Brings hideTerm to the front, with the tab and pane of a session if it
+/// is still open: the user clicked a notification `about` it.
+pub fn show_session(about: Option<SessionId>, cx: &mut App) {
+    if let Some(id) = about {
+        for handle in cx.windows() {
+            let found = handle.update(cx, |root, window, cx| {
+                let Ok(workspace) = root.downcast::<Workspace>() else {
+                    return false;
+                };
+                workspace.update(cx, |workspace, cx| {
+                    let found = !workspace.is_closing() && workspace.select_session(id, window, cx);
+                    if found {
+                        window.activate_window();
+                    }
+                    found
+                })
+            });
+            if found.unwrap_or(false) {
+                cx.activate(true);
+                return;
+            }
+        }
+        if crate::hotkey::show_session(id, cx) {
+            return;
+        }
+    }
+    cx.activate(true);
 }
 
 /// The colors of the window's own parts, taken from the focused pane's theme.
@@ -1174,6 +1217,28 @@ impl Workspace {
             self.active = index;
             self.after_change(window, cx);
         }
+    }
+
+    /// Goes to the tab and pane showing a session, if they are here.
+    fn select_session(
+        &mut self,
+        id: SessionId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let found = self.tabs.iter().enumerate().find_map(|(index, tab)| {
+            let pane = tab
+                .panes
+                .iter()
+                .find(|(_, pane)| pane.view.read(cx).session().id() == id)?;
+            Some((index, *pane.0))
+        });
+        let Some((index, pane)) = found else {
+            return false;
+        };
+        self.tabs[index].layout.focus(pane);
+        self.select_tab(index, window, cx);
+        true
     }
 
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {

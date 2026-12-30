@@ -197,7 +197,7 @@ command = 'say "deployed \1"'
 | Action | Does | With |
 |---|---|---|
 | `highlight` | Colors the matched text. | `foreground`, `background` (one or both) |
-| `notify` | Shows a desktop notification. | `message` (defaults to the line) |
+| `notify` | Shows a desktop notification, unless you are looking at the pane. | `message` (defaults to the line) |
 | `bell` | Rings the bell (with the visual bell, the pane flashes). | |
 | `run` | Runs a command, in the pane's directory. | `command` |
 

@@ -4,10 +4,19 @@
 
 use std::ffi::c_void;
 
+use block2::{DynBlock, RcBlock};
+use futures::channel::mpsc::UnboundedSender;
 use gpui::{Bounds, Pixels, Window, point, px, size};
 use objc2::encode::{Encode, Encoding};
-use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
+use objc2::{AnyThread, DefinedClass, class, define_class, msg_send};
+use objc2_foundation::{NSBundle, NSError, NSString};
+use objc2_user_notifications::{
+    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
+    UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
+    UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 // Private, but stable for years: iTerm2, kitty, WezTerm and winit use it
@@ -157,47 +166,116 @@ pub fn set_blur_radius(window: &Window, radius: u8) {
     }
 }
 
-/// Lets notifications show while hideTerm is in front. macOS asks the
-/// notification center's delegate first and, with no answer, keeps them
-/// out of sight: a test notification sent from Settings would never show.
-/// The delegate is the notification library's; it gains the answer.
-pub fn present_notifications_in_front() {
-    use objc2::runtime::{AnyClass, Bool, Imp, Sel};
+struct ClickIvars {
+    clicked: UnboundedSender<String>,
+}
 
-    extern "C-unwind" fn should_present(
-        _this: *mut AnyObject,
-        _cmd: Sel,
-        _center: *mut AnyObject,
-        _notification: *mut AnyObject,
-    ) -> Bool {
-        log::debug!("showing a notification over hideTerm");
-        Bool::YES
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements, and the class does
+    // not implement `Drop`.
+    #[unsafe(super(NSObject))]
+    #[name = "HideTermNotificationDelegate"]
+    #[ivars = ClickIvars]
+    struct NotificationDelegate;
+
+    unsafe impl NSObjectProtocol for NotificationDelegate {}
+
+    unsafe impl UNUserNotificationCenterDelegate for NotificationDelegate {
+        // The user clicked a notification.
+        #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
+        fn did_receive(
+            &self,
+            _center: &UNUserNotificationCenter,
+            response: &UNNotificationResponse,
+            done: &DynBlock<dyn Fn()>,
+        ) {
+            let tag = response.notification().request().identifier().to_string();
+            let _ = self.ivars().clicked.unbounded_send(tag);
+            done.call(());
+        }
+
+        // With no answer, macOS keeps a notification out of sight while
+        // hideTerm is in front: it may be about another pane, or a test.
+        #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+        fn will_present(
+            &self,
+            _center: &UNUserNotificationCenter,
+            _notification: &UNNotification,
+            present: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+        ) {
+            present.call((UNNotificationPresentationOptions::Banner
+                | UNNotificationPresentationOptions::List
+                | UNNotificationPresentationOptions::Sound,));
+        }
     }
+);
 
-    let Some(class) = AnyClass::get(c"NotificationCenterDelegate") else {
-        log::warn!("no notification delegate to answer for");
+/// The system's notification center, which ends a program that asks for it
+/// from outside an application bundle, as `cargo run` does.
+fn notification_center() -> Option<Retained<UNUserNotificationCenter>> {
+    if NSBundle::mainBundle().bundleIdentifier().is_none() {
+        log::info!("no notifications: hideTerm runs from outside its bundle");
+        return None;
+    }
+    Some(UNUserNotificationCenter::currentNotificationCenter())
+}
+
+/// Sends the tag of each notification the user clicks to `clicked`. Call it
+/// as the application starts: a click can be what started it.
+pub fn listen_for_notification_clicks(clicked: UnboundedSender<String>) {
+    let Some(center) = notification_center() else {
         return;
     };
-    let Ok(types) = std::ffi::CString::new(format!("{}@:@@", Bool::ENCODING)) else {
-        return;
-    };
-    let handler: extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject) -> Bool =
-        should_present;
-    // SAFETY: an Objective-C method is called with its receiver and
-    // selector first, then its arguments, which matches `should_present`
-    // and the type string; the runtime casts the IMP back before calling.
-    let added = unsafe {
-        let imp: Imp = std::mem::transmute(handler);
-        objc2::ffi::class_addMethod(
-            std::ptr::from_ref(class).cast_mut(),
-            objc2::sel!(userNotificationCenter:shouldPresentNotification:),
-            imp,
-            types.as_ptr(),
-        )
-    };
-    if !added.as_bool() {
-        log::warn!("could not let notifications show while hideTerm is in front");
+    let delegate = NotificationDelegate::alloc().set_ivars(ClickIvars { clicked });
+    // SAFETY: NSObject's designated initializer.
+    let delegate: Retained<NotificationDelegate> = unsafe { msg_send![super(delegate), init] };
+    center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+    // The center does not keep it alive, and it is needed until the end.
+    std::mem::forget(delegate);
+}
+
+/// Shows a notification, asking the user first if they were never asked.
+pub fn notify(tag: String, title: String, body: String, sound: bool) {
+    fn failed(what: &str, error: *mut NSError) -> bool {
+        // SAFETY: null, or an error that lives through the callback.
+        let error = unsafe { error.as_ref() };
+        if let Some(error) = error {
+            log::warn!("{what}: {}", error.localizedDescription());
+        }
+        error.is_some()
     }
+
+    autoreleasepool(|_| {
+        let Some(center) = notification_center() else {
+            return;
+        };
+        // Answered at once when the user has already decided.
+        let allowed = RcBlock::new(move |granted: Bool, error: *mut NSError| {
+            if failed("notifications are not allowed", error) || !granted.as_bool() {
+                return;
+            }
+            let content = UNMutableNotificationContent::new();
+            content.setTitle(&NSString::from_str(&title));
+            content.setBody(&NSString::from_str(&body));
+            if sound {
+                content.setSound(Some(&UNNotificationSound::defaultSound()));
+            }
+            let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
+                &NSString::from_str(&tag),
+                &content,
+                None,
+            );
+            let sent = RcBlock::new(|error: *mut NSError| {
+                failed("could not show a notification", error);
+            });
+            UNUserNotificationCenter::currentNotificationCenter()
+                .addNotificationRequest_withCompletionHandler(&request, Some(&sent));
+        });
+        center.requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            &allowed,
+        );
+    });
 }
 
 /// Keeps AppKit from opening the command line's arguments as files: in

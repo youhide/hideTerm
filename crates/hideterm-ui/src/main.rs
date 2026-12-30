@@ -130,6 +130,7 @@ fn main() {
         watch_config(cx);
         hotkey::init(cx);
         apply_hotkey(cx);
+        notification::init(cx);
         update::init(cx);
 
         cx.on_action(|_: &Quit, cx| {
